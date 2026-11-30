@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="824" viewBox="0 0 860 824" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="848" viewBox="0 0 860 848" role="img" aria-labelledby="title desc">
 <title id="title">拒绝 d3 后，下一轮怎样接上？</title>
-<desc id="desc">单请求 R 的异步投机解码依赖示意。Host 调度器先按本轮四行输入把进度记为 12，下一轮仍排四行，容量上界为 16。设备完成采样，得到 d1、d2、x 和有效输出数 3，拒绝一个候选，并把 x 和精确进度 11 保存在设备上。输出复制从采样缓冲发起，引擎在回收结果时等待 copy_event，调度器消费后扣除一个拒绝项。下一轮准备四行 x、e1、e2、e3，写入位置 11 到 14，精确长度 15。普通 FIA 路径另有进度复制，上一轮状态更新后将进度 11 拷回 CPU，下一轮 Host 等进度事件再加 4，向 FIA 提供精确长度列表。设备 tiling 路径用设备长度 15 生成计划，Attention 等计划就绪。满足 Runner 跳过条件时可省去进度复制。图中的位置不代表耗时。</desc>
+<desc id="desc">单请求 R 的异步投机解码依赖示意。Host 调度器先按本轮四行输入把进度记为 12，下一轮仍排四行，容量上界为 16。设备完成采样，得到 d1、d2、x 和有效输出数 3，拒绝一个候选，并把 x 和精确进度 11 保存在设备上。输出复制流先等采样写好，再拷贝 Token ID 和有效个数，随后记录 copy_event。引擎取结果时等这个事件，按有效个数回收输出并修正调度状态。设备状态更新和 Draft 可以与输出复制重叠。下一轮准备四行 x、e1、e2、e3，写入位置 11 到 14，精确长度 15。普通 FIA 路径另有进度复制，上一轮状态更新后将进度 11 拷回 CPU，下一轮 Host 等进度事件再加 4，向 FIA 提供精确长度列表。设备 tiling 路径用设备长度 15 生成计划，Attention 等计划就绪。满足 Runner 跳过条件时可省去进度复制。图中的位置不代表耗时。</desc>
 <defs>
   <style>
     text {
@@ -26,7 +26,7 @@
     <path d="M0 0L8 4L0 8Z" fill="#57769e"/>
   </marker>
 </defs>
-<rect width="860" height="824" fill="#fff"/>
+<rect width="860" height="848" fill="#fff"/>
 <text x="20" y="43" class="title">拒绝 d3 后，下一轮怎样接上？</text>
 <text x="20" y="69" class="muted">单请求 R · K=3、a=2 · 依赖示意</text>
 <rect x="20" y="92" width="820" height="34" rx="6" class="band"/>
@@ -52,30 +52,32 @@
   <text x="28" y="155" class="green-ink">有效 KV 长度  8 + 4 − 1 = 11</text>
 </g>
 <path d="M439 221H430V351H220V369" class="arrow"/>
-<text x="254" y="343" class="muted">采样输出</text>
+<text x="254" y="343" class="muted">Token ID + 有效数 3</text>
 <path d="M640 313V369" class="arrow"/>
-<text x="653" y="346" class="muted">设备请求状态</text>
+<text x="653" y="346" class="muted">x + 精确进度 11</text>
 <g transform="translate(20 373)" id="output-copy">
-  <rect x="0.5" y="0.5" width="399" height="165" rx="8" class="panel"/>
-  <text x="16" y="31" class="head">从采样缓冲到 Host · 输出 D2H</text>
-  <text x="16" y="57" class="muted">采样完成后，复制 Token ID 和有效数 3</text>
-  <text x="16" y="82" class="muted">复制流记录 copy_event</text>
+  <rect x="0.5" y="0.5" width="399" height="189" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">输出 D2H · 引擎回收 Token</text>
+  <text x="16" y="57" class="muted">复制流等采样写好，再拷 Token ID 和有效数 3</text>
+  <text x="16" y="82" class="muted">在复制之后记录 copy_event</text>
   <rect x="16" y="94" width="368" height="30" rx="6" class="amber"/>
-  <text x="28" y="115" class="amber-ink">引擎取结果时，等 copy_event</text>
+  <text x="28" y="115" class="amber-ink">Host 取结果时，才等 copy_event</text>
   <text x="16" y="148" class="strong">回收 [d1, d2, x]，Host 进度扣 1</text>
+  <text x="16" y="175" class="muted">队列有余量且能排批时，可先提交下一批</text>
 </g>
 <g transform="translate(440 373)" id="device-next">
-  <rect x="0.5" y="0.5" width="399" height="165" rx="8" class="panel"/>
-  <text x="16" y="31" class="head">从设备进度到下一轮输入</text>
-  <text x="16" y="57" class="muted">Draft 随后提议 e1、e2、e3</text>
+  <rect x="0.5" y="0.5" width="399" height="189" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">设备请求状态 · 接上下一轮</text>
+  <text x="16" y="57" class="muted">状态更新后，Draft 提议 e1、e2、e3</text>
   <text x="16" y="82" class="muted">按计划处理四行 [x, e1, e2, e3]</text>
-  <text x="16" y="109" class="strong">从 11 开始，写位置 [11,12,13,14]</text>
+  <text x="16" y="109" class="strong">从进度 11 开始，写位置 [11,12,13,14]</text>
   <rect x="16" y="126" width="368" height="28" rx="6" class="green"/>
   <text x="28" y="146" class="green-ink">精确 seq_lens = 11 + 4 = 15</text>
+  <text x="16" y="175" class="muted">状态更新与 Draft 可和输出复制重叠</text>
 </g>
-<rect x="20" y="557" width="820" height="34" rx="6" class="band"/>
-<text x="33" y="580" class="band-ink">下一轮 Attention · 精确长度的两条路径</text>
-<g transform="translate(20 601)" id="host-fia">
+<rect x="20" y="581" width="820" height="34" rx="6" class="band"/>
+<text x="33" y="604" class="band-ink">下一轮 Attention · 精确长度的两条路径</text>
+<g transform="translate(20 625)" id="host-fia">
   <rect x="0.5" y="0.5" width="399" height="213" rx="8" class="panel"/>
   <text x="16" y="31" class="head">普通 FIA · CPU 需要精确长度</text>
   <rect x="16" y="48" width="368" height="51" rx="6" class="light"/>
@@ -87,7 +89,7 @@
   <path d="M32 166V179" class="arrow"/>
   <text x="16" y="199" class="strong">CPU 算 11+4=15，给 FIA 长度列表 [15]</text>
 </g>
-<g transform="translate(440 601)" id="device-tiling">
+<g transform="translate(440 625)" id="device-tiling">
   <rect x="0.5" y="0.5" width="399" height="213" rx="8" class="panel"/>
   <text x="16" y="31" class="head">设备 tiling · 使用设备长度</text>
   <rect x="16" y="48" width="368" height="39" rx="6" class="green"/>
