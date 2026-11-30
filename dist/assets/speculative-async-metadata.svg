@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="824" viewBox="0 0 860 824" role="img" aria-labelledby="title desc">
+<title id="title">拒绝 d3 后，下一轮怎样接上？</title>
+<desc id="desc">单请求 R 的异步投机解码依赖示意。Host 调度器先按本轮四行输入把进度记为 12，下一轮仍排四行，容量上界为 16。设备完成采样，得到 d1、d2、x 和有效输出数 3，拒绝一个候选，并把 x 和精确进度 11 保存在设备上。输出复制从采样缓冲发起，引擎在回收结果时等待 copy_event，调度器消费后扣除一个拒绝项。下一轮准备四行 x、e1、e2、e3，写入位置 11 到 14，精确长度 15。普通 FIA 路径另有进度复制，上一轮状态更新后将进度 11 拷回 CPU，下一轮 Host 等进度事件再加 4，向 FIA 提供精确长度列表。设备 tiling 路径用设备长度 15 生成计划，Attention 等计划就绪。满足 Runner 跳过条件时可省去进度复制。图中的位置不代表耗时。</desc>
+<defs>
+  <style>
+    text {
+      fill: #203852;
+      font: 17px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    }
+    .title { font-size: 28px; font-weight: 720; }
+    .head { font-size: 20px; font-weight: 700; }
+    .strong { font-weight: 630; }
+    .muted { font-size: 16px; fill: #455970; }
+    .band-ink { fill: #244d90; font-weight: 680; }
+    .green-ink { fill: #215d49; font-weight: 680; }
+    .amber-ink { fill: #803c26; font-weight: 680; }
+    .panel { fill: #fbfdff; stroke: #cfdae8; }
+    .band { fill: #eaf2ff; }
+    .light { fill: #eff3f8; }
+    .green { fill: #e7f5ef; }
+    .amber { fill: #fff1e6; stroke: #b87d62; }
+    .rule { fill: none; stroke: #dce5ee; }
+    .arrow { fill: none; stroke: #57769e; stroke-width: 1.5; marker-end: url(#arrowhead); }
+  </style>
+  <marker id="arrowhead" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+    <path d="M0 0L8 4L0 8Z" fill="#57769e"/>
+  </marker>
+</defs>
+<rect width="860" height="824" fill="#fff"/>
+<text x="20" y="43" class="title">拒绝 d3 后，下一轮怎样接上？</text>
+<text x="20" y="69" class="muted">单请求 R · K=3、a=2 · 依赖示意</text>
+<rect x="20" y="92" width="820" height="34" rx="6" class="band"/>
+<text x="33" y="115" class="band-ink">本轮 · Host 上界与 Device 进度</text>
+<g transform="translate(20 136)" id="host-plan">
+  <rect x="0.5" y="0.5" width="399" height="175" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">Host Scheduler · 先安排批次</text>
+  <text x="16" y="58" class="muted">派出本轮 4 行，估计前向后的进度</text>
+  <rect x="16" y="70" width="368" height="31" rx="6" class="band"/>
+  <text x="28" y="92" class="band-ink">进度上界  8 + 4 = 12</text>
+  <text x="16" y="126" class="muted">下一轮仍排 4 行，Query 边界 [0,4]</text>
+  <rect x="16" y="138" width="368" height="26" rx="6" class="light"/>
+  <text x="28" y="157" class="strong">预排容量上界  12 + 4 = 16</text>
+</g>
+<g transform="translate(440 136)" id="device-verified">
+  <rect x="0.5" y="0.5" width="399" height="175" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">Device · 验证并修正进度</text>
+  <text x="16" y="58" class="muted">Target 输入 [t0, d1, d2, d3]</text>
+  <text x="16" y="85" class="strong">采样 [d1, d2, x]，拒绝 1 个</text>
+  <path d="M16 99H384" class="rule"/>
+  <text x="16" y="122" class="muted">post_update() 保存 x 和精确进度</text>
+  <rect x="16" y="134" width="368" height="29" rx="6" class="green"/>
+  <text x="28" y="155" class="green-ink">有效 KV 长度  8 + 4 − 1 = 11</text>
+</g>
+<path d="M439 221H430V351H220V369" class="arrow"/>
+<text x="254" y="343" class="muted">采样输出</text>
+<path d="M640 313V369" class="arrow"/>
+<text x="653" y="346" class="muted">设备请求状态</text>
+<g transform="translate(20 373)" id="output-copy">
+  <rect x="0.5" y="0.5" width="399" height="165" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">从采样缓冲到 Host · 输出 D2H</text>
+  <text x="16" y="57" class="muted">采样完成后，复制 Token ID 和有效数 3</text>
+  <text x="16" y="82" class="muted">复制流记录 copy_event</text>
+  <rect x="16" y="94" width="368" height="30" rx="6" class="amber"/>
+  <text x="28" y="115" class="amber-ink">引擎取结果时，等 copy_event</text>
+  <text x="16" y="148" class="strong">回收 [d1, d2, x]，Host 进度扣 1</text>
+</g>
+<g transform="translate(440 373)" id="device-next">
+  <rect x="0.5" y="0.5" width="399" height="165" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">从设备进度到下一轮输入</text>
+  <text x="16" y="57" class="muted">Draft 随后提议 e1、e2、e3</text>
+  <text x="16" y="82" class="muted">按计划处理四行 [x, e1, e2, e3]</text>
+  <text x="16" y="109" class="strong">从 11 开始，写位置 [11,12,13,14]</text>
+  <rect x="16" y="126" width="368" height="28" rx="6" class="green"/>
+  <text x="28" y="146" class="green-ink">精确 seq_lens = 11 + 4 = 15</text>
+</g>
+<rect x="20" y="557" width="820" height="34" rx="6" class="band"/>
+<text x="33" y="580" class="band-ink">下一轮 Attention · 精确长度的两条路径</text>
+<g transform="translate(20 601)" id="host-fia">
+  <rect x="0.5" y="0.5" width="399" height="213" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">普通 FIA · CPU 需要精确长度</text>
+  <rect x="16" y="48" width="368" height="51" rx="6" class="light"/>
+  <text x="28" y="69" class="strong">上轮 post_update() 后，进度 D2H</text>
+  <text x="28" y="90" class="muted">拷回进度 11，复制流记录事件</text>
+  <path d="M32 102V116" class="arrow"/>
+  <rect x="16" y="121" width="368" height="42" rx="6" class="amber"/>
+  <text x="28" y="146" class="amber-ink">下一轮 Runner 等进度事件</text>
+  <path d="M32 166V179" class="arrow"/>
+  <text x="16" y="199" class="strong">CPU 算 11+4=15，给 FIA 长度列表 [15]</text>
+</g>
+<g transform="translate(440 601)" id="device-tiling">
+  <rect x="0.5" y="0.5" width="399" height="213" rx="8" class="panel"/>
+  <text x="16" y="31" class="head">设备 tiling · 使用设备长度</text>
+  <rect x="16" y="48" width="368" height="39" rx="6" class="green"/>
+  <text x="28" y="73" class="green-ink">读取设备上的 seq_lens=[15]</text>
+  <path d="M32 89V102" class="arrow"/>
+  <text x="16" y="124" class="strong">在 Device 生成并写入分块计划</text>
+  <path d="M32 131V144" class="arrow"/>
+  <text x="16" y="163" class="strong">Attention 等计划就绪后读取</text>
+  <text x="16" y="197" class="muted">满足 Runner 条件时省掉进度 D2H</text>
+</g>
+</svg>
