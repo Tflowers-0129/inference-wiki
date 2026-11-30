@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="499" viewBox="0 0 860 499" role="img" aria-labelledby="title desc">
+<title id="title">同一张四行图，两种回放输入</title>
+<desc id="desc">请求 R 的教学对照。假定同一后端已有一请求槽、四行的 FULL 图。上轮接受两个候选时，下一轮从 x@11 开始，四行位置为 11 到 14，长度为 15，写槽为 39 到 42。上轮三个候选全接受时，从 bonus b@12 开始，位置为 12 到 15，长度 16，写槽为 40 到 43。每次回放把其中一组本轮的输入和 metadata 写入已有设备缓冲区，同一张图按捕获的任务及依赖执行。</desc>
+<defs>
+  <style>
+    text { fill:#203852; font:17px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
+    .title { font-size:28px; font-weight:720; }
+    .head { font-size:20px; font-weight:700; }
+    .muted { font-size:16px; fill:#455970; }
+    .value { font-size:17px; font-weight:630; }
+    .blue-ink { fill:#244d90; }
+    .panel { fill:#fbfdff; stroke:#cfdae8; }
+    .band { fill:#eaf2ff; }
+    .graph { fill:#e7f5ef; stroke:#90b6a8; }
+    .arrow { fill:none; stroke:#57769e; stroke-width:1.6; marker-end:url(#head); }
+  </style>
+  <marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+    <path d="M0 0L8 4L0 8Z" fill="#57769e"/>
+  </marker>
+</defs>
+<rect width="860" height="499" fill="#fff"/>
+<text x="22" y="43" class="title">同一张四行图，两种回放输入</text>
+<text x="22" y="72" class="muted">同一后端，已有 1 槽 × 4 行 FULL 图。下一轮均验证 3 个候选。</text>
+<g transform="translate(22 94)" id="accept-2">
+  <rect x="0" y="0" width="394" height="180" rx="8" class="panel"/>
+  <text x="15" y="29" class="head">上一轮 a=2 · 从 x@11 接续</text>
+  <text x="15" y="61" class="muted">本轮 Query</text>
+  <text x="133" y="61" class="value">[x,e1,e2,e3]</text>
+  <text x="15" y="89" class="muted">positions</text>
+  <text x="133" y="89" class="value">[11,12,13,14]</text>
+  <text x="15" y="117" class="muted">seq_lens</text>
+  <text x="133" y="117" class="value blue-ink">11 + 4 → [15]</text>
+  <text x="15" y="145" class="muted">slot_mapping</text>
+  <text x="133" y="145" class="value">[39,40,41,42]</text>
+</g>
+<g transform="translate(444 94)" id="accept-3">
+  <rect x="0" y="0" width="394" height="180" rx="8" class="panel"/>
+  <text x="15" y="29" class="head">上一轮 a=3 · 从 b@12 接续</text>
+  <text x="15" y="61" class="muted">本轮 Query</text>
+  <text x="133" y="61" class="value">[b,f1,f2,f3]</text>
+  <text x="15" y="89" class="muted">positions</text>
+  <text x="133" y="89" class="value">[12,13,14,15]</text>
+  <text x="15" y="117" class="muted">seq_lens</text>
+  <text x="133" y="117" class="value blue-ink">12 + 4 → [16]</text>
+  <text x="15" y="145" class="muted">slot_mapping</text>
+  <text x="133" y="145" class="value">[40,41,42,43]</text>
+</g>
+<path d="M219 278V293H430V306" class="arrow"/>
+<path d="M641 278V293H430V306" class="arrow"/>
+<g id="replay">
+  <rect x="22" y="311" width="816" height="70" rx="8" class="band"/>
+  <text x="37" y="340" class="head">Runner 把本轮数据写回原址</text>
+  <text x="37" y="364" class="muted">四行的设备输入缓冲区沿用捕获地址</text>
+  <path d="M430.0 384V400" class="arrow"/>
+  <rect x="22" y="405" width="816" height="76" rx="8" class="graph"/>
+  <text x="37" y="434" class="head">回放同一张四行 Target 前向图</text>
+  <text x="37" y="460" class="muted">设备节点读当轮数据，按捕获的依赖执行</text>
+</g>
+</svg>

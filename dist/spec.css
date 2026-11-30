@@ -143,12 +143,3 @@
   #spec-player .spec-stage-list button,
   #spec-toggle-view { min-height: 40px; }
 }
-
-.technical-figure.responsive-figure img {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-@media (max-width: 900px) {
-  .technical-figure.responsive-figure img { max-width: 560px; margin-inline: auto; }
-}

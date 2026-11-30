@@ -203,6 +203,15 @@ footer p, footer > span { color: #475569; font-size: 12px; }
   .pd-empty { font-size: 12px; }
 }
 
+.technical-figure.responsive-figure img {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .technical-figure.responsive-figure img { max-width: 560px; margin-inline: auto; }
+}
+
 @media print {
   body { background: #fff; }
   .lesson p, .lesson .section-intro { color: #172b4d; }
