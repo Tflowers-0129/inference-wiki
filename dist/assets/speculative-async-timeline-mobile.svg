@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="1810" viewBox="0 0 416 1810" role="img" aria-labelledby="title desc">
+<title id="title">从采样到下一轮 Attention</title>
+<desc id="desc">按源码画出的依赖时序。Device 主流采样后，输出复制流先等采样，复制 Token ID 和有效输出数，随后记录 copy_event，Host 真正取结果时等它。Device 更新状态后保留 x 和精确进度 11，随后做 Draft。需要 CPU 长度时，进度复制流等更新后拷回 11 并记录另一个事件，下一轮 Runner 等该事件，再生成长度列表 [15]。下方对照普通 FIA 的 Host 长度回读、FA3 图外 AICPU 计划及固定缓冲写回、FlashMLA 更新 flash.schedule、以及启用设备 metadata 执行器的 DSA 在 FULL 图内由侧流生成计划，Attention 等组就绪事件，图尾汇合剩余任务。跨泳道只按箭头判断依赖，间距无时间刻度。</desc>
+<defs>
+  <style>
+    text { fill:#203852; font:16px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
+    .title { font-size:27px; font-weight:720; }
+    .subtitle { font-size:15.5px; fill:#455970; }
+    .label { font-size:16px; font-weight:680; }
+    .small { font-size:14.5px; fill:#455970; }
+    .band-label { font-size:16.5px; font-weight:700; fill:#244d90; }
+    .lane { fill:#f6f9fd; stroke:#dae4ef; }
+    .band { fill:#eaf2ff; }
+    .card { fill:#ffffff; stroke:#cfdae8; }
+    .event { fill:#eaf2ff; stroke:#6688bc; }
+    .state { fill:#e7f5ef; stroke:#90b6a8; }
+    .wait { fill:#fff1e6; stroke:#b87d62; }
+    .arrow,.signal { fill:none; stroke:#57769e; stroke-width:1.5; marker-end:url(#head); }
+    .signal { stroke-dasharray:4 3; }
+  </style>
+  <marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+    <path d="M0 0L8 4L0 8Z" fill="#57769e"/>
+  </marker>
+</defs>
+<rect width="416" height="1810" fill="#fff"/>
+<text x="12" y="37" class="title">从采样到下一轮 Attention</text>
+<text x="12" y="63" class="subtitle">R · K=3、a=2 · 源码时序示意</text>
+<text x="12" y="86" class="subtitle">沿箭头读依赖，间距不表示耗时。</text>
+<g id="round-streams">
+  <rect x="8" y="149" width="194" height="347" rx="7" class="lane"/>
+  <rect x="214" y="149" width="194" height="347" rx="7" class="lane"/>
+  <rect x="8" y="116" width="194" height="31" rx="7" class="band"/>
+<text x="19" y="137" class="band-label">Device 主流</text>
+  <rect x="214" y="116" width="194" height="31" rx="7" class="band"/>
+<text x="225" y="137" class="band-label">输出复制流</text>
+  <g>
+  <rect x="15" y="170" width="180" height="75" rx="7" class="card"/>
+  <text x="25" y="193" class="label">本轮 Target 采样</text>
+  <text x="25" y="213" class="small">[d1,d2,x] · 有效数 3</text>
+  <text x="25" y="233" class="small">拒绝 1 个候选</text>
+</g>
+  <path d="M195 212H207V228H219" class="arrow"/>
+  <g>
+  <rect x="221" y="214" width="180" height="55" rx="7" class="card"/>
+  <text x="231" y="237" class="label">wait_stream()</text>
+  <text x="231" y="257" class="small">等采样缓冲写好</text>
+</g>
+  <path d="M311 271V288" class="arrow"/>
+  <g>
+  <rect x="221" y="292" width="180" height="55" rx="7" class="card"/>
+  <text x="231" y="315" class="label">输出 D2H</text>
+  <text x="231" y="335" class="small">Token ID 和有效数 3</text>
+</g>
+  <path d="M311 349V366" class="arrow"/>
+  <g>
+  <rect x="221" y="370" width="180" height="55" rx="7" class="event"/>
+  <text x="231" y="393" class="label">record(copy_event)</text>
+  <text x="231" y="413" class="small">事件在复制之后完成</text>
+</g>
+  <path d="M105 247V275" class="arrow"/>
+  <g>
+  <rect x="15" y="279" width="180" height="55" rx="7" class="state"/>
+  <text x="25" y="302" class="label">post_update()</text>
+  <text x="25" y="322" class="small">保存 x 和有效进度 11</text>
+</g>
+  <path d="M105 336V365" class="arrow"/>
+  <g>
+  <rect x="15" y="369" width="180" height="55" rx="7" class="card"/>
+  <text x="25" y="392" class="label">Draft 提议</text>
+  <text x="25" y="412" class="small">读设备状态，得 e1～e3</text>
+</g>
+  <text x="15" y="467" class="small">FIA 进度复制见下方</text>
+  <path d="M311 427V500" class="signal"/>
+  <g>
+  <rect x="8" y="506" width="400" height="75" rx="7" class="wait"/>
+  <text x="18" y="529" class="label">Host 回收时才等 copy_event</text>
+  <text x="18" y="549" class="small">随后读取 [d1,d2,x] 并更新 Scheduler。</text>
+  <text x="18" y="569" class="small">队列允许时，Host 可以提前排下一轮的四行。</text>
+</g>
+</g>
+<rect x="8" y="593" width="400" height="31" rx="7" class="band"/>
+<text x="19" y="614" class="band-label">需要 Host 长度时 · 另一条进度复制</text>
+<g>
+  <rect x="8" y="636" width="400" height="75" rx="7" class="event"/>
+  <text x="18" y="659" class="label">进度流等 post_update() 后拷回 11</text>
+  <text x="18" y="679" class="small">复制完成后，进度事件就绪。</text>
+  <text x="18" y="699" class="small">这份数据供普通 FIA 的 Host Runner 消费。</text>
+</g>
+<path d="M208 713V732" class="signal"/>
+<g id="trace-fia">
+  <rect x="8" y="737" width="400" height="255" rx="7" class="lane"/>
+  <rect x="8" y="737" width="400" height="31" rx="7" class="band"/>
+<text x="19" y="758" class="band-label">普通 FIA · Host 生成长度列表</text>
+  <rect x="18" y="778" width="380" height="43" rx="7" class="wait"/>
+  <text x="28" y="795" class="label">进度事件完成 → Host 继续</text>
+  <text x="28" y="814" class="small">_update_seq_lens_cpu() 等上一轮的进度事件</text>
+  <path d="M34 821V828" class="arrow"/>
+  <rect x="18" y="830" width="380" height="43" rx="7" class="card"/>
+  <text x="28" y="847" class="label">CPU 生成精确长度列表</text>
+  <text x="28" y="866" class="small">读取 11，加计划的 4 行，得到 [15]</text>
+  <path d="M34 873V880" class="arrow"/>
+  <rect x="18" y="882" width="380" height="43" rx="7" class="state"/>
+  <text x="28" y="899" class="label">提交 Device 输入准备</text>
+  <text x="28" y="918" class="small">prepare_pos_seq_lens() 写位置和设备长度</text>
+  <path d="M34 925V932" class="arrow"/>
+  <rect x="18" y="934" width="380" height="43" rx="7" class="card"/>
+  <text x="28" y="951" class="label">调用普通 FIA</text>
+  <text x="28" y="970" class="small">实际 KV 长度参数由 Host 传入 [15]</text>
+</g>
+<g id="trace-fa3">
+  <rect x="8" y="1005" width="400" height="255" rx="7" class="lane"/>
+  <rect x="8" y="1005" width="400" height="31" rx="7" class="band"/>
+<text x="19" y="1026" class="band-label">FA3 · 图外生成计划，图内消费</text>
+  <rect x="18" y="1046" width="380" height="43" rx="7" class="state"/>
+  <text x="28" y="1063" class="label">Device 准备当轮输入</text>
+  <text x="28" y="1082" class="small">写入 positions、seq_lens 和 Query 边界</text>
+  <path d="M34 1089V1096" class="arrow"/>
+  <rect x="18" y="1098" width="380" height="43" rx="7" class="event"/>
+  <text x="28" y="1115" class="label">AICPU 在模型图外生成计划</text>
+  <text x="28" y="1134" class="small">get_scheduler_metadata() 读取设备长度</text>
+  <path d="M34 1141V1148" class="arrow"/>
+  <rect x="18" y="1150" width="380" height="43" rx="7" class="card"/>
+  <text x="28" y="1167" class="label">copy_() 写回固定计划缓冲</text>
+  <text x="28" y="1186" class="small">匹配图档位时，回放沿用这块缓冲的地址</text>
+  <path d="M34 1193V1200" class="arrow"/>
+  <rect x="18" y="1202" width="380" height="43" rx="7" class="card"/>
+  <text x="28" y="1219" class="label">回放里的 FA3 Attention</text>
+  <text x="28" y="1238" class="small">读取当轮长度、页表、Query 边界和计划</text>
+</g>
+<g id="trace-mla">
+  <rect x="8" y="1273" width="400" height="255" rx="7" class="lane"/>
+  <rect x="8" y="1273" width="400" height="31" rx="7" class="band"/>
+<text x="19" y="1294" class="band-label">FlashMLA · 刷新 schedule 缓冲</text>
+  <rect x="18" y="1314" width="380" height="43" rx="7" class="state"/>
+  <text x="28" y="1331" class="label">refresh() 接入本次 MLA 输入</text>
+  <text x="28" y="1350" class="small">读本次调用的设备长度、Query 边界和写槽</text>
+  <path d="M34 1357V1364" class="arrow"/>
+  <rect x="18" y="1366" width="380" height="43" rx="7" class="card"/>
+  <text x="28" y="1383" class="label">刷新 flash.cache_lens、cu、used_q</text>
+  <text x="28" y="1402" class="small">按 MLA 路径处理缓存和有效 Query 行数</text>
+  <path d="M34 1409V1416" class="arrow"/>
+  <rect x="18" y="1418" width="380" height="43" rx="7" class="event"/>
+  <text x="28" y="1435" class="label">build_metadata() → schedule.copy_()</text>
+  <text x="28" y="1454" class="small">把新计划写入已分配的 flash.schedule</text>
+  <path d="M34 1461V1468" class="arrow"/>
+  <rect x="18" y="1470" width="380" height="43" rx="7" class="card"/>
+  <text x="28" y="1487" class="label">FlashMLA Attention</text>
+  <text x="28" y="1506" class="small">消费 flash.schedule 与本次 MLA 输入</text>
+</g>
+<g id="trace-dsa">
+  <rect x="8" y="1541" width="400" height="255" rx="7" class="lane"/>
+  <rect x="8" y="1541" width="400" height="31" rx="7" class="band"/>
+<text x="19" y="1562" class="band-label">DSA · FULL 图内生成计划并汇合</text>
+  <rect x="18" y="1582" width="380" height="43" rx="7" class="event"/>
+  <text x="28" y="1599" class="label">回放前刷新持久输入</text>
+  <text x="28" y="1618" class="small">图内主流 record(输入就绪)，metadata 流等待</text>
+  <path d="M34 1625V1632" class="arrow"/>
+  <rect x="18" y="1634" width="380" height="43" rx="7" class="state"/>
+  <text x="28" y="1651" class="label">图内 metadata 侧流生成计划</text>
+  <text x="28" y="1670" class="small">每个任务组写完，record(该组就绪)</text>
+  <path d="M34 1677V1684" class="arrow"/>
+  <rect x="18" y="1686" width="380" height="43" rx="7" class="wait"/>
+  <text x="28" y="1703" class="label">DSA Attention 前由主流等该组</text>
+  <text x="28" y="1722" class="small">wait_for_device_metadata() 等设备事件</text>
+  <path d="M34 1729V1736" class="arrow"/>
+  <rect x="18" y="1738" width="380" height="43" rx="7" class="card"/>
+  <text x="28" y="1755" class="label">图尾汇合剩余生产任务</text>
+  <text x="28" y="1774" class="small">完成汇合后，下一轮才可覆盖复用缓冲</text>
+</g>
+</svg>
