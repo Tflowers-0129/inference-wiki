@@ -76,7 +76,7 @@
       ['metadata', '打包四行', '⑤ 把 t0 和候选打包为一次 Target 输入',
         '输入为 [t0,d1,d2,d3]，位置 8–11，query_start_loc=[0,4]，临时序列长度 12。t0 必须进入这次前向，才能产生用于验证 d1 的分布；每行读取已有历史 KV，以及截至该行的本轮输入，因果掩码屏蔽后面的候选。'],
       ['verify', 'Target 验证', '⑥ Target 一次前向计算四行，再检查候选',
-        `t0 行预测 d1，d1 行预测 d2，d2 行预测 d3。本例采用贪心采样，连续接受 ${accepted} 个候选，${accepted === 3 ? '全部接受后，由 d3 行再采样 bonus x。' : `在第 ${accepted + 1} 个候选处不匹配，从对应的前一输入行采样纠正 Token x；后续候选不提交。`}四行并行前向不等于四个新输出。`],
+        `贪心采样器用每行分数最高的 Token 与下一位置的候选比对，连续接受 ${accepted} 个。${accepted === 3 ? '全部匹配后，由 d3 行再选出 bonus x。' : `${result.queryTokens[accepted]} 行在位置 ${result.extraToken.position} 给 x 的分数最高。x 的 ID 与候选 ${CANDIDATES[accepted]} 不同，采样器拒绝该候选，写入 x。`}`],
       ['commit', '提交与回退', '⑦ 提交输出，标出可以继续读取的 Target KV',
         `本轮新输出 [${result.emittedTokens.join(',')}]，共 ${result.emittedCount} 个。有效 Target KV 长度为 ${result.validKvLength}，${result.invalidTailLength ? `位置 ${result.invalidPositions.join('、')} 的候选 KV 不再有效。` : '没有无效候选尾部。'}x@${result.validKvLength} 已确认输出，但尚无自己的 Target KV；t0 不重复发送。`],
       ['next', '接下一轮', '⑧ 把 x 作为下一轮输入，继续生成',
