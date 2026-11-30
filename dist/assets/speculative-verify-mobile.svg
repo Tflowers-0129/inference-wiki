@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="1400" viewBox="0 0 416 1400" role="img" aria-labelledby="title desc">
+<title id="title">先写入 KV，再验证候选</title>
+<desc id="desc">单请求、三个候选的贪心验证示意。Target 每一层对 t0、d1、d2、d3 对应的四行隐藏状态做 QKV 投影。Q 参与 Attention，K/V 按 slot_mapping 写入位置 8 到 11，历史位置 0 到 7 已有 KV。因果掩码使 d2 行只能用到位置 10，虽然位置 11 已经写入 d3 的 KV。d3 行可以用到位置 11。所有层算完后，贪心采样器用 d2 行在位置 11 选出 x，与 d3 的 ID 不匹配。输出为 d1、d2、x，有效 KV 为位置 0 到 10，d3 的 KV 失效。下一轮输入 x 时才计算 x 的 KV。</desc>
+<defs>
+  <style>
+    text {
+      font: 18px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      fill: #203852;
+    }
+    .title { font-size: 28px; font-weight: 720; }
+    .head { font-size: 20px; font-weight: 700; }
+    .phase { font-size: 17px; font-weight: 680; fill: #244d90; }
+    .small { font-size: 16px; fill: #455970; }
+    .center { text-anchor: middle; }
+    .focus, .blue-ink { font-weight: 680; fill: #244d90; }
+    .accept, .green-ink { font-weight: 680; fill: #215d49; }
+    .reject, .amber-ink { font-weight: 680; fill: #803c26; }
+    .panel { fill: #fbfdff; stroke: #cfdae8; }
+    .band, .blue { fill: #eaf2ff; }
+    .step { fill: #eff3f8; }
+    .green { fill: #e7f5ef; stroke: #aacbbf; }
+    .amber { fill: #fff1e6; stroke: #b87d62; }
+    .invalid { fill: #fff1e6; stroke: #b87d62; stroke-dasharray: 4 3; }
+    .focus-row { fill: #eaf2ff; stroke: #6688bc; }
+    .line { stroke: #dce5ee; fill: none; }
+    .arrow { fill: none; stroke: #57769e; stroke-width: 1.5; marker-end: url(#arrowhead); }
+    .yes, .no { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .yes { stroke: #28634e; }
+    .no { stroke: #53647a; }
+  </style>
+  <marker id="arrowhead" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+    <path d="M0 0L8 4L0 8Z" fill="#57769e"/>
+  </marker>
+  <g id="visible">
+    <rect x="-26" y="-12" width="52" height="24" rx="4" class="green"/>
+    <path d="M-5 0l3 3 7-7" class="yes"/>
+  </g>
+  <g id="blocked">
+    <rect x="-26" y="-12" width="52" height="24" rx="4" fill="#f0f3f7" stroke="#d5dee9"/>
+    <path d="M-4-4l8 8m-8 0l8-8" class="no"/>
+  </g>
+</defs>
+<rect width="416" height="1400" fill="#fff"/>
+<text x="14" y="36" class="title">先写入 KV，再验证候选</text>
+<text x="14" y="62" class="small">单请求 · 普通因果 Attention · 贪心</text>
+<rect x="8" y="76" width="400" height="32" class="band" rx="6"/>
+<text x="20" y="98" class="phase">Target 前向 · 每一层</text>
+<g transform="translate(8 118)" id="project-kv">
+  <rect x="0.5" y="0.5" width="399" height="330" class="panel" rx="6"/>
+  <text x="16" y="30" class="head">投影 Q/K/V，写入本层 KV</text>
+  <text x="16" y="55" class="small">Draft 给出候选 ID，t0 已确认</text>
+  <rect x="16" y="68" width="89" height="32" class="blue" rx="6"/>
+  <text x="60.5" y="90.0" class="center blue-ink">t0@8</text>
+  <rect x="108" y="68" width="89" height="32" class="amber" rx="6"/>
+  <text x="152.5" y="90.0" class="center amber-ink">d1@9</text>
+  <rect x="200" y="68" width="89" height="32" class="amber" rx="6"/>
+  <text x="244.5" y="90.0" class="center amber-ink">d2@10</text>
+  <rect x="292" y="68" width="89" height="32" class="amber" rx="6"/>
+  <text x="336.5" y="90.0" class="center amber-ink">d3@11</text>
+  <path d="M198 102V116" class="arrow"/>
+  <rect x="16" y="120" width="368" height="36" class="step" rx="6"/>
+  <text x="200" y="144" class="center">对这四行隐藏状态做 Target QKV 投影</text>
+  <path d="M198 156V168H106V181" class="arrow"/>
+  <path d="M198 168H293V181" class="arrow"/>
+  <rect x="16" y="185" width="180" height="34" class="blue" rx="6"/>
+  <text x="106.0" y="208.0" class="center blue-ink">Q → 参与 Attention</text>
+  <rect x="202" y="185" width="182" height="34" class="blue" rx="6"/>
+  <text x="293.0" y="208.0" class="center blue-ink">K/V → 写入 KV 缓存</text>
+  <path d="M293 222V234" class="arrow"/>
+  <text x="16" y="249" class="small">本层 Target KV · 临时长度 12</text>
+  <rect x="16" y="262" width="75" height="35" class="green" rx="6"/>
+  <text x="53.5" y="285.5" class="center green-ink">0～7</text>
+  <rect x="97" y="262" width="65" height="35" class="blue" rx="6"/>
+  <text x="129.5" y="285.5" class="center blue-ink">t0@8</text>
+  <rect x="168" y="262" width="65" height="35" class="blue" rx="6"/>
+  <text x="200.5" y="285.5" class="center blue-ink">d1@9</text>
+  <rect x="239" y="262" width="65" height="35" class="blue" rx="6"/>
+  <text x="271.5" y="285.5" class="center blue-ink">d2@10</text>
+  <rect x="310" y="262" width="74" height="35" class="amber" rx="6"/>
+  <text x="347.0" y="285.5" class="center amber-ink">d3@11</text>
+  <text x="53.5" y="318" class="small center">历史已有</text>
+  <text x="240.5" y="318" class="small center">本层按 slot_mapping 新写入 4 组</text>
+</g>
+<path d="M208 452V468" class="arrow"/>
+<g transform="translate(8 473)" id="apply-mask">
+  <rect x="0.5" y="0.5" width="399" height="330" class="panel" rx="6"/>
+  <text x="16" y="30" class="head">Attention 应用因果掩码</text>
+  <text x="16" y="55" class="small">行是 Query，列是本层 Target KV</text>
+  <text x="16" y="83" class="small">Query</text>
+  <text x="109" y="83" class="small center">0～7</text>
+  <text x="168" y="83" class="small center">t0@8</text>
+  <text x="227" y="83" class="small center">d1@9</text>
+  <text x="286" y="83" class="small center">d2@10</text>
+  <text x="345" y="83" class="small center">d3@11</text>
+  <text x="16" y="113">t0@8</text>
+  <use href="#visible" x="109" y="107"/>
+  <use href="#visible" x="168" y="107"/>
+  <use href="#blocked" x="227" y="107"/>
+  <use href="#blocked" x="286" y="107"/>
+  <use href="#blocked" x="345" y="107"/>
+  <text x="16" y="147">d1@9</text>
+  <use href="#visible" x="109" y="141"/>
+  <use href="#visible" x="168" y="141"/>
+  <use href="#visible" x="227" y="141"/>
+  <use href="#blocked" x="286" y="141"/>
+  <use href="#blocked" x="345" y="141"/>
+  <rect x="10" y="159" width="380" height="32" class="focus-row" rx="6"/>
+  <text x="16" y="181" class="focus">d2@10</text>
+  <use href="#visible" x="109" y="175"/>
+  <use href="#visible" x="168" y="175"/>
+  <use href="#visible" x="227" y="175"/>
+  <use href="#visible" x="286" y="175"/>
+  <use href="#blocked" x="345" y="175"/>
+  <text x="16" y="215">d3@11</text>
+  <use href="#visible" x="109" y="209"/>
+  <use href="#visible" x="168" y="209"/>
+  <use href="#visible" x="227" y="209"/>
+  <use href="#visible" x="286" y="209"/>
+  <use href="#visible" x="345" y="209"/>
+  <path d="M17 247l4 4 8-8" class="yes"/>
+  <text x="36" y="252" class="small">可参与计算</text>
+  <path d="M151 243l8 8m-8 0l8-8" class="no"/>
+  <text x="166" y="252" class="small">屏蔽未来位置</text>
+  <path d="M16 267H384" class="line"/>
+  <text x="16" y="291" class="focus">d2 行可用位置 0～10</text>
+  <text x="16" y="316" class="small">d3 的 KV 已写入，对 d2 行的权重为 0。</text>
+</g>
+<path d="M208 807V824" class="arrow"/>
+<rect x="8" y="829" width="400" height="32" class="band" rx="6"/>
+<text x="20" y="851" class="phase">所有层完成后 · LM Head 与采样</text>
+<g transform="translate(8 871)" id="compare-ids">
+  <rect x="0.5" y="0.5" width="399" height="246" class="panel" rx="6"/>
+  <text x="16" y="30" class="head">贪心采样器比较词表 ID</text>
+  <text x="16" y="55" class="small">LM Head 给每一行的下一位置打分</text>
+  <rect x="16" y="69" width="368" height="29" class="step" rx="6"/>
+  <text x="56" y="89" class="small center">评分行</text>
+  <text x="143" y="89" class="small center">Draft 候选</text>
+  <text x="245" y="89" class="small center">Target 第一名</text>
+  <text x="339" y="89" class="small center">判定</text>
+  <path d="M16 131H384" class="line"/>
+  <text x="56" y="120" class="center">t0@8</text>
+  <text x="143" y="120" class="center">d1@9</text>
+  <text x="245" y="120" class="center">d1@9</text>
+  <text x="339" y="120" class="center accept">接受 d1</text>
+  <path d="M16 165H384" class="line"/>
+  <text x="56" y="154" class="center">d1@9</text>
+  <text x="143" y="154" class="center">d2@10</text>
+  <text x="245" y="154" class="center">d2@10</text>
+  <text x="339" y="154" class="center accept">接受 d2</text>
+  <rect x="16" y="167" width="368" height="32" class="amber" rx="6"/>
+  <rect x="16" y="167" width="80" height="32" class="blue" rx="6"/>
+  <text x="56" y="188" class="center focus">d2@10</text>
+  <text x="143" y="188" class="center">d3@11</text>
+  <text x="245" y="188" class="center reject">x@11</text>
+  <text x="339" y="188" class="center reject">拒绝 d3</text>
+  <text x="16" y="226" class="small">d3 行为位置 12 打分，本例舍弃这一行。</text>
+</g>
+<path d="M208 1121V1137" class="arrow"/>
+<g transform="translate(8 1142)" id="retain-kv">
+  <rect x="0.5" y="0.5" width="399" height="246" class="panel" rx="6"/>
+  <text x="16" y="30" class="head">提交输出，更新有效 KV</text>
+  <text x="16" y="55" class="small">本轮新输出</text>
+  <rect x="16" y="65" width="116" height="35" class="green" rx="6"/>
+  <text x="74.0" y="88.5" class="center green-ink">d1@9</text>
+  <rect x="142" y="65" width="116" height="35" class="green" rx="6"/>
+  <text x="200.0" y="88.5" class="center green-ink">d2@10</text>
+  <rect x="268" y="65" width="116" height="35" class="blue" rx="6"/>
+  <text x="326.0" y="88.5" class="center blue-ink">x@11</text>
+  <text x="16" y="127" class="small">Target KV · 拒绝后的有效范围</text>
+  <rect x="16" y="137" width="217" height="52" class="green" rx="6"/>
+  <text x="28" y="158" class="accept">位置 0～10</text>
+  <text x="28" y="179" class="small">有效 · 长度 11</text>
+  <rect x="243" y="137" width="141" height="52" class="invalid" rx="6"/>
+  <text x="255" y="158" class="reject">位置 11</text>
+  <text x="255" y="179" class="small">d3 的 KV 失效</text>
+  <text x="16" y="215" class="small">x 已提交，尚无自己的 Target KV。</text>
+  <text x="16" y="236" class="small">下一轮输入 x@11 后才计算它的 KV。</text>
+</g>
+</svg>

@@ -67,10 +67,9 @@ def inline(source):
     return ''.join(result)
 
 
-def figure(alt, reference):
+def figure(alt, reference, mobile_reference=None):
     path = resolve_asset(reference, ROOT / 'content', DIST / 'assets')
     width, height = image_dimensions(path)
-    name = html.escape(path.name, quote=True)
     original = path.suffix.lower() == '.png'
     label = '原图（PNG）' if original else '矢量图源（SVG）'
     alt = html.escape(f'{label}：{alt}' if original else alt, quote=True)
@@ -79,9 +78,17 @@ def figure(alt, reference):
     figure_class = "diagram-figure technical-figure" + (" raster-figure" if original else "")
     if fits_phone:
         figure_class += " compact-figure"
-    scroll_hint = '' if fits_phone else '；窄屏可横向滚动'
     src = asset_url("assets/" + path.name)
-    return f'<figure class="{figure_class}"><a class="diagram-expand" href="{src}" target="_blank" rel="noopener" title="打开完整{label}"><img width="{width}" height="{height}" src="{src}" alt="{alt}" loading="lazy"></a><figcaption>{alt}<em>{label}；点击查看完整图源{scroll_hint} ↗</em></figcaption></figure>'
+    image = f'<img width="{width}" height="{height}" src="{src}" alt="{alt}" loading="lazy">'
+    if mobile_reference:
+        mobile = resolve_asset(mobile_reference, ROOT / 'content', DIST / 'assets')
+        mobile_width, mobile_height = image_dimensions(mobile)
+        mobile_src = asset_url("assets/" + mobile.name)
+        figure_class += " responsive-figure"
+        image = (f'<picture><source media="(max-width: 900px)" srcset="{mobile_src}" '
+                 f'width="{mobile_width:g}" height="{mobile_height:g}">{image}</picture>')
+    scroll_hint = '' if fits_phone or mobile_reference else '；窄屏可横向滚动'
+    return f'<figure class="{figure_class}"><a class="diagram-expand" href="{src}" target="_blank" rel="noopener" title="打开完整{label}">{image}</a><figcaption>{alt}<em>{label}；点击查看完整图源{scroll_hint} ↗</em></figcaption></figure>'
 
 
 def render_markdown(source, key):
@@ -100,6 +107,7 @@ def render_markdown(source, key):
     kv_decode_player = (ROOT / 'scripts' / 'kv-decode-player.html').read_text(encoding='utf-8') if key == 'kv-cache-layouts' else ''
     pool_walk = (ROOT / 'scripts' / 'pool-walk.html').read_text(encoding='utf-8') if key == 'kv-pooling' else ''
     figure_summary = None
+    mobile_figure = None
     if key == 'speculation':
         fragment = (ROOT / 'scripts' / 'spec-player.html').read_text(encoding='utf-8')
         split = fragment.index('<section class="spec-lab" id="spec-stream"')
@@ -142,6 +150,9 @@ def render_markdown(source, key):
             flush(); parts.append('</details>'); i += 1; continue
         if match := re.fullmatch(r'<!-- COLLAPSIBLE_FIGURE: (.+) -->', line):
             flush(); figure_summary = match.group(1); i += 1; continue
+        # The image syntax keeps the alternate SVG in the downloadable source bundle.
+        if match := re.fullmatch(r'<!-- MOBILE_FIGURE: !\[[^\]]*\]\(([^)]+)\) -->', line):
+            flush(); mobile_figure = match.group(1); i += 1; continue
         if anchor := re.fullmatch(r'<a id="([a-z][a-z0-9-]*)"( data-section)?></a>', line):
             flush()
             if anchor[2]:
@@ -174,7 +185,8 @@ def render_markdown(source, key):
                 parts.append('<h3>' + inline(title) + '</h3>')
             i += 1; continue
         if match := re.fullmatch(r'!\[([^\]]*)\]\(([^)]+)\)', line):
-            flush(); rendered = figure(*match.groups())
+            flush(); rendered = figure(*match.groups(), mobile_reference=mobile_figure)
+            mobile_figure = None
             if figure_summary:
                 rendered = '<details class="chapter-figure-details"><summary>' + html.escape(figure_summary) + '</summary>' + rendered + '</details>'
                 figure_summary = None
