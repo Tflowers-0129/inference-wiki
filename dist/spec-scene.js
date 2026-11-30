@@ -83,7 +83,7 @@
       + '<defs><marker id="spec-scene-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#7b8fa5"/></marker></defs>');
     parts.push(box(1, 1, 1098, 758, '#ffffff', '#d4dfeb', 12));
     parts.push(text(28, 31, '单链投机 · 一条请求 R', 19, '#203b58', 750));
-    parts.push(text(1072, 31, `当前：${STEP_LABELS[phase]}　｜　选定 a = ${accepted}`, 13, '#2859a2', 650, 'end'));
+    parts.push(text(1072, 31, `当前：${STEP_LABELS[phase]}　｜　算例 a = ${accepted}`, 13, '#2859a2', 650, 'end'));
     parts.push(box(28, 48, 484, 41, '#edf6f2', '#c9ded4'));
     parts.push(text(44, 74, '进入本轮前：Target KV 已覆盖位置 0–7，共 8 个位置', 13, '#255c48', 600));
     parts.push(box(524, 48, 548, 41, '#edf3ff', '#c9d9f1', 8, phase === 0 ? 'stroke-width="2"' : ''));
@@ -128,7 +128,7 @@
       parts.push(text(GRID_X + 12, 331, '等待 Target 验证完成，再提交接受前缀与 x。', 13, '#8291a2'));
     }
 
-    parts.push(row(360, '下一轮 Query', `新 K = ${nextK}；x 仍要计算自身 KV`, isNext));
+    parts.push(row(360, '下一轮 Query', `下轮 K = ${nextK}，x 仍要计算自身 KV`, isNext));
     if (committed) {
       nextQuery.forEach((value, i) => parts.push(token(validKvLength + i, 360, value,
         i ? '新候选 · 待验证' : '待输入 · 无 KV', isNext ? i ? 'draft' : 'anchor' : 'future', isNext ? 1 : 0.36, isNext && i === 0)));

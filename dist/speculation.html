@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="投机解码：调度、元数据与流式时延：结合源码、图解和算例，说明推理时的数据流与执行顺序。"><title>投机解码：调度、元数据与流式时延 · Inference Wiki</title><link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="reading.css"><link rel="stylesheet" href="chapters.css?rev=ec8c867f"><script defer src="chapter.js?rev=c47f333a"></script><link rel="stylesheet" href="spec.css?rev=55497959"><link rel="stylesheet" href="spec-scene.css?rev=94cd4eab"><script defer src="spec-model.js?rev=0b43bdb9"></script><script defer src="spec-scene.js?rev=27ce8d7e"></script><script defer src="spec-app.js?rev=82792b41"></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="投机解码：调度、元数据与流式时延：结合源码、图解和算例，说明推理时的数据流与执行顺序。"><title>投机解码：调度、元数据与流式时延 · Inference Wiki</title><link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="reading.css"><link rel="stylesheet" href="chapters.css?rev=ec8c867f"><script defer src="chapter.js?rev=c47f333a"></script><link rel="stylesheet" href="spec.css?rev=e09835e2"><link rel="stylesheet" href="spec-scene.css?rev=94cd4eab"><script defer src="spec-model.js?rev=624d0bd8"></script><script defer src="spec-scene.js?rev=9c1a7e59"></script><script defer src="spec-app.js?rev=6f97092c"></script></head>
 <body><div class="reading-progress" id="readingProgress"></div>
 <aside class="sidebar" id="sidebar"><a class="brand" href="index.html"><span class="brand-mark"><i></i><i></i><i></i></span><span>Inference<span class="brand-sub">图解推理系统</span></span><b>WIKI</b></a><button class="search-trigger" data-search>搜索本章 <kbd>⌘ K</kbd></button><div class="nav-group-label">学习篇章</div><nav class="main-nav wiki-chapters" aria-label="学习篇章"><a class="wiki-chapter-link" data-nav-chapter="index" href="index.html"><span>调度、PD 与 KV</span></a><a class="wiki-chapter-link" data-nav-chapter="execution" href="execution.html"><span>从一轮调度到一次前向</span></a><a class="wiki-chapter-link" data-nav-chapter="model-layers" href="model-layers.html"><span>模型的一层：Attention、FFN 与 MoE</span></a><details class="wiki-chapter-current" data-nav-chapter="speculation" open><summary aria-current="page"><span>投机解码：调度、元数据与流式时延</span></summary><nav class="main-nav chapter-nav" aria-label="本章目录"><a href="#spec-player">投机验证播放器</a><a href="#spec-stream">流式指标实验室</a><a href="#speculation-1">验证前的 Target KV 与 Draft 候选</a><a href="#speculation-2">Target 算了四行，第三个候选由哪一行判定？</a><a href="#speculation-3">提交三个输出后，下一轮不能从长度 12 接着算</a><a href="#speculation-4">采样结果与有效计数怎样决定下一轮输入？</a><a href="#speculation-5">拒绝候选后，Target、MTP 和 DSpark 各自读哪几行？</a><a href="#speculation-6">成组返回后，ITL 和 TPOT 各按什么计数？</a><a href="#speculation-7">逐 Token、成组返回与代理缓冲</a><a href="#speculation-8">沿同一个输出定位客户端停顿</a><a href="#speculation-9">怎样核对设备进度与客户端接收？</a></nav></details><a class="wiki-chapter-link" data-nav-chapter="graph-mode" href="graph-mode.html"><span>图模式：捕获、回放与异步执行</span></a><a class="wiki-chapter-link" data-nav-chapter="load-balancing" href="load-balancing.html"><span>负载均衡：DPLB 与 EPLB</span></a><a class="wiki-chapter-link" data-nav-chapter="ep-communication" href="ep-communication.html"><span>EP 通信与计算重叠：算子选择与融合执行</span></a><a class="wiki-chapter-link" data-nav-chapter="context-parallel" href="context-parallel.html"><span>上下文并行：KV 分片与 Attention 归并</span></a><a class="wiki-chapter-link" data-nav-chapter="pd-disaggregation" href="pd-disaggregation.html"><span>PD 分离系统：请求交接与 KV 生命周期</span></a><a class="wiki-chapter-link" data-nav-chapter="kv-cache-layouts" href="kv-cache-layouts.html"><span>KV 缓存布局与递归状态</span></a><a class="wiki-chapter-link" data-nav-chapter="sparse-offload" href="sparse-offload.html"><span>稀疏 KV：Decode Offload 与 HiSparse</span></a><a class="wiki-chapter-link" data-nav-chapter="kv-pooling" href="kv-pooling.html"><span>KV 池化：单机混部与跨机 PD</span></a><a class="wiki-chapter-link" data-nav-chapter="quantization" href="quantization.html"><span>量化推理：位宽、尺度与算子执行</span></a><a class="wiki-chapter-link" data-nav-chapter="dbo" href="dbo.html"><span>微批次流水：两批 MoE 工作怎样重叠</span></a></nav></aside>
 <div class="page-shell"><header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="展开目录" aria-expanded="false">☰</button><div class="breadcrumb"><a href="index.html">推理系统</a><span>/</span><strong>投机解码：调度、元数据与流式时延</strong></div><a class="source-link" href="speculation.md" download>下载本章 Markdown ↗</a></header>
@@ -16,19 +16,11 @@
   <div class="spec-lab-heading">
     <div>
       <h3 id="spec-player-title">投机验证怎样确认输出？</h3>
-      <p>单条候选链 · 贪心采样 · 本轮 K = 3</p>
+      <p>单链贪心算例 · 提议 3 个，接受前 2 个</p>
     </div>
     <button type="button" id="spec-toggle-view" aria-controls="spec-scene" aria-pressed="false">完整泳道</button>
   </div>
   <div class="spec-controls">
-    <div class="spec-counts">
-      <label for="spec-accepted">连续接受数 a
-        <select id="spec-accepted"><option value="0">0</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
-      </label>
-      <label for="spec-next-k">下轮候选数 K
-        <select id="spec-next-k"><option value="0">0</option><option value="1" selected>1</option><option value="3">3</option></select>
-      </label>
-    </div>
     <div class="spec-progress"><label for="spec-progress">进度</label><input id="spec-progress" type="range" min="0" max="7" step="1" value="0" aria-label="投机解码播放进度"><output id="spec-progress-label" for="spec-progress">1 / 8</output></div>
     <div class="spec-buttons" role="group" aria-label="投机事件播放">
       <button type="button" id="spec-prev">上一步</button>
@@ -56,7 +48,6 @@
     </details>
     <details class="spec-field-details spec-continuation">
       <summary>下一轮 metadata 与写入地址</summary>
-      <p>预览按所选接受数 a 和下轮候选数 K 推算。</p>
       <div class="spec-continuation-result" aria-live="polite" aria-atomic="true">
         <p class="spec-boundary" id="spec-continuation-correction"></p>
         <div id="spec-continuation-metadata"></div>
@@ -69,7 +60,7 @@
 </section>
 
 
-<p>先停在起点，比较“已确认输出”与“已有 Target KV”；再逐步生成候选，观察 Target 怎样一次计算四个输入 Token（每个 Token 对应一行隐藏状态）。默认连续接受两个候选：本轮新输出为 <code>[d1,d2,x]</code>，有效 Target KV 到位置 10；x@11 留到下一轮输入。切换接受长度后，输出和 KV 边界会一起变化。</p>
+<p>先在起点比较“已确认输出”与“已有 Target KV”。再跟着播放器看 Draft 提议三个候选、Target 怎样一次计算四行，以及接受前两个候选后为何提交三个输出。到最后一步，可以展开下一轮的 metadata，核对 <code>x@11</code> 怎样接上。</p>
 <details class="chapter-figure-details"><summary>一图回看完整过程 · 下载可编辑 SVG</summary><figure class="diagram-figure technical-figure"><a class="diagram-expand" href="assets/speculative-cycle.svg?rev=c5809350" target="_blank" rel="noopener" title="打开完整矢量图源（SVG）"><img width="1120" height="1190" src="assets/speculative-cycle.svg?rev=c5809350" alt="K=3、a=2：Draft 从已确认的 t0 开始提议，Target 一次验证四行。t0 在本轮才有自己的 KV，x 留到下一轮输入" loading="lazy"></a><figcaption>K=3、a=2：Draft 从已确认的 t0 开始提议，Target 一次验证四行。t0 在本轮才有自己的 KV，x 留到下一轮输入<em>矢量图源（SVG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure></details>
 <h3>工作坊中的 Ascend 设备时间线</h3>
 <p>工作坊中的 <code>draft-model-graph-mode-fixed.png</code> 展示了真实 Ascend 设备时间线：左侧可读到 Stream 371、372 等标签，各行分别显示同一时间段内的设备事件。上方播放器可切换完整泳道，把 Host 准备、Draft 提议、Target 验证分别画出来，便于追踪依赖；角色行不代表三个独立设备，也未使用截图中的 stream 编号。</p>
@@ -83,7 +74,8 @@ positions：       [ 8,  9, 10, 11]
 query_start_loc： [0, 4]      # 本例只有一条请求
 临时序列长度：   12          # 8 个历史位置 + 4 行 query</code></pre>
 <p>t0 行的 logits 预测 d1，d1 行预测 d2，d2 行预测 d3。贪心示例中，前两处匹配，第三处目标模型选择 x，于是本轮输出是 <code>[d1,d2,x]</code>。d3 行也可能已经算完。由于该行的输入是被拒绝的 d3，它的预测不能用于继续生成。并行计算这些行不破坏因果性：每行只能读取历史及截至本行的候选前缀，不能看后面的候选。</p>
-<p>若三个候选全部接受，采样器还能根据 d3 行的预测，多采样一个 Token（bonus Token）。单链流程在未触发 EOS 或长度上限时提交 <code>a+1</code> 个输出，a 是连续接受的候选数。</p>
+<p>设 <code>K</code> 为这一轮实际验证的候选数，<code>a</code> 为从第一个候选开始连续接受的个数。同一轮始终有 <code>0 ≤ a ≤ K</code>。一轮只验证一个候选时，<code>a</code> 只能是 0 或 1。</p>
+<p>若三个候选全部接受，采样器还能根据 d3 行的预测，多采样一个 Token（bonus Token）。单链流程在未触发 EOS 或长度上限时提交 <code>a+1</code> 个输出。</p>
 <figure class="diagram-figure technical-figure"><a class="diagram-expand" href="assets/speculative-verify.svg?rev=924cbe48" target="_blank" rel="noopener" title="打开完整矢量图源（SVG）"><img width="960" height="556" src="assets/speculative-verify.svg?rev=924cbe48" alt="三个候选的验证输入，以及接受两个后 KV 与输出的不同边界" loading="lazy"></a><figcaption>三个候选的验证输入，以及接受两个后 KV 与输出的不同边界<em>矢量图源（SVG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure>
 <p>这里把已确认、下一轮还要输入的 Token 称为 anchor，本例就是 t0。四行来自“一个 anchor 加三个候选”，不是所有投机方案都必须使用同一种输入布局。真正的 query 边界、位置、因果掩码和 KV 写入映射，仍要对照使用的后端。</p>
 <h3>随机拒绝与校正采样</h3>
@@ -103,9 +95,9 @@ query_start_loc： [0, 4]      # 本例只有一条请求
 <tr><td>3</td><td>d1、d2、d3、x</td><td>12</td><td>无</td><td>bonus x@12，无目标 KV</td></tr>
 </tbody></table></div>
 <p>有效长度是 <code>8+1+a</code>，其中 1 是 t0；无效尾部是 <code>3−a</code>。表中各例的有效长度加无效尾部长度都为 12。回退先改逻辑有效范围和访问关系，不要求逐字节清零，也不意味着立刻归还一整块。为候选预留的 lookahead 空间只是容量条件，不能计入已确认输出。<a class="inline-source" href="https://docs.vllm.ai/en/latest/design/prefix_caching/" target="_blank" rel="noopener">KV 块与缓存管理</a></p>
-<p><strong>试一试。</strong> 把播放器的连续接受数改为 1。先猜第几个候选会被换掉、新输出有几个，再跳到「提交与回退」核对。</p>
+<p><strong>试一试。</strong> 在播放器的「Target 验证」停一下。先算客户端会收到哪些 Token、有效 KV 到哪个位置，再跳到「提交与回退」核对。</p>
 <details class="execution-source-details"><summary>核对答案</summary>
-<p>接受 d1 后，d2 在位置 10 被换成采样出的 x，d3 也随候选尾部一起失效。客户端新增 d1 和 x 两个 Token。Target 的有效 KV 到位置 9 为止，共 10 个位置。x@10 留给下一轮输入。</p>
+<p>客户端收到 <code>[d1,d2,x]</code>。Target 保留 t0、d1、d2 的 KV，连同原前缀覆盖位置 0～10，共 11 个位置。d3 在位置 11 的 KV 已失效，<code>x@11</code> 要到下一轮 Target 前向才有自己的 KV。</p>
 </details>
 </section>
 <section class="lesson observed" id="speculation-4" data-title="采样结果与有效计数怎样决定下一轮输入？"><h2>采样结果与有效计数怎样决定下一轮输入？</h2>
@@ -131,24 +123,22 @@ num_computed_tokens[R] = 8 + (4 − 1) = 11</code></pre>
 <p>V2 的 <code>RequestState</code> 用数组保存各请求的进度和采样结果。<code>idx_mapping</code> 记录本轮各请求对应的数组下标。例如 R、S、T 的状态保存在下标 7、3、9，本轮顺序 <code>[S,T,R]</code> 就对应 <code>[3,9,7]</code>。设备按下标 7 找到 R 的进度 11 与 x，无需沿用上一批的请求顺序。新请求初始化自己的数组位置，请求结束后该位置可被复用。这里的下标与 KV 页号、页内偏移无关。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/ced6857a/vllm/v1/worker/gpu/states.py#L28-L134" target="_blank" rel="noopener">请求状态的分配与释放</a></p>
 <p>这里读的是设备上的请求状态。回收输出 Token、读取精确 CPU 长度各有自己的复制和等待，生产者与消费者见<a class="inline-source" href="graph-mode.html#graph-mode-4">异步调度与输出回收</a>和<a class="inline-source" href="graph-mode.html#graph-metadata-tiling">图回放前的长度准备</a>。</p>
 </details>
-<h3>候选数从 3 改为 1 后的 metadata</h3>
-<p>下一轮候选数可以改变，但它不能改变上一轮已经确定的正确历史。R 的有效 KV 长度已经是 11；如果下一轮只带一个候选，即 <code>K_next=1</code>，输入是 x 和新候选 e1：</p>
-<pre class="source-code"><code>query tokens    = [x,e1]
-positions       = [11,12]
-query_start_loc = [0,2]
-seq_lens        = [13]</code></pre>
+<h3>下一轮的 metadata 怎样接上？</h3>
+<p>播放器的下一轮仍带三个新候选。R 的有效 KV 长度已回退到 11，Target 从 <code>x@11</code> 开始，再输入 e1、e2、e3。四行 Query 把临时序列长度推进到 <code>11+4=15</code>。</p>
+<pre class="source-code"><code>query tokens    = [x,e1,e2,e3]
+positions       = [11,12,13,14]
+query_start_loc = [0,4]
+seq_lens        = [15]</code></pre>
 <details class="execution-source-details"><summary>候选数变化时，哪些字段要重新生成</summary>
-<p>上一轮拒绝数仍按 <code>K_prev=3</code> 和实际接受结果计算；不能把 <code>K_next</code> 代入上一轮的计数。</p>
-<p>若仍带三个候选，则 query 为 <code>[x,e1,e2,e3]</code>，positions 为 <code>[11,12,13,14]</code>，边界为 <code>[0,4]</code>，临时序列长度为 15。两种选择都从同一个正确起点 11 开始。</p>
+<p>已完成的那一轮用 <code>K=3</code>、<code>a=2</code> 算出拒绝数 <code>3−2=1</code>，确定有效 KV 长度为 11。如果下一轮只排入一个候选，即 <code>K_next=1</code>，它仍从位置 11 开始。此时输入为 <code>[x,e1]</code>，位置为 <code>[11,12]</code>，<code>query_start_loc=[0,2]</code>，临时序列长度为 <code>11+2=13</code>。下一轮最多接受 e1 这一个候选。</p>
 <div class="comparison-table"><table><thead><tr><th>字段或工作</th><th>使用哪一轮的信息</th><th>K 改变后怎样处理</th></tr></thead><tbody>
-<tr><td>拒绝数与有效 KV 起点</td><td>上一轮 K 和实际接受结果</td><td>先完成回退，不能拿新 K 代入旧计数</td></tr>
+<tr><td>拒绝数与有效 KV 起点</td><td>上一轮 K 和实际接受结果</td><td>沿用上一轮回退后的有效 KV 起点</td></tr>
 <tr><td>query 边界、logits 累计边界、采样行</td><td>本轮实际候选列表</td><td>重新累加并构造索引</td></tr>
 <tr><td>positions、seq_lens、slot_mapping</td><td>已纠正起点和本轮 query</td><td>按新行数生成位置与读写范围</td></tr>
 <tr><td>调度预算、lookahead 空间</td><td>本轮实际工作与预留要求</td><td>分别记录真实输入行数和预留容量</td></tr>
 </tbody></table></div>
+<p><code>K_next=0</code> 时，下一轮只输入 x，计算一行普通 Decode。</p>
 </details>
-<p>K=0 时，本轮没有新候选，仍要输入 x，计算一行普通 Decode。</p>
-<p>本页的下一轮 metadata 面板固定上一轮 K=3，用所选接受长度确定起点，再切换下一轮 K。它演示字段变化，不选择最佳 K，也不预测加速比。</p>
 <p><strong>试一试。</strong> 从同一个 <code>x@11</code> 接续。一次用 <code>K_next=0</code>，另一次排进候选 <code>e1@12</code>，但 Target 在第一枚候选处拒绝它。假定两次都在位置 12 贪心采到 y。两次的输入行数、提交输出和下一轮起点各是多少？</p>
 <details class="execution-source-details"><summary>核对两条路径的真实行数</summary>
 <p>普通 Decode 只算 <code>x@11</code> 一行。投机验证算 <code>x@11</code> 和 <code>e1@12</code> 两行，先临时写出 e1 的 KV，再把这一个候选位置判为无效。两次都用 x 行的 logits 选出 y，只提交一个新输出。有效 Target KV 到位置 11，共 12 个位置，下一轮仍从 <code>y@12</code> 输入。两次输出相同，但投机路径多做了一行验证。这里数的是前向输入行，设备实际执行容量还要看<a class="inline-source" href="graph-mode.html#graph-mode-5">图档位如何补齐</a>。</p>

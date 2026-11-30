@@ -4,9 +4,10 @@
   const byId = id => document.getElementById(id);
   if (!model || !byId('spec-player') || !byId('spec-stream')) return;
 
-  let accepted = Number(byId('spec-accepted').value);
+  const events = model.frames(2);
+  const {accepted, draftCount} = events[0].result;
+  const next = model.continuation(accepted, draftCount);
   let index = 0;
-  let events = model.frames(accepted);
   let timer = null;
   const scene = globalThis.WikiSpecScene;
   const sceneHost = byId('spec-scene');
@@ -32,13 +33,10 @@
     return box;
   }
   function renderContinuation() {
-    const next = model.continuation(accepted, Number(byId('spec-next-k').value));
     const previous = next.previous;
     const list = node('dl', 'spec-meta-list');
     const array = values => `[${values.join(', ')}]`;
     const pairs = [
-      ['上一轮 K / 接受 a', `${previous.draftCount} / ${previous.accepted}`],
-      ['下一轮候选 K', String(next.nextK)],
       ['query tokens', array(next.queryTokens)],
       ['positions', array(next.queryPositions)],
       ['query_start_loc', array(next.queryOffsets)],
@@ -48,7 +46,7 @@
     pairs.forEach(([term, value]) => list.append(node('dt', '', term), node('dd', '', value)));
     byId('spec-continuation-metadata').replaceChildren(list);
     byId('spec-continuation-correction').textContent =
-      `上一轮拒绝 ${previous.draftCount} − ${previous.accepted} = ${previous.invalidTailLength} 个候选，起点从 12 纠正到 ${previous.validKvLength}。下一轮从 x@${previous.validKvLength} 开始，${next.nextK === 0 ? '没有新候选，也要计算 x 的 KV。' : `再加 ${next.nextK} 个新候选，共 ${next.queryTokens.length} 行 Query。`}`;
+      `本轮拒绝 ${previous.draftCount} − ${previous.accepted} = ${previous.invalidTailLength} 个候选，临时 KV 长度从 ${previous.provisionalKvLength} 回退到 ${previous.validKvLength}。下一轮从 x@${previous.validKvLength} 开始，再带上 ${next.nextK} 个新候选，共 ${next.queryTokens.length} 行 Query。`;
     byId('spec-continuation-address').textContent = next.queryPositions.map((position, i) => {
       const logicalBlock = Math.floor(position / next.blockSize);
       return `${next.queryTokens[i]}@${position} → 页表下标 ${logicalBlock} → 物理页 ${next.blockTable[logicalBlock]}，slot_mapping=${next.slotMapping[i]}`;
@@ -63,7 +61,7 @@
   function renderScene() {
     if (!scene) return;
     const draw = fullScene ? scene.render : scene.renderCompact;
-    sceneHost.innerHTML = draw(events[index], Number(byId('spec-next-k').value));
+    sceneHost.innerHTML = draw(events[index], next.nextK);
     sceneHost.dataset.layout = fullScene ? 'full' : 'compact';
     sceneHost.tabIndex = fullScene ? 0 : -1;
     sceneHost.setAttribute('aria-label', fullScene
@@ -148,10 +146,6 @@
   byId('spec-prev').addEventListener('click', () => {stop(); index = Math.max(0, index - 1); render();});
   byId('spec-next').addEventListener('click', () => {stop(); index = Math.min(events.length - 1, index + 1); render();});
   byId('spec-reset').addEventListener('click', () => {stop(); index = 0; render();});
-  byId('spec-accepted').addEventListener('change', event => {
-    stop(); accepted = Number(event.target.value); events = model.frames(accepted); index = 0; render(); renderContinuation();
-  });
-  byId('spec-next-k').addEventListener('change', () => {renderContinuation(); render();});
   byId('spec-progress').addEventListener('input', event => {stop(); index = Number(event.target.value); render();});
   byId('spec-play').addEventListener('click', () => {
     if (timer !== null) {stop(); return;}

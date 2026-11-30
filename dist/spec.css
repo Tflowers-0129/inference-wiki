@@ -117,9 +117,6 @@
 }
 #spec-toggle-view[aria-pressed="true"] { background: #e8f0ff; border-color: #1d4ed8; }
 #spec-player .spec-controls { align-items: center; margin: 8px 0; gap: 8px 14px; }
-.spec-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-#spec-player .spec-counts label { align-items: center; flex-direction: row; width: auto; }
-#spec-player .spec-controls select,
 #spec-player .spec-buttons button { min-height: 34px; padding-block: 4px; }
 #spec-player .spec-stage-list {
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -144,6 +141,5 @@
   #spec-player .spec-buttons button { padding-inline: 5px; }
   #spec-player .spec-buttons button,
   #spec-player .spec-stage-list button,
-  #spec-player .spec-controls select,
   #spec-toggle-view { min-height: 40px; }
 }

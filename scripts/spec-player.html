@@ -2,19 +2,11 @@
   <div class="spec-lab-heading">
     <div>
       <h3 id="spec-player-title">投机验证怎样确认输出？</h3>
-      <p>单条候选链 · 贪心采样 · 本轮 K = 3</p>
+      <p>单链贪心算例 · 提议 3 个，接受前 2 个</p>
     </div>
     <button type="button" id="spec-toggle-view" aria-controls="spec-scene" aria-pressed="false">完整泳道</button>
   </div>
   <div class="spec-controls">
-    <div class="spec-counts">
-      <label for="spec-accepted">连续接受数 a
-        <select id="spec-accepted"><option value="0">0</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
-      </label>
-      <label for="spec-next-k">下轮候选数 K
-        <select id="spec-next-k"><option value="0">0</option><option value="1" selected>1</option><option value="3">3</option></select>
-      </label>
-    </div>
     <div class="spec-progress"><label for="spec-progress">进度</label><input id="spec-progress" type="range" min="0" max="7" step="1" value="0" aria-label="投机解码播放进度"><output id="spec-progress-label" for="spec-progress">1 / 8</output></div>
     <div class="spec-buttons" role="group" aria-label="投机事件播放">
       <button type="button" id="spec-prev">上一步</button>
@@ -42,7 +34,6 @@
     </details>
     <details class="spec-field-details spec-continuation">
       <summary>下一轮 metadata 与写入地址</summary>
-      <p>预览按所选接受数 a 和下轮候选数 K 推算。</p>
       <div class="spec-continuation-result" aria-live="polite" aria-atomic="true">
         <p class="spec-boundary" id="spec-continuation-correction"></p>
         <div id="spec-continuation-metadata"></div>
