@@ -26,7 +26,7 @@
 
 《一条 Token 怎样走过模型的一层》先按[六个模型系列的时间线](https://tflowers-0129.github.io/inference-wiki/model-layers.html#model-family-timeline)对照 Attention 与 MoE 的演进，再用 [Ascend 后端算子表](https://tflowers-0129.github.io/inference-wiki/model-layers.html#ascend-attention-operators)查缓存或状态、历史选择粒度、Prefill 与 Decode 的分流。后半章沿同一行复算稠密 FFN 与 MoE、DeepSeek 跨层复用、Qwen 与 GLM 的混合层、Kimi 的 Latent MoE。用 [4099 个位置](https://tflowers-0129.github.io/inference-wiki/model-layers.html#keypool-vs-lightning)对照 Lightning Indexer 与 KeyPool。Hy4-Flash 的滑窗和 IndexPool 另沿公开适配代码走读。
 
-《图模式：捕获、回放与异步执行》接着投机篇的请求 R，对照两种接受结果怎样复用同一张四行图，再沿 V2 源码看捕获地址、设备流、FIA 任务更新和 Attention 的消费边界。正文用 P eager、D FULL_DECODE_ONLY 复算 Ascend、H100 和 B200 的默认档位，并追踪 Draft 选图、补齐、LM Head 容量、异步输出和 tiling 生成。已有 A5 双 rank 算子图回放测量保留原有范围与 Trace 缺口。
+《图模式：捕获、回放与异步执行》接着投机篇的请求 R，对照两种接受结果怎样复用同一张四行图。沿 V2 源码核对 Attention 的 Query 边界与 KV 长度、MoE 的路由与通信容量、Draft 的采样索引与块宽度。正文用 P eager、D FULL_DECODE_ONLY 复算 Ascend、H100 和 B200 的默认档位，并追踪设备流、FIA 任务更新、补齐、LM Head 容量、异步输出和 tiling 生成。已有 A5 双 rank 算子图回放测量保留原有范围与 Trace 缺口。
 
 《负载均衡：DPLB 与 EPLB》从请求入口的 DPLB 走到单层 MoE 的 EPLB，用五张 SVG 展开 DP/EP 维度、等请求数与不同工作量、同容量专家副本放置、rank × stream 泳道和权重/映射安全切换。两个交互分别演示固定遥测下的新请求评分与等待请求估计，以及同十二个专家权重存储位置、八十次专家任务下的布局和热度变化。正文追到 DPLB 快照替换、EPLB 逻辑到物理查表与 STAIR 计数汇总。泳道是明确标注的教学构造，不使用工作坊原图推断负载均衡收益，也不把专家计数均衡度写成实际加速比。
 
