@@ -95,6 +95,7 @@ def figure(alt, reference, mobile_reference=None):
 
 
 LAB_FRAGMENTS = {
+    '<!-- POOL_TRANSFER -->': 'pool-transfer.html',
     '<!-- POOL_ROUTING -->': 'pool-routing.html',
     '<!-- GOODPUT_LAB -->': 'goodput-lab.html',
     '<!-- SAMPLING_DRAW -->': 'sampling-draw.html',
@@ -252,6 +253,7 @@ def render_markdown(source, key):
 
 # Each lab is loaded only on its own chapter. Script order matters for step controls.
 CHAPTER_LABS = {
+    'kv-pooling': ('pool-transfer', '逐跳对照 KV 的流向和字节', ['lesson-steps.css', 'lesson-steps.js', 'pool-transfer.css', 'pool-transfer.js']),
     'speculation': ('rejection-lab', '逐次提议、接受与校正', ['rejection-lab.css', 'rejection-lab.js']),
     'context-parallel': ('cp-merge', '逐步归并一行 Attention', ['lesson-steps.css', 'lesson-steps.js', 'cp-merge.js']),
     'pd-disaggregation': ('pd-recovery', '逐步看坏页与请求恢复', ['pd-recovery.css', 'pd-recovery.js']),

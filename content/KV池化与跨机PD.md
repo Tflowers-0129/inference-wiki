@@ -6,6 +6,8 @@
 
 跟着第二次请求走一遍时，留意两个读 KV 的人。先是读入新请求的 P1 从池里找以前算过的前缀，再是负责生成的 D1 向 P1 取同一次请求的完整输入 KV。两次读取需要的数据范围不同。[在两次请求间切换，跟着 KV 找地址](#pool-walk) · [查到多少，何时能读](#pool-object-publication)
 
+准备实际部署时，可以直接看[Mooncake 的 P、D 与代理](#pool-deployment)或[MemCache 的容量提供者](#pool-memcache)。想追一页 KV 的去向，可以从[三条传输路线](#pool-paths)、[逐跳播放器](#pool-transfer)、[从模型配置算字节](#pool-bytes)或[DualPath 的实现状态](#pool-dualpath)进入。
+
 ## 两个 Prefill 实例共用一个 KV 池
 
 机器 A 运行 Prefill 实例 P0，机器 B 运行 Prefill 实例 P1。它们各用一张 NPU，计算输入 token 在各层 Attention 的 Key 和 Value，也就是 KV。计算使用卡上的显存（HBM）。A 和 B 还各自拿出一段主机内存（DRAM），注册到同一个 Mooncake Store，供两个实例保存和查找前缀 KV。
@@ -87,7 +89,7 @@ P0 刚给第二块申请了 DRAM 地址，P1 能把它计入命中吗？沿用 3
 
 ## 复用上一次请求的 KV，传递本次请求的 KV
 
-R2 一共读了两次 KV，读取的范围不同。P1 从共享池取回 P0 为 R1 算过的公共前缀，省去重复的 Prefill。接下来 D1 要处理的是 R2，除了公共前缀，还需要 P1 刚为 `500` 算出的 KV。即使池中没有命中任何前缀，P 算完后仍要和 D 交接。本例按默认配置关闭了 D0、D1 的 Store 读写，两个 D 各自从对应的 P 拉取数据。 [连接器组合](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L245-L251) · [D 端独立开关](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1603-L1616)
+R2 一共读了两次 KV，读取的范围不同。P1 从共享池取回 P0 为 R1 算过的公共前缀，省去重复的 Prefill。接下来 D1 要处理的是 R2，除了公共前缀，还需要 P1 刚为 `500` 算出的 KV。即使池中没有命中任何前缀，P 算完后仍要和 D 交接。本例的 AscendStoreConnector 在 D0、D1 上采用消费者默认配置，关闭查询和 Decode 保存，两个 D 各自从对应的 P 拉取数据。 [连接器组合](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L245-L251) · [D 端独立开关](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1603-L1616)
 
 | 部署 | 后来的请求怎样复用前缀 | 当前请求怎样从 Prefill 转入 Decode |
 | --- | --- | --- |
@@ -153,7 +155,7 @@ P1 用**对象键**查找副本，无需知道这页 KV 在 P0 的显存里曾�
 
 命中以后，P1 可以分两次把数据取进显存。第 0 层的 Attention 只需等第 0 层的 32 KiB 就绪。若预取深度允许提前提交下一层，第 0 层计算时，第 1 层的读回就有机会推进。到了第 1 层，既要有上一层产出的隐藏状态，也要有本层读回的 KV。两件事里较晚完成的那件决定何时能开算。把这一例子扩大到 3 个块、2 个存储 rank 和 2 层时，按块和 rank 建对象是 `3 × 2 = 6` 个对象；每层单独建对象则是 `3 × 2 × 2 = 12` 个。两种计数下要保存的 KV 内容一样多。[预取深度与本层等待](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L57-L84)
 
-若要把数据直接写到 D 的目标页，上游 vLLM 的 `MooncakeConnector` 有独立的逐层路径。P 和 D 都选 `transfer_mode="layerwise"`，D 提供目标缓冲后，P 可以趁后面的层还在计算时发出已就绪的块。D 仍要等所需传输全部完成。这个实现于 2026 年 12 月合入，合入点要求直接使用该连接器。播放器里将池化与请求级拉取组合起来的 `MultiConnector` 配置不能直接套在这里。社区 RFC 讨论的消费确认与更细粒度回收仍需分别核对实现。[上游合入记录](https://github.com/vllm-project/vllm/pull/65613) · [配置、就绪与组合限制](https://github.com/vllm-project/vllm/blob/b54c779b/docs/features/mooncake_connector_usage.md#L43-L91) · [社区 RFC](https://github.com/vllm-project/vllm/issues/61787)
+若要把数据直接写到 D 的目标页，上游 vLLM 的 `MooncakeConnector` 有独立的逐层路径。P 和 D 都选 `transfer_mode="layerwise"`，D 提供目标缓冲后，P 可以趁后面的层还在计算时发出已就绪的块。D 仍要等所需传输全部完成。这个逐层实现于 2026 年 12 月合入，合入点要求直接使用该连接器。播放器里将池化与请求级拉取组合起来的 `MultiConnector` 配置不能直接套在这里。社区 RFC 讨论的消费确认与更细粒度回收仍需分别核对实现。[上游合入记录](https://github.com/vllm-project/vllm/pull/65613) · [配置、就绪与组合限制](https://github.com/vllm-project/vllm/blob/b54c779b/docs/features/mooncake_connector_usage.md#L43-L91) · [社区 RFC](https://github.com/vllm-project/vllm/issues/61787)
 
 ### 如果交接也经过共享池，D 还要取那个只有一个 token 的尾页吗？
 
@@ -206,3 +208,537 @@ Ascend 在 2026 年 12 月合入了实验性的 `LayerwisePoolConnector`。选�
 先保持 P0 排队 18 ms。P0 共用 `18+1+6=25 ms`。P1 若用 8 ms 取回，合计 `4+8+1+6=19 ms`，比 P2 的 `16+6=22 ms` 早 3 ms。把 GET 增至 11 ms，P1 与 P2 同为 22 ms；增至 12 ms，两者的先后就调过来了。这三次 P1 都复用同样的 128 个位置，差别落在等这份 KV 可读的时间上。
 
 再把 P0 排队改成 15 ms，P0 也是 22 ms，GET 恰为 11 ms 时三路同时到达。一般地，设本地排队为 `q`，远端 GET 为 `g`，三路总时间依次为 `q+7`、`g+11`、`22` ms。本地与远端打平的条件是 `q=g+4`，两者是否也快过 P2，还要和 22 比。真实路由需要知道 R2 在哪个实例能复用多长前缀、队列要排多久、读回何时结束；原来四个 DP rank 的内置评分只读取其中一部分信息。[负载均衡与专家并行](负载均衡与专家并行.md)
+
+<a id="pool-paths" data-section></a>
+## 走 rH2D、D2rH 或 D2D 时，一页从谁的内存搬到哪里？
+
+先把缩写里的字认全。H 表示主机内存（Host DRAM），D 表示设备显存（Device HBM），小写 r 表示另一台机器（remote）。在「D 机」这个叫法里，D 指负责生成的 Decode 实例；在「D2D」里，两个 D 指两块设备。箭头从**字节原来存放的位置**指向**新副本的落点**。例如 D1 发 READ 请求给 P1，命令从 D1 发出，KV 字节却从 P1 流入 D1。
+
+| 想让哪段数据移动 | 怎样选这条路 | 谁等什么 |
+| --- | --- | --- |
+| P0 的 HBM → Store 的 DRAM，保存供下次复用的前缀 | 在 P 上配置 `AscendStoreConnector`，选 Mooncake 或 MemCache 并准备有容量的 provider。副本放在 P0 同机时是 D2H，放在远端时是 D2rH。 | 查找方要等对象发布可读。Master 或 MetaService 只处理元数据；它们所在的机器不必承载这个块。 |
+| Store 的远端 DRAM → P1 的 HBM，读回旧前缀 | P1 连接同一池，角色允许 lookup，本地未命中且远端有完整匹配块。读回端点是 rH2D（RH2D）；若段在 P1 同机就变成 H2D。 | P1 先知道匹配了多少个位置，再等实际加载。非逐层路径等所需页，逐层路径可在本层就绪后消费本层。 |
+| P1 的 HBM → D1 的 HBM，交接当前请求 | P、D 直连子项都用 Ascend `MooncakeConnectorV1`，P 为 `kv_producer`，D 为 `kv_consumer`。本章该实现由 D 拉。 | Proxy 传交接信息，D 分配自己的目标页；D 所需 READ 完成后才可用这些页。 |
+| P1 的 HBM → D 机 DRAM → D1 的 HBM，分两跳交接 | P、D 两端改选 `MooncakeD2RHConnectorV1`，沿用 producer/consumer 的分工，D 预留可注册的主机暂存容量。 | 首跳 D2rH 完成，D 可通知 P 释放源页。次跳 H2D 完成，D 才能消费这些页。D 主机已保留的有效块能省首跳，D 显存已有的有效前缀还能减少次跳。 |
+| P 发布完整块和尾部 → 共享 MemCache → D 恢复 | 两端显式使用实验性的 `LayerwisePoolConnector`，共享缓存命名与分片约定。 | P 等对象发布，然后 Proxy 转交协议和长度。D 等本次所需的各 rank 恢复完成，再重算最后一个输入位置。 |
+
+真实传输还要区分**端点**和**中途是否暂存**。例如 Mooncake 的放置偏好只能影响对象优先落到哪个段；选了 Mooncake 或 MemCache 也不能从名字推出链路全程直达。先取该对象的实际副本位置，再结合已选 transport 和设备事件核对跨机拷贝。在远程 DRAM 之外选了 SSD 的部署，还要单独确认是否先从盘恢复对象。播放器固定使用驻 DRAM 的副本。[当前 Mooncake 放置、拓扑与双连接器](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L128-L168) · [Ascend D2rH 两跳配置与完成](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L173-L203) · [MemCache 交接时序](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L143-L193)
+
+若第三台机器 C 单独贡献容量，R1 可由 A 上的 P0 经 D2rH 把旧前缀写到 C；R2 可由 B 上的 P1 经 rH2D 将它取回，再经 D2D 把本轮 KV 交给 D1。三种缩写可以出现在同一部署里，分别对应不同时间、不同来源的三次搬运。
+
+<!-- POOL_TRANSFER -->
+
+想验算默认结果，先把 R1 的写入排除，只跟 R2。单层的一页是 32 KiB。前缀在 A，P1 在 B，先跨机读 32 KiB；再直接交给 D1 两页，跨机 64 KiB，合计 96 KiB。换成 D 主机暂存且它已持有第一页，跨机合计变为 32＋32＝64 KiB。D1 显存仍为空，必须另搬同机 64 KiB。最后只换前缀放置，把它放在 B：第一笔 32 KiB 又从跨机栏移到同机栏。三次算的都是同一个 129-token 输入。
+
+### 把直接交接改为两跳，要改哪个进程？
+
+改 **P、D 两个模型服务** 的 `--kv-transfer-config`，使用同一套 D2RH 协议。下面两段 JSON 分别来自 P、D 的启动配置。官方给出验证的组合是 Atlas 850E 风冷超节点、UBoE 和 DeepSeek-V4-Flash，两端均为 DP4/TP1，链路用 `ASCEND_GLOBAL_RESOURCE_CONFIG` 中的 `comm_resource_config.protocol_desc` 选 `["uboe:device"]`。这段配置单独试验两跳；上面的播放器把前缀复用和 PD 交接分段计数。两跳与共享池同时装入同一个 `MultiConnector` 的组合，需要所用版本和拓扑的单独验证。[D2RH 两端配置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L190-L203) · [对应部署与代理](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/tutorials/features/pd_disaggregation_mooncake_multi_node.md#d2rh-deployment-on-atlas-850e-superpod-air-cooled-uboe)
+
+```json
+{"kv_connector":"MooncakeD2RHConnectorV1","kv_role":"kv_producer","kv_port":"36010",
+ "kv_connector_extra_config":{"prefill":{"dp_size":4,"tp_size":1},"decode":{"dp_size":4,"tp_size":1}}}
+```
+
+```json
+{"kv_connector":"MooncakeD2RHConnectorV1","kv_role":"kv_consumer","kv_port":"36020",
+ "kv_connector_extra_config":{"d2rh_zmq_port":38100,"d2rh_scheduler_ready_port":38200,
+ "prefill":{"dp_size":4,"tp_size":1},"decode":{"dp_size":4,"tp_size":1}}}
+```
+
+这里 D 的每个 worker 要注册容量约等于**本 worker 的设备 KV 缓存**的 pinned Host 池，另有对齐开销。若一台 D 机有四个本地 worker，每个设备 KV 缓存实际分配 12 GiB，主机仅此项就要容纳约 48 GiB 加对齐，还要给模型加载及其他进程留空间。不要用请求当时的 64 KiB 代替启动时的注册容量。示例中的 38100…38103 用于 D 调度器向各 worker 发起首跳；38200…38203 用于上报 Host 就绪。第二组端口上的消息到了，也要等真正的 H2D，D 才能开算。[暂存容量的计算](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/tutorials/features/pd_disaggregation_mooncake_multi_node.md#L1019-L1035) · [控制端口与就绪信号](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/tutorials/features/pd_disaggregation_mooncake_multi_node.md#L1209-L1246)
+
+另一个容易搜到的开关是 `DS_ENABLE_REMOTE_H2D=1`。这是 **Yuanrong Datasystem** 的客户端选项，对应 worker 的 `--remote_h2d_device_ids`、大页准备与链路配置。HCCS 模式还要匹配服务端的 `--remote_h2d_link_type HCCS`、客户端的 `DS_RH2D_LINK_TYPE=HCCS`。Mooncake 与 MemCache 使用各自的段放置、内存注册与传输协议来实现远端读写；两种后端的启动命令见部署段落。[Yuanrong 启用条件与验证](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1584-L1659)
+
+### D 要复用或保存生成的 KV，该改哪个开关？
+
+固定 `0c99d3fc`，普通消费者没有设 `consumer_is_to_load` 时，调度器在发 Store 查询前就返回 `(0, False)`。`consumer_is_to_put` 与 `save_decode_cache` 控制不同的写入行为。当前 Ascend 快照 `c8c0106b` 已要求迁移，旧参数启动时报错：`enable_lookup` 控制是否查询（producer/both 默认开，consumer 默认关）；`save_decode_cache` 控制 D 保存完整 Decode 块（默认关）。D 启动保存时可补齐缺少的完整前缀祖先。新版 Mooncake/Memcache 在 D 使用 `use_layerwise` 要同时满足 `save_decode_cache=true`。不要拿旧 `consumer_is_to_put` 的行为推断新版在收到 Prefill 的那一刻就会存池。[旧版早退](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L264-L270) · [旧版参数](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1607-L1616) · [当前已合并迁移及边界](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1719-L1731) · [合并记录](https://github.com/vllm-project/vllm-ascend/pull/22713)
+
+<a id="pool-bytes" data-section></a>
+## 从一个 token 算到对象、地址片段和传输批次
+
+单层普通稠密 K/V、每位置 K 与 V 各 1 个 64 维 BF16 头、每页 128。一个有效位置是 K 128 B + V 128 B = 256 B，一页 K 16,384 B，V 16,384 B。以单层、单存储 rank、非逐层的普通 Mooncake Store 为例，一个完整前缀对象的净数据 32,768 B。地址是指针，不在这 32,768 B 里再加一次。传给 Store 的一个对象键可对应两个不连续的设备片段；GET 的目标是调用端的地址，副本一侧两个片段的起点可由副本首地址 s 与 s+16,384 表示。
+
+用 CPU 调用 Ascend 早期快照 `0c99d3fc` 的 `ChunkedTokenDatabase.prepare_value` 与相邻页分组函数，保留源码中的地址和长度计算。取教学基址 K=0x100000、V=0x200000、页表 [9,10]、各平面步长 16,384 B，区间 `[0,128)` 返回 `[0x124000,0x224000]` 与 `[16384,16384]`，物理页号 9。若只向 helper 提交 `[128,129)`，返回第 10 页两片段 `[128,128]`，合计 256 B。这证明该 helper 能计算部分区间；常规完整块保存策略仍可能不提交这个尾区间。
+
+直接 PD 的同一个 129-token 请求，如限定全页、两页齐搬，目标 D [20,21] 和来源 P [9,10] 双边都相邻且无填充，则同一平面的两页能合成 32,768 B 一段，K/V 共 2 个描述符、总 65,536 B。改为 D [20,23]，或 D 页步长 16,640 B 而有效页长仍 16,384 B，相邻分组 helper 得到 K/V 合计 4 个 16,384 B 描述符，总载荷还是 65,536 B。Pool 的 R2 GET 是 32 KiB；P 向 D 交接是 64 KiB；同一用户请求的两次逻辑传输相加为 96 KiB，但落在哪条链路及协议总字节须单独记录。不要把 129×256 B=33,024 B 的**有效 KV**当作整页 PD 实际搬运。D2RH 两跳则分别计量，Host 命中一页、D HBM 全空时，首跳 32 KiB，次跳 64 KiB；两跳相加是内存搬运量，不能全记成跨机网络量。
+
+Mooncake 对所选内存副本、非本地 memcpy 的 `submit_batch` 分支按每个 slice 构建 `TransferRequest`，`request.length=slice.size`，远端偏移按之前的 size 累加；多个 TransferRequest 可在一次 batch 里提交。D2RH 日志 `descriptors=len(src_list)`，`bytes=sum(length_list)` 给应用层提交口径。传输引擎/互连后面还可分片；若没有 transport 及原始 Trace 证据，不能认定 2/4 个描述符就是 2/4 个 NIC 包、RDMA WR 或 DMA 任务。[按 start/end、步长和布局算片段](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/metadata.py#L477-L517) · [双端连续归并](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L4351-L4374) · [PD 提交长度](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1013-L1064) · [Store 批任务](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/src/transfer_task.cpp#L1212-L1241) · [D2RH 日志](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_d2rh_connector.py#L1676-L1690)
+
+### 换成部署示例的 Qwen3-32B，一页还是 32 KiB 吗？
+
+先读模型配置里的 KV 头。Qwen3-32B 有 64 层、64 个查询头、8 个 KV 头，`head_dim=128`。以普通 Attention、KV 固定 BF16、TP8 均分 8 个 KV 头、PP1、无上下文并行和额外缓存为条件，每卡每层只存 **1 个 KV 头**。仍假设块长为 128；真机请读取实际 block size 与 KV dtype。权重精度或查询头数都不能直接代入 KV 的公式。[模型发布方的配置](https://huggingface.co/Qwen/Qwen3-32B/blob/main/config.json)
+
+| 计数范围 | 本例怎么算 | 容量 |
+| --- | --- | --- |
+| 单层、单 rank、一个位置 | K 和 V 两份 × 1 个本地 KV 头 × 128 维 × 2 B | 512 B |
+| 单层、单 rank、一整页 | 128 个位置 × 512 B | 64 KiB |
+| 64 层、单 rank、一整块 | 64 × 64 KiB | 4 MiB |
+| 64 层、八个 rank、同一个逻辑块 | 8 × 4 MiB | 32 MiB |
+| 本次 129 个有效位置，单 rank 全层 | 129 × 64 × 512 B | 4,128 KiB |
+| 约定直连按两整页交接，单 rank 全层 | 2 × 4 MiB；8 rank 合计 64 MiB | 8 MiB / rank |
+
+若只有一个这样的池副本，八个 worker 各贡献 1 GiB，单从 KV 净载荷算，8 GiB ÷ 32 MiB＝256 个完整块，相当于 32,768 个 token 位置。这是容量上界。对象索引、分配粒度、预留区、其他租户与副本都会改变实际可用容量；两个请求共享同一个前缀块，也不能把同一副本再扣一遍。
+
+上表可以沿用到其他普通 Attention 模型：每个 rank 上把各本地层的「位置数 × 本地 KV 头数 × 每头维度 × 每元素字节 × K/V 两份」加起来。若 TP 超过 KV 头数而出现复制，要数该 rank 实际注册的头。MLA 缓存的潜变量、RoPE 分量、量化缓存的 scale、混合模型的滑窗组、递归状态或 MTP 草稿缓存，各有自己的张量和长度。先逐组列出 dtype、shape、页步长与有效片段，再求和；有些 MLA 布局的物理块之间还存在间隙。两边读写端必须使用兼容的布局版本。[Ascend 对带步幅 MLA 的存取与升级要求](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L55-L62) · [缓存布局与递归状态](KV缓存布局与递归状态.md)
+
+<a id="pool-deployment" data-section></a>
+## 怎样用 Mooncake 从一个 Master 跑到第一条 PD 请求？
+
+先搭一个能跑完一条请求的 1P1D。P 是算提示词的服务，D 是接着生成的服务，客户端只访问代理。沿用本章的 Ascend 路线：P 端的 `AscendStoreConnector` 把完整前缀块写入 Mooncake Store，`MooncakeConnectorV1` 把本次请求的 KV 交给 D。这两个动作可以在同一服务里启用。只开前者就能复用其他实例存过的前缀，只开后者就能做直连 P/D。下面按 vLLM-Ascend 的同一份固定源码配置两个服务，普通整块传输，关闭 SSD 和逐层传输。[Ascend 的双连接器部署](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L275-L314)
+
+| 谁运行在哪里 | 本例中持有什么 | 谁来找它 |
+| --- | --- | --- |
+| Master，一个进程，可以放在 P 机器 | 池中对象键、位置与分配元数据 | Store 客户端通过 50088 找它 |
+| P0，独立的模型服务 | P 自己的 NPU KV 页。P 的每个 worker 还向同一池贡献一段主机 DRAM | 代理把提示词发给 8100。D 的直连 worker 按交接信息找 P |
+| D0，独立的模型服务 | D 自己为当前请求分配的 NPU KV 页。本例让 D 贡献 0 字节池容量 | 代理把续写发给 8200。D 拉取缺少的页后开始生成 |
+| 代理，一个 CPU 进程 | P、D 的 API 地址与本次请求的交接字段 | 客户端向 9000 发一个生成请求 |
+
+P 本地的第 3 页、池中的一个前缀对象、D 本地的第 12 页可以保存同一段内容。三份的地址、所有者和释放条件各不相同。Master 记住对象位置；实际字节由注册该内存段的 worker 持有。D 为自己请求分的活跃 KV 页仍占用 D 的显存，即使其 Store 配置是 0。[Master 与数据段的分工](https://github.com/kvcache-ai/Mooncake/blob/78324efb/docs/source/deployment/mooncake-store-deployment-guide.md#L5-L23) · [Ascend 的注册容量与角色](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L590-L637)
+
+### 第一步，先让两台机器找到同一个 Store
+
+开始前先在两边服务实际使用的 Python 环境各记一次版本，源码安装还要记录 checkout 的提交。下文给的 Ascend 配置核对的是开发提交 `c8c0106b`。读到旧版的 `consumer_is_to_load` 等字段时，先按对应版本的角色参数表核对。[当前 Ascend 角色参数表](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1714-L1733)
+
+```bash
+python -m pip show vllm vllm-ascend mooncake-transfer-engine-npu
+```
+
+下面采用官方示例的 Qwen3-32B、TP=8、DP=1，两台 A2 RoCE 机器各有八张可用 NPU。模型和 tokenizer 必须是同一份，两台机器已准备好相配的 vLLM、vLLM-Ascend、驱动、固件、CANN 和 NPU Mooncake 包。按该版本的兼容表检查型号和软件，Mooncake 普通池化的最低版本是 0.3.11.post1，wheel 要求 glibc 至少 2.35。A2 RoCE 还要准备实际的互联接口、容器设备、`/etc/hccn.conf` 与足够的大页内存。A3 HCCS 和 950 系列各有独立的设备及链路配置。[软件与硬件约束](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L23-L40) · [容器及依赖检查](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L89-L121) · [按硬件区分的网络配置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L317-L348)
+
+以下 `192.0.2.10`、`192.0.2.20` 是文档示例地址，执行前分别换为实际可互通的 P、D 地址。先在 P 机器开一个终端运行 Master，保留这个进程。另开终端确认 RPC 端口可达。所用 Mooncake Master 提供管理端口时，也可以从其 HTTP 接口核对就绪状态和已注册容量。[Ascend 给出的 Master 命令](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L199-L220) · [Master 管理端口与就绪字段](https://github.com/kvcache-ai/Mooncake/blob/78324efb/docs/source/deployment/mooncake-store-deployment-guide.md#L713-L752)
+
+```bash
+mooncake_master --port 50088 --enable_offload=false \
+  --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1 \
+  --default_kv_lease_ttl 11000 --client_ttl=120
+```
+
+```bash
+export P_HOST=192.0.2.10 D_HOST=192.0.2.20
+nc -vz "$P_HOST" 50088
+curl -fsS "http://$P_HOST:9003/health"
+```
+
+接下来 P 和 D 各开一个服务终端，先在两个终端设置相同的 `P_HOST`、`D_HOST`，再分别执行对应的一行。把 `eth0` 换为当地 HCCL/Gloo 使用的接口，`MODEL` 可换成两边一致的本机模型目录。
+
+```bash
+# 两个服务终端都执行
+export P_HOST=192.0.2.10 D_HOST=192.0.2.20
+export MODEL=Qwen/Qwen3-32B NIC=eth0
+```
+
+```bash
+# P 服务终端
+export ROLE=kv_producer LOCAL_IP="$P_HOST" API_PORT=8100 KV_PORT=20001 LOOKUP=0 SEGMENT=1GB
+```
+
+```bash
+# D 服务终端
+export ROLE=kv_consumer LOCAL_IP="$D_HOST" API_PORT=8200 KV_PORT=20002 LOOKUP=1 SEGMENT=0
+```
+
+两个终端随后执行同一段。JSON 里相同的 `master_server_address` 把两边接入同一池。P 的 `1GB` 按每个 worker 计算，八个 worker 贡献 8 GiB DRAM；真正能存多少模型数据还要扣除分配开销。P 选用 1 GiB 是为了演示按卡计数，可按工作集增大。D 取 0 可以做客户端。若所有参与者都配置为 0，又没有独立的内存提供者，Master 虽然能启动，池里没有可供写入的 DRAM。[容量单位、覆盖配置与默认租户](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L128-L164)
+
+```bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+source /usr/local/Ascend/nnal/atb/set_env.sh
+python3 -m pip show mooncake-transfer-engine-npu
+export PYTHONHASHSEED=0 ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+export VLLM_HOST_IP="$LOCAL_IP" HCCL_IF_IP="$LOCAL_IP"
+export GLOO_SOCKET_IFNAME="$NIC" TP_SOCKET_IFNAME="$NIC" HCCL_SOCKET_IFNAME="$NIC"
+export HCCL_INTRA_ROCE_ENABLE=1 MC_STORE_USE_HUGEPAGE=1
+export MOONCAKE_CONFIG_PATH="$PWD/mooncake-$ROLE.json"
+unset MOONCAKE_MASTER MOONCAKE_GLOBAL_SEGMENT_SIZE
+cat > "$MOONCAKE_CONFIG_PATH" <<EOF
+{"metadata_server":"P2PHANDSHAKE","protocol":"ascend","device_name":"",
+ "master_server_address":"$P_HOST:50088","global_segment_size":"$SEGMENT",
+ "prefer_alloc_in_same_node":true,"enable_ssd_offload":false,"tenant_id":"default"}
+EOF
+python3 -m json.tool "$MOONCAKE_CONFIG_PATH"
+```
+
+`P2PHANDSHAKE` 是这个传输配置中的握手方式，`50088` 是 Store Master 的 RPC 端口，`9003` 是这里查询的 Master 管理端口。稍后的两个模型 API、代理 HTTP 和 worker 握手端口各有自己的接收者。把它们都指向 Master 会把请求送错地方。
+
+### 第二步，启动 P、D，再让代理转发一条请求
+
+在刚才的 P、D 服务终端各执行同一段。第一个子连接器在 P 和 D 分别取得 `kv_producer`、`kv_consumer` 角色，并获知两边的并行规模；第二个子连接器选择 `backend=mooncake`。对当前版本的 AscendStore，P 默认可以查前缀并保存，D 默认关闭查池与 Decode 保存。若只为本次请求做直连，将 `KV_CONFIG` 改成第一个子连接器的 JSON，去掉第二个子连接器及外层 `MultiConnector` 即可。单独启用 Store 并让同一服务既 Prefill 又 Decode，则用 `{"kv_connector":"AscendStoreConnector","kv_role":"kv_both","kv_connector_extra_config":{"backend":"mooncake","lookup_rpc_port":"0"}}` 启动该服务，客户端直接访问其模型 API。[Ascend 双连接器与 P/D 服务](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L348-L410) · [混部服务的单 Store 配置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L483-L513) · [Store 对角色的默认判断](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L102-L120)
+
+```bash
+KV_CONFIG=$(cat <<EOF
+{"kv_connector":"MultiConnector","kv_role":"$ROLE","kv_connector_extra_config":{
+ "connectors":[
+   {"kv_connector":"MooncakeConnectorV1","kv_role":"$ROLE","kv_port":$KV_PORT,
+    "kv_connector_extra_config":{"prefill":{"dp_size":1,"tp_size":8},
+                                 "decode":{"dp_size":1,"tp_size":8}}},
+   {"kv_connector":"AscendStoreConnector","kv_role":"$ROLE",
+    "kv_connector_extra_config":{"backend":"mooncake","lookup_rpc_port":"$LOOKUP"}}]}}
+EOF
+)
+python -m vllm.entrypoints.openai.api_server \
+  --model "$MODEL" --served-model-name qwen3 --enforce-eager \
+  --host 0.0.0.0 --port "$API_PORT" --tensor-parallel-size 8 --data-parallel-size 1 \
+  --max-model-len 32768 --max-num-seqs 20 --max-num-batched-tokens 16384 \
+  --gpu-memory-utilization 0.9 --kv-transfer-config "$KV_CONFIG"
+```
+
+`lookup_rpc_port` 的 0、1 填进本实例的 `ipc://…/lookup_rpc_port_…` 路径，供本地调度器与查找服务通信。`kv_port` 才是直连 worker 的握手基址。本例两台机器分开，TP8、DP1、PP1、PCP1，P 的八个 rank 依次使用 20001…20008，D 侧计算出的基址范围是 20002…20009；哪些端口实际监听由收发角色决定。传输引擎还有自己报告的 RPC 端口。部署时要核对两侧能互达的网卡与 worker 地址。若改成同机验证，API、握手范围、设备和本地查找套接字须按各实例重新分配。[本地 IPC 命名](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/lookup_key.py#L80-L96) · [worker 握手端口和传输引擎端口的计算](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2252-L2275)
+
+代理终端从同一份 vLLM-Ascend 源码根目录运行。先分别核对 P、D 是否列出 `qwen3`，再启动代理。这里显式把代理端口设为 9000。代理可部署在第三台 CPU 主机，本机验证时以下请求发往它的回环地址。
+
+```bash
+export P_HOST=192.0.2.10 D_HOST=192.0.2.20
+curl -fsS "http://$P_HOST:8100/v1/models"
+curl -fsS "http://$D_HOST:8200/v1/models"
+python3 examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py \
+  --host 0.0.0.0 --port 9000 \
+  --prefiller-hosts "$P_HOST" --prefiller-ports 8100 \
+  --decoder-hosts "$D_HOST" --decoder-ports 8200
+```
+
+```bash
+curl -fsS http://127.0.0.1:9000/healthcheck
+curl -fsS http://127.0.0.1:9000/v1/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen3","prompt":"The capital of France is","max_tokens":8,"temperature":0}'
+```
+
+这条短请求用于打通服务。Ascend 代理先向 P 索取一个生成位置，读取响应里的 `kv_transfer_params`，再用这份交接信息向 D 续写。D 的 `batch_transfer_sync_read` 读取 P 的远端页，写入自己分配的页。传输成功时 D 的日志包含 `KV cache transfer for request … took …`。借助交接中的请求 ID 能将两端事件对上。若只看见生成文本，还不能判断前缀对象是否已写入或从池中读回。[代理生成 P 请求](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L976-L1004) · [P 的参数进入 D 请求](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1127-L1145) · [D 端读与成功日志](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1061-L1095)
+
+### 第三步，分开验证池命中和本次 P/D 交接
+
+要验证本章 R1/R2 的跨实例复用，再启动 P1：用另一组足够的设备，沿用 P0 的 `kv_producer` 配置、模型、tokenizer、租户与 Master，改为 P1 自己的 `LOCAL_IP`。可以在第三台 NPU 主机用同样的 API 端口 8100。另起一个仅绑定 P1、仍绑定 D0 的代理，端口设为 9001。这样 R1 经 9000 固定到 P0，R2 经 9001 固定到 P1，无需猜两次请求被路由到了哪台 P。P1 的设备缓存起初是空的。先让 R1 的完整前缀成功进入池，再发 R2。[Store 的请求统计字段](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L346-L377)
+
+```bash
+# 第二个代理终端，P1_HOST 换成新的 P1；D_HOST 沿用 D0
+export P1_HOST=192.0.2.30 D_HOST=192.0.2.20
+python3 examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py \
+  --host 0.0.0.0 --port 9001 \
+  --prefiller-hosts "$P1_HOST" --prefiller-ports 8100 \
+  --decoder-hosts "$D_HOST" --decoder-ports 8200
+```
+
+在只运行这组请求的测试池中，可在发送前和两次请求之间查询 Master 指标。先看已注册的 `master_total_capacity_bytes`，再看 `master_key_count` 与 `master_put_end_requests_total` 是否随 R1 增长，并核对 `master_put_end_failures_total`。这些是全池计数，其他并发写入也会让数字变动；最后仍以 P1 对 R2 的查找和实际读回判断这条前缀能否复用。[Master 定义的容量、键数和写入结束计数](https://github.com/kvcache-ai/Mooncake/blob/78324efb/mooncake-store/src/master_metric_manager.cpp#L33-L140)
+
+```bash
+curl -fsS "http://$P_HOST:9003/metrics" | \
+  grep -E '^master_(total_capacity_bytes|key_count|put_end_requests_total|put_end_failures_total)([ {])'
+```
+
+```bash
+# 在两个代理都就绪后执行，公共前缀故意写得足够长
+python3 - <<'PY'
+import json
+from urllib.request import Request, urlopen
+prefix = "Read the following database schema. " * 256
+for port, suffix in [(9000, "First query."), (9001, "Second query.")]:
+    if port == 9001:
+        with open("/dev/tty", "r") as terminal:
+            print("确认 P0 已成功保存完整前缀块后按回车。", flush=True)
+            terminal.readline()
+    body = json.dumps({"model":"qwen3","prompt":prefix + suffix,
+                       "max_tokens":8,"temperature":0}).encode()
+    req = Request(f"http://127.0.0.1:{port}/v1/completions", data=body,
+                  headers={"Content-Type":"application/json"})
+    with urlopen(req, timeout=180) as response:
+        print(port, json.load(response)["choices"][0]["text"])
+PY
+```
+
+对 R2 查 P1 的 `kvpool hit tokens` 与 `need to load`。P1 本地未命中、共享池存在完整前缀时，后者应大于零。准确数量取决于实际分词、块长、本地已算的长度和末块重算，需以这次日志为准。再看 D0 同次请求的直连传输记录。前者回答“哪些以前算过的输入得到复用”，后者回答“本次请求的哪台 D 收到 KV”。只在同一个 P 重复发送提示词，会混入本地显存命中。只检查 Master 是否存活，也无法证明 worker 已读回对象。若要归因性能，再固定路由和输入，对照关闭与开启池化的同条件数据。
+
+<!-- DETAILS: 换成上游 vLLM GPU，该用哪个 MooncakeConnector？ -->
+
+
+同名项目在两套实现里有不同的直连协议。上游 GPU vLLM 的这个固定版本中，`MooncakeConnector` 默认由 P 将 KV 写入 D 注册的页；`MooncakePullConnector` 由 D 主动拉，两个服务必须选相同名字。Ascend 前面的 `MooncakeConnectorV1` 使用自己的 NPU 实现。GPU 版直连示例只需 P、D、代理，不需要 Store Master。前置条件是可用的 GPU 互联与对应 CUDA 大版本的 Mooncake wheel；所引指南分别给出 CUDA 13 的 `mooncake-transfer-engine-cuda13` 和 CUDA 12 的 `mooncake-transfer-engine`。[上游直连协议、依赖与读写方向](https://github.com/vllm-project/vllm/blob/459c48f0/docs/features/mooncake_connector_usage.md#L9-L43)
+
+下面在一台有两张适配 GPU 的机器上分别开三个终端，保持在同一个上游 vLLM 源码版本，使用公开模型。若跨机，P 和 D 的 `CUDA_VISIBLE_DEVICES` 改为各自本机的 GPU 索引，代理 URL 中的回环地址改为对端可达的地址，同时核对 bootstrap 与数据链路可达。
+
+```bash
+# P 终端
+CUDA_VISIBLE_DEVICES=0 VLLM_MOONCAKE_BOOTSTRAP_PORT=8998 \
+  vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen --port 8010 \
+  --kv-transfer-config '{"kv_connector":"MooncakeConnector","kv_role":"kv_producer"}'
+```
+
+```bash
+# D 终端
+CUDA_VISIBLE_DEVICES=1 vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name qwen --port 8020 \
+  --kv-transfer-config '{"kv_connector":"MooncakeConnector","kv_role":"kv_consumer"}'
+```
+
+```bash
+# 代理终端，从 vLLM 源码根目录启动
+python3 examples/disaggregated/mooncake_connector/mooncake_connector_proxy.py \
+  --host 127.0.0.1 --port 8000 \
+  --prefill http://127.0.0.1:8010 8998 --decode http://127.0.0.1:8020
+```
+
+```bash
+curl -fsS http://127.0.0.1:8000/v1/completions -H 'Content-Type: application/json' \
+  -d '{"model":"qwen","prompt":"The capital of France is","max_tokens":8,"temperature":0}'
+```
+
+这里 8998 是 P 的 bootstrap 端口，模型 API 是 8010 和 8020。上游代理向两端发同一 `transfer_id`，并把 `remote_bootstrap_addr` 与 `remote_engine_id` 交给 D。若 GPU 也要启用共享池，用这一版官方的组合：另起 Store Master，两边用同一 `master_server_address` 配有正容量的内嵌内存段，或接入独立容量提供者。两端使用 `MultiConnector` 把 `MooncakeConnector` 放在第一位、`MooncakeStoreConnector` 放在第二位。官方 P 示例中第二项用 `kv_both` 以读写前缀，D 用 `kv_consumer`。若设置 `reuse_pd_transfer_engine: true`，Store 会复用同一 worker 中直连连接器创建的引擎，故子连接器顺序有意义。这套 GPU 配置由上游 vLLM 提供；Ascend 请用前面的 `AscendStoreConnector` 与 `protocol:"ascend"`。[GPU 启动脚本及三个端口角色](https://github.com/vllm-project/vllm/blob/459c48f0/examples/disaggregated/mooncake_connector/run_mooncake_connector.sh#L157-L195) · [GPU 代理的两类请求](https://github.com/vllm-project/vllm/blob/459c48f0/examples/disaggregated/mooncake_connector/mooncake_connector_proxy.py#L250-L304) · [GPU Store 拓扑、容量与 Master](https://github.com/vllm-project/vllm/blob/459c48f0/docs/features/mooncake_store_connector_usage.md#L23-L79) · [同版 GPU 双连接器配置与顺序](https://github.com/vllm-project/vllm/blob/459c48f0/docs/features/mooncake_store_connector_usage.md#L95-L160)
+
+<!-- /DETAILS -->
+
+本节启动参数、代理解析、请求字段及默认角色按固定源码核对。给出的容量和端口用于复现实验条件；尚未在这里给出的完整 GPU 或 NPU 拓扑上实机跑通服务，也没有执行关闭／开启池化的性能对照。
+
+<a id="pool-memcache" data-section></a>
+## 部署 MemCache 时，谁分配主机内存，谁把 KV 写进去？
+
+AscendStoreConnector 的 `backend: "memcache"` 选中 **Ascend MemCache Hybrid**。Worker 从 Python 模块 `memcache_hybrid` 导入 `DistributedObjectStore`，按本地可见设备号初始化；只查元数据的客户端可以省掉底层数据面初始化。MemCache 管理键及缓存副本，MemFabric Hybrid 提供它依赖的跨机内存传输能力。开源社区另有使用文本或二进制网络协议的通用对象缓存 memcached；本路径需要的 Python 模块、NPU 缓存地址 API、MetaService、LocalService 均来自 Ascend。Mooncake 是同一个连接器可另选的后端。UCM 走自己的 `UCMConnector` 和 Store Pipeline，有独立的依赖和配置。[实际导入和初始化](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/memcache_backend.py#L398-L452) · [官方后端表与相应依赖](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L14-L53) · [Motor 的 UCM 与共享池路径](https://github.com/Ascend/MindIE-Motor/blob/06645a10/docs/zh/user_guide/features/inference_scheduling/kv_cache_store/README.md#L54-L64) · [通用 memcached 的协议](https://docs.memcached.org/protocols/)
+
+沿同一个 129-token 请求，在本章单层教学模型里一整块 32 KiB。普通整块保存时，框架提供对象键、一组本机各层的 KV 地址和长度，后端调 `batch_put_from_layers(..., COPY_L2G)` 把选中的整对象送进全局池。P1 普通读用 `batch_get_into_layers(..., COPY_G2L)`，将池中数据读入 P1 本机的 KV 缓冲。在 P0 所在机器提供 DRAM、副本也在那里时，P1 这一段数据流为远端 DRAM→P1 设备；若副本在 P1 同机，变成同机读。实际物理路径还取决于部署所选协议、可用链路和缓冲注册，单看 COPY_G2L 不能断定每次都跨机。这次读取为了给 P1 前向补历史，常规 MultiConnector 的 D1 仍另向 P1 取本轮 KV。[普通 GET](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/memcache_backend.py#L694-L729) · [普通 PUT 方向](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/memcache_backend.py#L739-L784) · [P/D 与 Store 双连接器](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L989-L1022)
+
+逐层流转有自己的完成条件。MemCache 的 GVA 路径为块分配全局缓冲，P 的各层往这个对象的不同区间写入。P0 的某个层已经写完时，只能证明那一段字节已到。读方按对象的可读性取得地址，分层读回，每一层在消费前等自己的就绪事件。在可复用的固定共享对象 I/O 路径中，完成所有计划写入后才由 `batch_write_finish` 发布；中途撤销的对象不能当成完整块命中。只把普通池化的 `use_layerwise` 改为 `true`，仍不是让 D 代 P 读历史。共同约束是 Decode 使用逐层 Store 需要 `save_decode_cache=true`。另选池内交接 `LayerwisePoolConnector` 才把 **本次请求的** 完整块和必要尾对象作为 P→池→D 的交接协议；#21000 于 12 月 9 日合入，需显式启用，软固定还未落到 SDK，池容量吃紧可在 D 读前丢对象。普通前缀、池内交接不能共用一个“都支持”标签。[逐层 GVA 与读租约](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/gva.py#L174-L205) · [逐层 Worker 等待](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1750-L1771) · [普通逐层写完末层后发布](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L786-L817) · [逐层 G2L 拷贝](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L1101-L1115) · [共享对象 I/O 的写入、提交及中止](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_io.py#L223-L310) · [池内交接的尾页与逐层约束](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L73-L104) · [合入记录](https://github.com/vllm-project/vllm-ascend/pull/21000)
+
+### 先让两个实例读同一个池
+
+最小演示可以先用**两个混部实例、一个共享 DRAM 池**。把同一模型的两次请求分别发给 A、B，第二次增加或替换末尾输入，避开 A 的实例内前缀命中。这一试验不需要 PD Proxy。要单独验证 PD，再按官方脚本给 P/D 都组合 MooncakeConnectorV1 与 AscendStoreConnector，并启动 Proxy。本例选同一 A3 HCCS 域、LingQu ≥1.5、已正常运行 vLLM-Ascend 的匹配 CANN/驱动与设备挂载。使用 DRAM，不开 SSD。先保留单卡装得下模型所需的显存、满足 provider 分配与注册的可用大页，再分配池；页粒度及实际容量依宿主配置。可先查 `npu-smi info`、`ls /proc/ka/rsv_mem/` 和 `cat /proc/ka/rsv_mem/1GB_gran/allocated`（A3 内存语义 HDK）。命令作部署骨架，须按现场指定监听地址、空闲端口、可见设备和模型路径。[A3 独立 provider 的强制条件](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1139-L1195) · [硬件兼容表](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1746-L1754) · [按机器检查大页](https://github.com/Ascend/MindIE-Motor/blob/06645a10/docs/zh/user_guide/features/inference_scheduling/kv_cache_store/memcache.md#L27-L39)
+
+**第一步。** 每个节点在对应推理环境内装 MemFabric，再装 MemCache。取配套 SDK 随包的 conf 作为底稿，保留集群规定的 TLS、证书和鉴权项。下面用 `10.0.0.10` 表示 A 可被 B 访问的 MetaService 地址。下列 conf 只列需要对齐的项。两个包的 1.3 门槛适用于所查 vLLM-Ascend 主线。[安装与示例 conf](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L821-L915)
+
+```bash
+python -m pip install "memfabric-hybrid>=1.3.0"
+python -m pip install "memcache-hybrid>=1.3.0"
+python -m pip show memcache-hybrid
+```
+
+**第二步。** A 节点的 `mmc-meta.conf` 同时指定元数据 API（5000）、ConfigStore（6000）与指标（本例 8300，预留 8000 给模型 API）。一份非 HA 的官方启动命令启动 MetaService；MemCache 公开实现的启动函数同时以 server 模式创建 ConfigStore。B 的 worker 用 5000 联系对象管理，用 6000 建立底层共享内存配置。只把 5000 写对不够。[MetaService 如何创建 ConfigStore](https://github.com/Ascend/memcache/blob/14b4e35e/src/memcache/csrc/meta_service/mmc_meta_service.cpp#L43-L80) · [Meta 与 Local 的 conf 键](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L840-L900)
+
+```ini
+ock.mmc.meta_service_url = tcp://10.0.0.10:5000
+ock.mmc.meta_service.config_store_url = tcp://10.0.0.10:6000
+ock.mmc.meta_service.metrics_url = http://10.0.0.10:8300
+```
+
+```bash
+export MMC_META_CONFIG_PATH=/srv/kvpool/mmc-meta.conf
+python -c "from memcache_hybrid import MetaService; MetaService.main()"
+```
+
+**第三步。** 在 A、B 各准备两份 Local 配置。两份都含下面各项。provider 文件 `mmc-provider.conf` 另写 `ock.mmc.local_service.dram.size = 4GB`；引擎文件 `mmc-worker.conf` 必须显式写 `ock.mmc.local_service.dram.size = 0GB`。4 GB/节点是演示容量，现场按注册资源重算。两边 `world_size` 是全池 LocalService 数量**上限**，示例 16 要能覆盖 provider、Worker 和后续扩容；两份文件必须保持一致。[LocalService 字段与单位](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L887-L901) · [A3 worker 零容量校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/memcache_backend.py#L74-L96)
+
+```ini
+ock.mmc.meta_service_url = tcp://10.0.0.10:5000
+ock.mmc.local_service.config_store_url = tcp://10.0.0.10:6000
+ock.mmc.local_service.world_size = 16
+ock.mmc.local_service.protocol = device_sdma
+ock.mmc.local_service.max.dram.size = 4GB
+ock.mmc.local_service.hbm.size = 0GB
+ock.mmc.local_service.storage.enabled = false
+```
+
+A、B 分别在已加载本机 CANN 环境的终端启动独立 provider，保留进程；这里的设备 0 是该进程能看到的本地 ID。
+
+```bash
+export MMC_LOCAL_CONFIG_PATH=/srv/kvpool/mmc-provider.conf
+export ASCEND_ENABLE_USE_FABRIC_MEM=1
+python - <<'PY'
+from memcache_hybrid import DistributedObjectStore
+from threading import Event
+
+store = DistributedObjectStore()
+code = store.init(0)
+if code:
+    raise RuntimeError(f"provider initialization failed: {code}")
+print("MemCache provider ready", flush=True)
+Event().wait()
+PY
+```
+
+**第四步。** 两个 provider 已成功注册非零 DRAM 后，A、B 各在新终端启动一个混部实例。每台若端口空闲均可使用 8100。给 `MODEL_PATH` 设置同一模型的本地路径；保留完全相同的分词、缓存布局及并行配置，避免对象键或页规格不同。
+
+```bash
+export MMC_LOCAL_CONFIG_PATH=/srv/kvpool/mmc-worker.conf
+export ASCEND_ENABLE_USE_FABRIC_MEM=1
+export ACL_OP_INIT_MODE=1
+export PYTHONHASHSEED=0
+: "${MODEL_PATH:?set MODEL_PATH to the same local model on both nodes}"
+vllm serve "$MODEL_PATH" --port 8100 --served-model-name pool-demo \
+  --enforce-eager --tensor-parallel-size 1 --enable-prefix-caching --block-size 128 \
+  --kv-transfer-config '{"kv_connector":"AscendStoreConnector","kv_role":"kv_both","kv_connector_extra_config":{"backend":"memcache","lookup_rpc_port":"0","use_layerwise":false}}'
+```
+
+约束随硬件和部署栈而变。裸 vLLM-Ascend 当前指南支持混部及 PD 分离，A2 RoCE 推荐 `device_rdma`，A3 HCCS 为 `device_sdma`，950PR/950DT 的 UB/UBOE 分别有 `device_urma`、`device_uboe`；不能把本例 `device_sdma` 原样搬到 A2。指南另要求 A3 独立 provider 在 vLLM 之前启动，并保留 `max.dram.size`，worker 的 DRAM/HBM 均为零且关闭本地 SSD。若走 **MindIE Motor 管理的部署**，其快照仅列 PD 分离的 vLLM 引擎，A2 inprocess、A3 可选 inprocess/standalone（推荐后者）、950 指定 Device UB 独立 K8s pod 可选 standalone 纯 DRAM。这个表描述 Motor 镜像和工作负载模板；两个指南的 A3 默认条件须随部署版本分别引用。老的 `MindIE-LLM` 产品栈以 `kvPoolConfig.backend/configPath` 选插件，不能把它的 JSON 替换 vLLM 的 `kv_transfer_config`。[Ascend 后端范围](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L21-L53) · [协议与硬件](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L889-L898) · [Motor 版本化约束](https://github.com/Ascend/MindIE-Motor/blob/06645a10/docs/zh/user_guide/features/inference_scheduling/kv_cache_store/memcache.md#L15-L25) · [MindIE-LLM 接口](https://github.com/Ascend/MindIE-LLM/blob/ec48dcdc/docs/zh/user_guide/feature/kv_cache_pool.md#L24-L36)
+
+**验证。** 给 A 发第一条请求，等待入池，再给本地冷的 B 发共享整块前缀的新请求。先比较两次请求的输出与非池化基线、确认 token ID 和整块边界。固定源码的排障指南建议看第二次的 `vllm:external_prefix_cache_hits_total` 与 `vllm:ascend_store_load_get_keys_total` 两个计数的增量，再看 GET 返回和目标页可读；只看本地命中或首字变快不足以确认远端命中。若 B 尝试连 `127.0.0.1:6000`，先查是否把 worker 配置中的 `local_service.config_store_url` 写成 Meta 里的 `meta_service.config_store_url`。若 worker 初始化成功却找不到可存放对象的空间，核对 provider 进程及其注册；当前 worker 启动检查并不验证 provider 已存在。若 SDK 提供 Meta 段 API，可以用 `/get_all_segments`、`/query_segment` 检查实际注册的 DRAM。若 RoCE/HCCS 传输报错，再检查路由、网口、驱动、内存注册；控制面可达不能证明数据面已打通。[诊断与指标](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/developer_guide/performance_and_debug/kv_cache_pool_troubleshooting.md#L156-L181) · [6000 端口错误的原因](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/developer_guide/performance_and_debug/kv_cache_pool_troubleshooting.md#L287-L304) · [实际 provider 检查](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1174-L1193)
+
+下列两条 HTTP 请求供实验使用。选普通全量 Attention 模型，词表中存在下面的 ID，服务启动日志中的有效匹配粒度为 128。用原始 token ID 可固定相同的头 128 个位置；两个独立实例须从冷本地缓存起步。将 `A_ENDPOINT`、`B_ENDPOINT` 指向对应实例，只在 A 的 PUT 已完成后发送给 B。代码每次执行只发一条，避免把同步等待写成一个固定 sleep。
+
+```python
+# request_pool.py
+import json
+import sys
+from urllib.request import Request, urlopen
+
+endpoint, last_token = sys.argv[1], int(sys.argv[2])
+payload = {"model": "pool-demo", "prompt": list(range(1000, 1128)) + [last_token],
+           "max_tokens": 1, "temperature": 0}
+request = Request(endpoint.rstrip("/") + "/v1/completions",
+                  data=json.dumps(payload).encode(),
+                  headers={"Content-Type": "application/json"})
+with urlopen(request, timeout=120) as response:
+    result = json.load(response)
+print(result["usage"], result["choices"][0]["text"])
+```
+
+```bash
+python request_pool.py "$A_ENDPOINT" 2000
+# 等 A 的 Store 写入完成，并记录 B 的 /metrics 初值
+python request_pool.py "$B_ENDPOINT" 2001
+curl -fsS "$B_ENDPOINT/metrics" | grep -E 'external_prefix_cache_hits_total|ascend_store_load_get_keys_total'
+```
+
+预计两个请求各 129 个输入，B 的普通整块复用上限为 128；若上报 `usage.prompt_tokens` 不吻合，先校验服务的模板/特殊 token 处理。两个请求的末尾不同，比较正确性时应各自与相同输入的无池化结果对照。命中、计数单位与数量须根据返回的 metrics HELP 标注分别读取。[匹配粒度、哈希与零命中核查](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/developer_guide/performance_and_debug/kv_cache_pool_troubleshooting.md#L428-L439)
+
+<a id="pool-memcache-pd"></a>
+### 从 A2 Mooncake 示例改成 A3 HCCS + MemCache 的 P/D 部署
+
+以固定 vLLM-Ascend 主线 `c8c0106b` 为准。选两台同一 HCCS 域内、能通过已配置链路互通的 A3，P 的可达主机地址为 `10.0.0.10`，D 为 `10.0.0.11`。MetaService 和 Pull Proxy 可放 P 主机，占用不同端口。下面假设每台只开一个服务进程组，模型在每台的一张卡上能运行，故取 DP1/TP1。推荐按自身模型和拓扑选卡；修改 TP 后要在 P、D 的两份 JSON 中一起改相应数字。示例未经本项目 A3 真机执行。[原始 PD 启动配置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L922-L1045)
+
+| A2 教程中已有的组件 | 换成这个 A3 例子后怎样处理 |
+| --- | --- |
+| 模型、tokenizer、块长与共享前缀 | 两边一致，启用前缀缓存，固定 `PYTHONHASHSEED=0`。模型选一个后端支持的普通全量 Attention 模型。示例仍取单页 128 个位置。 |
+| P/D 实时拉取 | 保留 `MooncakeConnectorV1` 和它的 NPU Transfer Engine 依赖、Pull Proxy。在配套镜像检查 `python -m pip show mooncake-transfer-engine-npu`。Store 切换到 MemCache 后，这一条 P→D 的数据读取仍需要 Mooncake。 |
+| 共享 Store | 用 `AscendStoreConnector` 的 `backend=memcache`。这套池不启动 `mooncake_master`，也不依赖旧 `MOONCAKE_CONFIG_PATH` 的 Store 配置。换成 MemCache 的 Meta + ConfigStore 和两个 provider。 |
+| A2 的 RoCE 配置 | A3 HCCS 分支设置 `ACL_OP_INIT_MODE=1` 和 `ASCEND_ENABLE_USE_FABRIC_MEM=1`，MemCache LocalService 选 `device_sdma`，要求 LingQu ≥1.5。A2 RoCE 的 `HCCL_INTRA_ROCE_ENABLE=1` 和 `device_rdma` 不是本例的 HCCS 配置。若现场实际用 A3 RoCE，须按指南对应分支选卡、网口及协议。 |
+| HTTP、握手、元数据地址 | `--host` 是本角色 HTTP 的监听地址；`VLLM_HOST_IP` 是本机向对端通告的可达 IP。P 用自己的地址，D 用自己的地址。两者的 MemCache conf 却都要指向 **同一** Meta 主机；只改 HTTP bind 不能修复握手错用回环地址。 |
+
+按实际使用的 A3 互联分支核对网卡与设备映射。[A2/A3 链路分支](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L963-L981) · [MemCache 协议映射](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L887-L901) · [MooncakeConnectorV1 获取侧信道 IP](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1785-L1796) · [上游 get_ip 取值顺序](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/utils/network_utils.py#L51-L68)
+
+**先让池能提供容量。** 沿用上一小节的 MemFabric/MemCache ≥1.3、已配置设备/大页与配套 SDK 的两份 Local conf。本例 Meta 文件填 `ock.mmc.meta_service_url=tcp://10.0.0.10:5000`、`ock.mmc.meta_service.config_store_url=tcp://10.0.0.10:6000`、`ock.mmc.meta_service.metrics_url=http://10.0.0.10:8300`。P、D 两机的 provider 与引擎文件都填同一 5000 地址，并写 `ock.mmc.local_service.config_store_url=tcp://10.0.0.10:6000`。不要在 **Local** 文件中误用 `meta_service.config_store_url`，否则可能退回 127.0.0.1:6000。四份 Local 配置的 `world_size` 是同一个能覆盖全池的上限，`max.dram.size` 要覆盖最大出资额，例如各给 4GB 时两份均选 4GB 或更高；provider 的 `dram.size=4GB`，worker 的 `dram.size=0GB`、`hbm.size=0GB`、`storage.enabled=false`。本例均关闭 SSD。先在 A 启动 Meta，再在 A、B 各启动 provider，看到非零段容量后启动两个模型服务。[Meta 启动与配置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L840-L915) · [独立 provider 和零容量 worker](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1139-L1195)
+
+provider 使用哪个设备？官方的 A3 指南将 provider 与推理进程分开，在每个服务节点另开终端执行 `DistributedObjectStore().init(0)`，明确 0 指 provider **进程内可见**的 NPU 编号。同一份指南的 TP8 引擎示例将 0–7 全部暴露给引擎，没有要求另留一张专用卡。另一个标为配置验证的 A3 示例在单台 16 卡上由 P 占物理 0–7、D 占 8–15，同时在该服务主机启动 provider。这些证据支持“独立进程不等于专属物理卡”。为复现时可显式记录两进程的 `ASCEND_RT_VISIBLE_DEVICES`、容器透传、设备映射和 `store.init()` 的返回码；若容器有不同的透传或隔离策略，`init(0)` 不自动证明二者是同一物理卡。以上是官方配置证据，未获得项目在用户设备上 provider 与 rank 0 同卡的运行或性能数据。[引擎可见卡](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L936-L947) · [provider 设备号语义](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1143-L1183) · [16 卡拓扑和 provider](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/tutorials/models/Qwen3.5-397B-A17B.md#L1435-L1461)
+
+**P 和 D 分别保存下面的文件。** 两份配置都关闭逐层 Store，以便和前文完整块的算例直接对应。P 要对后续请求查询池，因此显式指定 `enable_lookup=true`。D 按本章默认基线只从 P 接手这次请求，关闭 `enable_lookup` 和 `save_decode_cache`。`lookup_rpc_port` 的 "0"/"1" 沿用官方角色示例；不是 5000/6000 的替代项。[两个子连接器及角色](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L944-L959) · [配置 JSON](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L989-L1022) · [读写开关](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1714-L1733)
+
+`/srv/kvpool/p.json`：
+
+```json
+{
+  "kv_connector": "MultiConnector",
+  "kv_role": "kv_producer",
+  "kv_connector_extra_config": {
+    "connectors": [
+      {"kv_connector": "MooncakeConnectorV1", "kv_role": "kv_producer", "kv_port": 20001,
+       "kv_connector_extra_config": {"prefill":{"dp_size":1,"tp_size":1},"decode":{"dp_size":1,"tp_size":1}}},
+      {"kv_connector": "AscendStoreConnector", "kv_role": "kv_producer",
+       "kv_connector_extra_config": {"backend":"memcache","lookup_rpc_port":"0","use_layerwise":false,"enable_lookup":true}}
+    ]
+  }
+}
+```
+
+`/srv/kvpool/d.json`：
+
+```json
+{
+  "kv_connector": "MultiConnector",
+  "kv_role": "kv_consumer",
+  "kv_connector_extra_config": {
+    "connectors": [
+      {"kv_connector": "MooncakeConnectorV1", "kv_role": "kv_consumer", "kv_port": 20002,
+       "kv_connector_extra_config": {"prefill":{"dp_size":1,"tp_size":1},"decode":{"dp_size":1,"tp_size":1}}},
+      {"kv_connector": "AscendStoreConnector", "kv_role": "kv_consumer",
+       "kv_connector_extra_config": {"backend":"memcache","lookup_rpc_port":"1","use_layerwise":false,"enable_lookup":false,"save_decode_cache":false}}
+    ]
+  }
+}
+```
+
+以下脚本各运行一次，保存为 `run-role.sh`。使用当前 vLLM-Ascend 镜像已配置的 CANN/ATB 环境，必要时先按实装路径 source 配套的 `set_env.sh`。安装地址由相同 Python 环境中的包定位。示例只使用一张可见卡，实际设备号依本机映射填写。
+
+```bash
+#!/usr/bin/env bash
+set -eu
+: "${MODEL_PATH:?set MODEL_PATH to the same checkpoint on both hosts}"
+role="${1:?usage: run-role.sh p-or-d local-ip}"
+export VLLM_HOST_IP="${2:?set a reachable IP for this node}"
+case "$role" in
+  p) api_port=8100 ;;
+  d) api_port=8200 ;;
+  *) exit 2 ;;
+esac
+export ASCEND_RT_VISIBLE_DEVICES="${ASCEND_RT_VISIBLE_DEVICES:-0}"
+export ACL_OP_INIT_MODE=1 ASCEND_ENABLE_USE_FABRIC_MEM=1 PYTHONHASHSEED=0
+export MMC_LOCAL_CONFIG_PATH=/srv/kvpool/mmc-worker.conf
+mmc_lib=$(python -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec("memcache_hybrid").origin).parent / "lib")')
+py_lib=$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')
+export LD_LIBRARY_PATH="$mmc_lib:$py_lib:${LD_LIBRARY_PATH:-}"
+vllm serve "$MODEL_PATH" --served-model-name pool-demo \
+  --host "$VLLM_HOST_IP" --port "$api_port" --tensor-parallel-size 1 \
+  --enforce-eager --enable-prefix-caching --block-size 128 \
+  --kv-transfer-config "$(cat "/srv/kvpool/$role.json")"
+```
+
+```bash
+# P 节点，在前台保持进程
+bash run-role.sh p 10.0.0.10
+# D 节点的另一个终端
+bash run-role.sh d 10.0.0.11
+```
+
+待从 Proxy 节点访问 P、D 各自的 `/health` 均成功之后，启动同一个 Pull Proxy。下面显式把代理口选作 8000，避免猜默认值；固定脚本的默认值实际上是 9000。将 `ASCEND_REPO` 指向本机和推理镜像匹配的 vllm-ascend checkout。
+
+```bash
+curl -fsS http://10.0.0.10:8100/health
+curl -fsS http://10.0.0.11:8200/health
+python "$ASCEND_REPO/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py" \
+  --host 10.0.0.10 --port 8000 \
+  --prefiller-hosts 10.0.0.10 --prefiller-ports 8100 \
+  --decoder-hosts 10.0.0.11 --decoder-ports 8200
+```
+
+P、D、Proxy 各独立监听；Meta metrics 的 8300 也单独保留。请求发到 `http://10.0.0.10:8000/v1/completions`。若只有一个 P，连续两次都发代理可能由 P 本地缓存命中。要证明共享池命中，可另用冷的同布局 P，或使用前面的混部对照。端口基数、派生握手端口和 lookup RPC 依固定版本检查，先确认没有其他服务占用。[Proxy CLI 含默认端口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L820-L834) · [不同端口职责与冲突提示](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1714-L1743)
+
+**只想冒烟验证共享池。** 可以省下 MooncakeConnectorV1、P/D 握手和 Proxy，改成各自能直接响应的 A、B 两个混部 `kv_both` 实例，与上节一样用单个 AscendStoreConnector。先在 A 保存 128 个共同 token 加不同末尾输入形成的完整块，待 PUT 已完成，再让 B 的冷实例请求同一前缀。发第二条前后分别保存 B 的 `/metrics`（不能只读进程启动以来的累积值）；核对 `vllm:external_prefix_cache_hits_total` 和 `vllm:ascend_store_load_get_keys_total` 都有增量，客户端返回也与同一输入的无池化对照相符。Meta 端先检查 `memcache_total_capacity_bytes` 非零、观测窗口中 `memcache_alloc_failures_total` 无新增。若验证的是两个混部实例，P→D 的传输仍未经该测试。[官方验收指标与按层排查](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/developer_guide/performance_and_debug/kv_cache_pool_troubleshooting.md#L156-L177) · [健康池仍零命中的分类](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/developer_guide/performance_and_debug/kv_cache_pool_troubleshooting.md#L428-L441)
+
+<a id="pool-handoff"></a>
+### 要让本次 PD 也经过 MemCache，两个模型进程怎么配？
+
+先完成 MemCache 的 MetaService、容量提供者和两个引擎的零容量客户端配置。在源码快照 `c8c0106b`，两端直接选择 `LayerwisePoolConnector`，替换普通「P2P 直连＋共享前缀」的两个子项。下面固定 P、D 均为 TP8、PP1，两个方向的上下文并行度都是 1，同一模型权重和缓存布局，使用这个源码配套的 ModelRunnerV2。把各自 JSON 交给本机 `--kv-transfer-config`。本例让 P 加 `--enforce-eager` 按层发布，D 用整批方式恢复。连接器名中有 Layerwise，读写两端仍可分别选择整批或逐层模式。[实际参数校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L87-L152) · [部署约束与所需上游接口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L175-L201)
+
+```json
+{"kv_connector":"LayerwisePoolConnector","kv_role":"kv_producer",
+ "kv_connector_extra_config":{"backend":"memcache","cache_prefix":"demo-weights-r1",
+ "store_tp_size":8,"lookup_rpc_port":"0","load_async":false,"use_layerwise":true}}
+```
+
+```json
+{"kv_connector":"LayerwisePoolConnector","kv_role":"kv_consumer",
+ "kv_connector_extra_config":{"backend":"memcache","cache_prefix":"demo-weights-r1",
+ "store_tp_size":8,"lookup_rpc_port":"1","load_async":false,"use_layerwise":false}}
+```
+
+`cache_prefix` 是两个引擎共同约定的缓存命名前缀。更换会改变 KV 的权重或布局时要隔离旧对象。`store_tp_size` 决定池按几份逻辑分片组织数据，P 上等于 P 的 TP，这个值必须是 D 本地 TP 的整数倍。Proxy 转发的是交接协议、长度和 ID，数据的对象键由 D 在本地重建。P 发布后 D 各 rank 按对象取回，在所有必需的 KV 和状态完整后才放行。若缺一块，本次接收可能失败。当前实现的软固定尚未向 SDK 真正申请交接期间的保护，做实验要记录淘汰及接收失败。已合入记录、单元测试、适配镜像和带压服务的交付验证分别回答不同问题。[合入记录](https://github.com/vllm-project/vllm-ascend/pull/21000) · [实际交接及接收失败边界](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L73-L104)
+
+<a id="pool-dualpath" data-section></a>
+## DualPath 已经能开吗？先看看是谁替谁读了前缀
+
+假设 R2 仍有 128 个旧位置和 1 个新位置，旧 KV 已经写进外部存储。P 机的存储网卡正忙，D 机的存储网卡却空着。DualPath 论文问的是：能不能让 D 代 P 读这 128 个位置，再让 P 照常计算新位置？作者在自己的推理系统里实现并评测了两条读路，调度器根据负载为请求选路。两条路最后都让 D 得到完整历史。[论文第 4.1 节与图 4](https://arxiv.org/html/2602.21548v2#S4.SS1) · [调度与评测环境](https://arxiv.org/html/2602.21548v2#S6)
+
+![同一条 R2 在 PE 读路和 DE 读路中怎样走。存储先把旧前缀交给哪台机器，决定了 P 完成当前层后要向 D 发哪些位置。图中只数位置，横线长度不表示耗时。](../dist/assets/pool-dualpath-routes.svg)
+
+沿 **PE 读路**，存储把旧前缀放进 P 主机的 DRAM。每算一层，P 把这一层的旧 KV 装入 HBM，利用它算出新位置的 KV，再把本层「旧＋新」交给 D 机的 DRAM。沿 **DE 读路**，同一块旧前缀先进入 D 机的 DRAM。P 在算该层前，经计算网络从 D 取回本层的旧 KV。D 已经握有旧的 128 个位置，P 算完后只须把新位置回送给它。D 待所有层完整，再从自己的 DRAM 装入 HBM，开始生成。论文访问持久存储用包含各层的完整块，D→P 回送则按层。用 D 的存储网卡分担负载，要付出 D 侧 DRAM、计算网络传输和等前缀就绪的代价。[两种块布局与两条数据流](https://arxiv.org/html/2602.21548v2#S4.SS1)
+
+**部署结论（2026 年 12 月 15 日核对）。** 在本章核查的 vLLM-Ascend 开发提交 `c8c0106b` 中，Mooncake 和 MemCache 均有普通池化、逐层存取配置。实验性 `LayerwisePoolConnector` 还可让 P 把本次交接内容发布到 MemCache 并由 D 恢复。在这两种后端的公开配置、调度器与连接器中，未找到实现论文整套「按 PE/DE 存储负载选路、DE 将命中部分反送给这次的 PE」的开关。上游 vLLM 的 Mooncake Store 团队曾把类似读路列为探索方向。查支持时要同时对上引擎、提交和数据方向；有一个 D 端 GET 就宣布部署了论文方案，会少验证最重要的 D→P 一跳。[Ascend Store 角色配置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1718-L1731) · [经 MemCache 交接的源码时序](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L143-L195) · [vLLM 与 Mooncake 团队的实现说明](https://github.com/vllm-project/vllm-project.github.io/blob/main/_posts/2026-05-06-mooncake-store.md)
+
+同名的上游 PR 讨论的是 Decode 的 token／请求负载均衡，已关闭且未合入；另有上游 CUDA Mooncake 的 RD2H 提案，对应 P GPU→D Host→D GPU，核对时仍在评审。它们的状态都不能外推到 Ascend 已实现的两跳交接。上游 `MultiConnector` 的 `range_aware` 能将相邻的命中区间交给不同子连接器为同一实例加载，这版 Mooncake 的 PD 与 Store 子项都沿用 `supports_load_range=false`，这一组合会回退到单来源加载。[实际范围检测与回退](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/distributed/kv_transfer/kv_connector/v1/multi_connector.py#L806-L842) · [同名负载均衡 PR](https://github.com/vllm-project/vllm/pull/62696) · [CUDA RD2H 提案](https://github.com/vllm-project/vllm/pull/72612) · [上游范围加载策略](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/distributed/kv_transfer/kv_connector/v1/multi_connector.py#L181-L190)
+
+实际排查时，对同一请求和同一个前缀块问三句就能区分它们。第一，旧块是谁从外部池读的？第二，P 在算新后缀**之前**，有没有等 D 送回来的旧块？第三，P 算完后，送到 D 的是完整历史，还是只含此前缺失位置的增量？D 直接查池自用、D 接收 P 的页后再搬到本机卡、D 写回生成的完整块让**下次**请求复用，都可以有 D 侧 I/O。只有把请求、内容范围和方向对上，才能认出论文所说的 DE 读路。
+
+<a id="pool-verify" data-section></a>
+## 服务起来了，怎样确认字节去了预期的位置？
+
+先确认进程角色，再对同一条 R2 对账。给 P0、P1、D 分别记录模型和 tokenizer 版本、KV dtype、块长、各并行度、加载的连接器及其顺序。另记 Store 的租户、容量提供者、池对象放置和当前连接配置。两组部署都能生成同一句 SQL，仍可能一组从池恢复，一组在 P 上重算。
+
+| 观察位置 | R2 应能配对的事件 | 看到异常时先核对什么 |
+| --- | --- | --- |
+| P1 调度器 | 本地命中位置、池中连续命中位置、仍需加载的位置 | 本地已有前缀会少发 GET。若只有散落的后续块命中，中间的缺口会截断连续前缀。 |
+| 容量提供者与 P1 Worker | 相同的键、所在段、每个 rank 的目标地址与长度、GET 完成，随后才有消费本层的 Attention | 查到对象但加载失败，要看对象是否在等待期间被淘汰、注册范围与布局是否匹配。元数据查询本身不会填满目标页。 |
+| P 和 D 的 PD Worker | 本次请求的交接标识、发送端点、双方页表或池中对象、接收完成集合 | D2D 看目标显存。D2rH 先找 D 端 Host 就绪，再找同机 H2D 完成。经池交接则查 P 发布、D 各 rank 恢复和尾对象。 |
+| 设备与网络 | 依实际链路区分同机搬运、跨机存储流量、跨机 PD 流量；逐项和预期字节账对照 | 压测响应、批量 API 次数、网口总字节都不能单独说明某一页去了哪。绑定请求与对象时同时保留时间窗、rank、进程及设备。 |
+
+如果目标是评价速度，保持模型、硬件、请求到达、P/D 路由和初始缓存一致。先在关闭 profiler 时重复跑相同负载，分别报告首次写入和已热前缀的 TTFT、后续 ITL、吞吐及失败数。再取两端同轮的设备 Trace、池侧事件与网口计数，区分 P 等 GET、D 等首跳及等 H2D。两机时钟未校准时，各用自己的相对时间轴，按请求与完成信号连依赖。本章新增配置和字节播放器依据公开源码与可复算输入，尚未取得对应拓扑的同条件跨机 Trace 或服务性能结果。[同条件采样与服务指标对照](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/README.md#特性前后对照的固定流程)

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="663" viewBox="0 0 386 735" role="img" aria-labelledby="title desc">
+<title id="title">谁替 P 读取旧前缀？</title><desc id="desc">PE 读路中，存储先把旧前缀送到 P，再由 P 交给 D。DE 读路中，存储先把旧前缀送到 D，D 将它逐层回送 P，P 只须把新增位置发还 D。两种路径下 D 都在完整历史就位后生成。</desc>
+<defs><marker id="tip" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#285c78"/></marker></defs>
+<rect width="386" height="735" rx="12" fill="#f5f9fb"/><g font-family="system-ui,PingFang SC,Microsoft YaHei,sans-serif" fill="#18354c">
+<text x="18" y="31" font-size="21" font-weight="700" text-anchor="start">谁替 P 读旧前缀？</text>
+<text x="18" y="57" font-size="15" font-weight="500" text-anchor="start">DualPath 论文图 4 的两种选路。</text>
+<text x="18" y="80" font-size="14" font-weight="500" text-anchor="start">同一例子，旧 128 个位置，新增 1 个位置。</text>
+<rect x="9" y="96" width="368" height="282" rx="7" fill="#fff" stroke="#bad0d9"/>
+<text x="20" y="124" font-size="17" font-weight="680" text-anchor="start">PE 读路 · P 机从存储取</text>
+<rect x="20" y="137" width="56" height="25" rx="7" fill="#f8edd8" stroke="#bad0d9"/>
+<text x="48" y="155" font-size="14" font-weight="650" text-anchor="middle">存储</text>
+<path d="M48 165 V347" stroke="#a8bbc5" stroke-dasharray="3 4"/>
+<rect x="159" y="137" width="56" height="25" rx="7" fill="#dceaf8" stroke="#bad0d9"/>
+<text x="187" y="155" font-size="14" font-weight="650" text-anchor="middle">P 机</text>
+<path d="M187 165 V347" stroke="#a8bbc5" stroke-dasharray="3 4"/>
+<rect x="310" y="137" width="56" height="25" rx="7" fill="#dbefe8" stroke="#bad0d9"/>
+<text x="338" y="155" font-size="14" font-weight="650" text-anchor="middle">D 机</text>
+<path d="M338 165 V347" stroke="#a8bbc5" stroke-dasharray="3 4"/>
+<path d="M48 193 H187" stroke="#285c78" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<text x="117.5" y="186" font-size="13" font-weight="550" text-anchor="middle">旧 128 → P 内存</text>
+<rect x="143" y="218" width="88" height="26" rx="7" fill="#edf4f7" stroke="#bad0d9"/>
+<text x="187" y="236" font-size="13" font-weight="540" text-anchor="middle">本层进 P 卡</text>
+<path d="M187 283 H338" stroke="#285c78" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<text x="262.5" y="276" font-size="13" font-weight="550" text-anchor="middle">旧 128 ＋ 新 1 → D 内存</text>
+<rect x="300" y="308" width="76" height="26" rx="7" fill="#edf4f7" stroke="#bad0d9"/>
+<text x="338" y="326" font-size="13" font-weight="540" text-anchor="middle">装入 D 卡</text>
+<rect x="9" y="392" width="368" height="282" rx="7" fill="#fff" stroke="#bad0d9"/>
+<text x="20" y="420" font-size="17" font-weight="680" text-anchor="start">DE 读路 · D 机从存储取</text>
+<rect x="20" y="433" width="56" height="25" rx="7" fill="#f8edd8" stroke="#bad0d9"/>
+<text x="48" y="451" font-size="14" font-weight="650" text-anchor="middle">存储</text>
+<path d="M48 461 V643" stroke="#a8bbc5" stroke-dasharray="3 4"/>
+<rect x="159" y="433" width="56" height="25" rx="7" fill="#dceaf8" stroke="#bad0d9"/>
+<text x="187" y="451" font-size="14" font-weight="650" text-anchor="middle">P 机</text>
+<path d="M187 461 V643" stroke="#a8bbc5" stroke-dasharray="3 4"/>
+<rect x="310" y="433" width="56" height="25" rx="7" fill="#dbefe8" stroke="#bad0d9"/>
+<text x="338" y="451" font-size="14" font-weight="650" text-anchor="middle">D 机</text>
+<path d="M338 461 V643" stroke="#a8bbc5" stroke-dasharray="3 4"/>
+<path d="M48 489 H338" stroke="#285c78" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<text x="193.0" y="482" font-size="13" font-weight="550" text-anchor="middle">旧 128 → D 内存</text>
+<path d="M338 534 H187" stroke="#285c78" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<text x="262.5" y="527" font-size="13" font-weight="550" text-anchor="middle">旧 128 逐层回 P 卡</text>
+<path d="M187 579 H338" stroke="#285c78" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<text x="262.5" y="572" font-size="13" font-weight="550" text-anchor="middle">仅新 1 → D 内存</text>
+<rect x="300" y="604" width="76" height="26" rx="7" fill="#edf4f7" stroke="#bad0d9"/>
+<text x="338" y="622" font-size="13" font-weight="540" text-anchor="middle">装入 D 卡</text>
+<text x="18" y="702" font-size="14" font-weight="500" text-anchor="start">箭头按 KV 字节的流向画。新位置由 P 计算，</text>
+<text x="18" y="724" font-size="14" font-weight="500" text-anchor="start">两条路线的 D 都等输入历史齐备才开始生成。</text>
+</g></svg>
