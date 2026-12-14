@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="505" viewBox="0 0 348 505" role="img" aria-labelledby="t d">
+<title id="t">跟请求 R 生成第一个输出</title><desc id="d">入口确定请求所属队列，调度器选择本轮要计算的位置，worker 读取权重与 KV 完成前向。输出位置的 logits 经采样形成 token ID。这个 ID 可以作为下一轮输入，也交给文本与停止处理。后者可能暂缓发送。</desc>
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="505" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
+<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">跟请求 R 生成第一个输出</text>
+<rect x="18" y="64" width="312" height="58" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="174" y="87" font-size="16" font-weight="640" text-anchor="middle">入口选择 R 的请求队列</text>
+<text x="174" y="110" font-size="14" font-weight="455" text-anchor="middle">拿到的是整条请求。</text>
+<path d="M174 123 L174 146" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="18" y="150" width="312" height="58" rx="6" fill="#eaf0f4" stroke="#92a8b5"/>
+<text x="174" y="173" font-size="16" font-weight="640" text-anchor="middle">调度器选择本轮哪些位置能算</text>
+<text x="174" y="196" font-size="14" font-weight="455" text-anchor="middle">请求要用的历史已经位于或将写入 KV 页。</text>
+<path d="M174 209 L174 232" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="18" y="236" width="312" height="58" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="174" y="259" font-size="16" font-weight="640" text-anchor="middle">worker 按层计算，得到 logits</text>
+<text x="174" y="282" font-size="14" font-weight="455" text-anchor="middle">每个候选词表 ID 都有一个分数。</text>
+<path d="M174 295 L174 318" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="18" y="322" width="312" height="58" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="174" y="345" font-size="16" font-weight="640" text-anchor="middle">采样器从这行分数选出一个 ID</text>
+<text x="174" y="368" font-size="14" font-weight="455" text-anchor="middle">例如 11380；一次普通 Decode 选一项。</text>
+<path d="M172 383 L92 414" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M177 383 L258 414" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="16" y="419" width="153" height="61" rx="6" fill="#eaf0f4" stroke="#92a8b5"/>
+<text x="92" y="444" font-size="15" font-weight="650" text-anchor="middle">还要继续生成</text>
+<text x="92" y="466" font-size="14" font-weight="480" text-anchor="middle">ID 成为下一轮输入</text>
+<rect x="179" y="419" width="153" height="61" rx="6" fill="#ffecd3" stroke="#92a8b5"/>
+<text x="255" y="444" font-size="15" font-weight="650" text-anchor="middle">文本与停止处理</text>
+<text x="255" y="466" font-size="14" font-weight="480" text-anchor="middle">可见增量交给客户端</text>
+</g></svg>

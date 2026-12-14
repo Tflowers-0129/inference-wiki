@@ -1,0 +1,34 @@
+.pp-pipeline {
+  margin: 1.25rem 0; padding: clamp(.7rem, 2.3vw, 1.35rem);
+  border: 1px solid #bfd2df; border-radius: 10px; background: #f4f8fb; color: #19384a;
+}
+.pp-pipeline h3 { margin: 0 0 .4rem; }
+.pp-pipeline p { margin: .5rem 0; line-height: 1.6; }
+.pp-settings, .pp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .85rem; }
+.pp-settings { margin: .8rem 0; }
+.pp-settings label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .9rem; }
+.pp-settings select, .pp-controls button {
+  font: inherit; color: #183e54; border: 1px solid #9ab7c9; border-radius: 5px;
+  background: white; padding: .28rem .5rem;
+}
+.pp-controls button { cursor: pointer; }
+.pp-controls button:disabled { color: #63737c; background: #eef2f3; border-color: #c9d2d8; cursor: default; }
+.pp-pipeline :focus-visible { outline: 2px solid #145782; outline-offset: 3px; }
+.pp-pipeline table.pp-grid { table-layout: fixed; display: table; width: 100%; min-width: 0; margin: .65rem 0 .8rem; border-collapse: separate; border-spacing: 2px; }
+.pp-pipeline .pp-grid th, .pp-pipeline .pp-grid td {
+  min-width: 0; padding: .38rem .1rem; text-align: center; vertical-align: middle; white-space: normal;
+  background: #eaf0f3; color: #405561; border: 1px solid transparent; border-radius: 3px;
+  font-size: .86rem; line-height: 1.4; font-variant-numeric: tabular-nums;
+}
+.pp-pipeline .pp-grid th:first-child { width: 4.8em; text-align: left; padding-left: .28em; background: transparent; }
+.pp-pipeline .pp-grid [data-kind="A"] { background: #c8e1f3; color: #174668; }
+.pp-pipeline .pp-grid [data-kind="B"] { background: #cfebdf; color: #15524a; }
+.pp-pipeline .pp-grid [data-kind="wait"] { background: #fae4c5; color: #67400d; }
+.pp-pipeline .pp-grid .pp-current { border-color: #265b79; }
+.pp-pipeline .pp-grid thead .pp-current { background: #265b79; color: #fff; }
+.pp-controls output { font-size: .88rem; font-variant-numeric: tabular-nums; }
+.pp-detail { margin-top: .6rem; padding: .25rem .75rem; background: white; border-left: 3px solid #427a96; }
+@media (max-width: 430px) {
+  .pp-pipeline .pp-grid th, .pp-pipeline .pp-grid td { font-size: .76rem; }
+  .pp-pipeline .pp-grid th:first-child { width: 3.8em; }
+}

@@ -2,7 +2,7 @@
 
 一篇长输入由 P 读完，回答却交给 D 写。D 怎样接上 P 刚做完的计算？P 要把这条请求的 KV 交过去，D 先腾出地方接收，再用自己的页号找到这些历史。把输入处理（Prefill）和后续生成（Decode）交给不同实例，就叫 PD 分离。
 
-拉取式先让 P 算完，再由 D 申请空间并读取。逐层推送先让 D 申请空间，P 每算好一层就可以发送。下面从一条 129-Token 请求看起，先找它在两端各用了哪两页，再从 A5 实验里查传输了多少字节、源端何时调用页释放函数。
+拉取式先让 P 算完，再由 D 申请空间并读取。逐层推送先让 D 申请空间，P 每算好一层就可以发送。下面从一条 129-Token 请求看起，先找它在两端各用了哪两页，再从 A5 实验里查传输了多少字节、源端何时调用页释放函数。读到 D 已经拿到页号时，可以停一下，看看接收任务究竟交给了谁。[跟一份接收任务到 Worker](#pd-recv-plan) · [切换交接成功与失败](#pd-recovery)
 
 > A5 实验用 `MooncakeConnectorV1` 拉取，用 `MooncakeLayerwiseConnector` 逐层推送，两者均运行在 ModelRunnerV2 上。逐层推送一节还走读 `MooncakeConnectorV2` 选中的 `MooncakePushConnector`。固定源码、Mooncake 二进制来源、脚本和结果见实验材料。 [实验材料](https://github.com/Tflowers-0129/inference-wiki/tree/main/experiments/pd-disaggregation)
 
@@ -94,9 +94,13 @@ proxy 把交接信息送到 D，不表示 KV 已经到达。D 可以先按预计
 
 如果 D 尚未选出，或因容量不足迟迟不能接收，P 的 KV 就会继续占用空间。P 算完 Prefill 到源页可供下一请求使用，中间还可能隔着一段等待；只测 Prefill 内核时间看不到这段占用。
 
+<a id="pd-recv-plan"></a>
+
 ### D 先占空间，再进入接收等待
 
-D 先根据预计可从 P 获得的 prompt 长度申请目标页，再把本地页号与 P 的源信息交给 Worker。源码中，`get_num_new_matched_tokens` 返回预计加载量与异步标记；分配后由 `update_state_after_alloc` 记录双方信息并生成传输计划。
+D 调度器先问连接器 `get_num_new_matched_tokens()`，得到预计加载量和是否异步的标记，再申请目标页。沿这次 129 个位置、D 本地零命中的拉取往下看，分配完成时连接器的 `update_state_after_alloc()` 将 D 的 `[5,4]` 存进按请求 ID 索引的待接收表，并把这条请求的 `do_remote_prefill` 关掉，避免下一轮重复触发。同一侧的 `build_connector_meta()` 把这组本地块号、预计加载量以及带有 P 源块 `[1,2]` 的交接参数装入发给 Worker 的消息，随后清空待接收表。[登记目标块、打包并清空](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1985-L2027)
+
+清空表时，两页的 KV 到 D 了吗？还不能据此开算。这次清空只说明调度器已经把工作交出去。D Worker 的 `start_load_kv()` 再拆出这一 rank 对应的源端点和两边的页号，将它们交给接收线程。线程读完后，完成记录通过后续轮询返回；两端传多少字节、D 何时能重回调度队列，都要沿这份任务继续看。[Worker 给接收线程的字段](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L4015-L4038)
 
 请求随后进入 `WAITING_FOR_REMOTE_KVS`，等待远端 KV。此时 `num_computed_tokens` 可以已经计入预计加载量，但它表示调度进度，不表示数据已经写完。只有 Worker 回报完成后，请求才能恢复正常计算。 [D 的匹配/分配接口](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py) · [外部 KV 分配与等待状态](https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/sched/scheduler.py)
 
@@ -288,6 +292,12 @@ Scheduler 根据策略决定终止还是重新计算。本次 A5 实验使用默
 | 报告本任务的全部块 7、2、9、4 | 页表下标 0，从位置 0 开始 | 0 个位置 | 0～384，共 385 个 |
 
 第一种情况即使块 9、4 已经写入，也越不过中间缺少的 128～255。Scheduler 把 `num_computed_tokens` 退到 128；等本地接收任务收尾后保留有效前缀，再按本地预算分轮补算。第二种情况没有可保留的前缀，收尾时先归还该请求先前分配的页，再重试。两行表格比较的是 Scheduler **收到什么**。在本章拉取连接器的单组分支里，只要一次传输任务抛错，Worker 会把该任务涉及的本地块号全部加入无效集合；一次包含四页的失败任务就会走第二行。多组缓存的块号可能重名，该实现改报失败请求 ID，在等待接收且允许重算时，调度器把整条请求的进度归零。这些分支来自源码走读。[任务的错误上报范围](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L638-L649) · [接收结束后处理有效前缀](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3132-L3153) · [请求级错误与重试](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3341-L3394)
+
+<!-- PD_RECOVERY -->
+
+如果 D rank 0 先报错，rank 1 还在写，D 能立刻把目标页给别人吗？把错误粒度改成按请求 ID 上报，沿同一个 R 看两次 Worker 轮询。设需要两个 Worker 回报。第一次只有 rank 0 的本地任务结束，它返回 `finished_recving={R}, failed_recving={R}`。聚合器把 R 的剩余完成数从 2 减到 1，把错误请求放进待报告集合。交给 Scheduler 的请求级完成集和失败集都还是空的。D 继续持有目标页，此刻让别的请求复用会与 rank 1 的写入冲突。
+
+第二次 rank 1 返回 `finished_recving={R}`。剩余数从 1 到 0，R 进入本轮的完成集合，待报告失败集与完成集的交集也是 `{R}`，于是 D 的 Scheduler 同时拿到完成和失败。若 R 仍在等待远端且策略为 `recompute`，请求级错误将进度置零，接收收尾后先释放旧目标页，再重新申请。若客户端在两次轮询中间已经取消 R，Scheduler 会先标记结束、延迟归还目标页；等收齐完成回报后再归还，省去重算。单组的 `invalid_block_ids` 走另一条通道，聚合器直接并入各 rank 的无效块集合。这里交集等待适用于请求级失败。[收齐 Worker 完成数](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L63-L99) · [错误与完成集何时一起上报](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L168-L186) · [取消时延迟归还](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2699-L2710) · [已取消的接收收尾](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3222-L3235)
 
 如果 D 在分配前拒绝请求，例如 prompt 加最大输出长度超过服务上限，连接器会安排空接收任务。Worker 不读 KV，但仍发 DONE，避免 P 一直保留源页。
 

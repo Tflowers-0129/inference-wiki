@@ -4,7 +4,7 @@
 
 假设分词后，两次输入的前 128 个 token 完全相同，末尾的 `100` 和 `500` 各占一个 token。因果 Attention 在计算前 128 个位置时看不到后面的阈值。末尾的阈值改了，这段前缀的 KV 仍能复用。设每页正好放 128 个位置。如果 A 已经把这一页的 KV 存进共享池，B 就可以读回整页，只计算末尾的 `500`。
 
-跟着第二次请求走一遍时，留意两个读 KV 的人。先是读入新请求的 P1 从池里找以前算过的前缀，再是负责生成的 D1 向 P1 取同一次请求的完整输入 KV。两次读取需要的数据范围不同。
+跟着第二次请求走一遍时，留意两个读 KV 的人。先是读入新请求的 P1 从池里找以前算过的前缀，再是负责生成的 D1 向 P1 取同一次请求的完整输入 KV。两次读取需要的数据范围不同。[在两次请求间切换，跟着 KV 找地址](#pool-walk) · [查到多少，何时能读](#pool-object-publication)
 
 ## 两个 Prefill 实例共用一个 KV 池
 
@@ -67,6 +67,23 @@ P1 读完后，A 段里的副本仍可供其他请求使用。P1 把数据从 A 
 整段可复用到位置 383，省去 384 个位置的 Prefill。本地已有 128 个位置，所以池里只需补 `384 − 128 = 256` 个，即块 2 和块 3。在这个成功命中的例子里，调度器的 `LoadSpec` 分别记下 `vllm_cached_tokens=128` 和 `kvpool_cached_tokens=384`，分配后把本次请求的目标页交给连接器。等两块都装好，P1 才能用位置 384 的阈值继续算。此后 D1 仍按自己缺少的范围向 P1 接手请求。[命中长度与分配差额](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L298-L337) · [分配后的本地块号](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L355-L389)
 
 <!-- /DETAILS -->
+
+<a id="pool-object-publication"></a>
+
+P0 刚给第二块申请了 DRAM 地址，P1 能把它计入命中吗？沿用 385 个输入、三把前缀键的例子，单独追 `h2` 的一个 32 KiB 普通 KV 对象。限定 Mooncake Store 的一个内存副本，P1 本地无命中。设 `h1` 已可读，`h3` 以前已发布且仍可读，本轮 P0 正补回曾被淘汰的 `h2`。这样只改变第二块的状态，就能看出连续查询何时延长。
+
+| P1 发起存在性查询时 | Master 对 h2 能返回什么 | R2 的连续命中与剩余输入 |
+| --- | --- | --- |
+| P0 已获写入空间，副本还在 PROCESSING | 键可有元数据，但没有完成且可用的副本，存在性返回假 | 只命中 h1，共 128；还要算 257 |
+| P0 的写入收尾，成功调用 PutEnd，内存副本可用 | Master 把目标副本标记完成，查询 h2 返回真；h3 也可继续计入 | 这次查询命中 384；取回三块后只算最后 1 个输入 |
+| 写入没有完成，写方对这唯一的在写副本成功执行 PutRevoke | 这个副本被移除，h2 无可读来源 | 仍只命中 128；不能直接跳去取 h3 |
+
+![单内存副本场景。h2 写入完成或撤销后分别重新查询，得到的连续前缀可能是三块或一块。](../dist/assets/pool-object-publication.svg)
+
+这里的两个命中数来自**两次查询时刻**。早先查到 128 的那次调度不会因为 P0 随后提交，就自动变成命中 384。查到 384 也只是取得可复用的前缀长度；按本例对象大小，P1 随后还要把 `3×32 KiB=96 KiB` 读进本地页，Worker 才有这三块数据可供前向使用。教材里的提交和撤销分别指 Store 的写操作，单次 HTTP 请求取消会怎样传递到 Store，要另查调用它的连接器。[创建写入中的内存副本](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/include/allocation_strategy.h#L377-L406) · [成功完成](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/src/master_service.cpp#L5465-L5483) · [撤销在写副本](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/src/master_service.cpp#L5728-L5798) · [存在性检查](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/src/master_service.cpp#L2900-L2926) · [可读所需条件](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/src/master_service.cpp#L4560-L4567)
+
+回到 129 个输入的 R2，第一块存在池里，P1 本地一块也没有。在本例的普通缓存组中，P1 的 `get_num_new_matched_tokens()` 先记下 `LoadSpec(vllm_cached_tokens=0, kvpool_cached_tokens=128, can_load=False)`。前两项给 Scheduler 算出还需从池里补的 128，第三项提醒 Worker 这次读取还没有获准发起。P1 为请求分到目标页后，`update_state_after_alloc()` 核对外部补量正好是 `128−0`，才把 `can_load` 切成真。Worker 的 `start_load_kv()` 检查这个开关：走异步配置时把请求送进接收队列，完成读回才可用这些数据计算末尾的 `500`。如果 R2 迟迟没有获准调度、下一次查询时对象又消失，连接器在重查前先删掉这条请求的旧 LoadSpec；本次未命中会返回零，不会把上一次的 128 当成可读数据。[创建及重查读取计划](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L263-L273) · [记录命中与准入初值](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L308-L341) · [分配后才放行](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L390-L405) · [Worker 检查开关并入队](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1384-L1426)
+
 
 ## 复用上一次请求的 KV，传递本次请求的 KV
 

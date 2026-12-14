@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="392" viewBox="0 0 348 392" role="img" aria-labelledby="t d">
+<title id="t">输入换成 INT8，回传还要多少？</title><desc id="d">两端先按同一 split 交换每行尺度，再交换整数激活，远端计算后以 BF16 回传。全组逻辑远端发送按每个发送者计一次，共 983360 字节。</desc>
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="392" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
+<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">输入换成 INT8，回传还要多少？</text>
+<text x="16" y="61" font-size="14" font-weight="440" text-anchor="start">固定全组 80 条远端专家行，每行 4096 项。</text>
+<text x="44" y="97" font-size="16" font-weight="650" text-anchor="middle">各源 rank</text>
+<text x="294" y="97" font-size="16" font-weight="650" text-anchor="middle">各目标 rank</text>
+<path d="M44 107 L44 311" fill="none" stroke="#386175" stroke-width="1.5" stroke-dasharray="4 3"/>
+<path d="M294 107 L294 311" fill="none" stroke="#386175" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="169" y="131" font-size="16" font-weight="640" text-anchor="middle">行尺度 · FP32</text>
+<path d="M44 141 L294 141" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<text x="169" y="165" font-size="14" font-weight="500" text-anchor="middle">80 × 4 B = 320 B</text>
+<text x="169" y="197" font-size="16" font-weight="640" text-anchor="middle">量化后的激活 · INT8</text>
+<path d="M44 207 L294 207" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<text x="169" y="231" font-size="14" font-weight="500" text-anchor="middle">80 × 4096 B = 327680 B</text>
+<text x="169" y="270" font-size="16" font-weight="640" text-anchor="middle">专家输出 · BF16</text>
+<path d="M294 280 L44 280" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<text x="169" y="304" font-size="14" font-weight="500" text-anchor="middle">80 × 8192 B = 655360 B</text>
+<rect x="16" y="323" width="316" height="48" rx="6" fill="#ffecd3" stroke="#92a8b5"/>
+<text x="174" y="352" font-size="15" font-weight="630" text-anchor="middle">两向合计 983360 B；协议流量另计。</text>
+</g></svg>

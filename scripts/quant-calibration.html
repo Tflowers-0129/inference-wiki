@@ -1,0 +1,23 @@
+<section class="quant-calibration" id="quant-calibration" aria-labelledby="quant-calibration-title">
+  <h3 id="quant-calibration-title">换一组校准样本，再部署同一行</h3>
+  <p data-qcal="fallback">上表保留了两种校准范围和两条部署输入的结果。沿每一行横向读，可以比较相同尺度怎样影响不同输入。</p>
+  <div data-qcal="interactive" hidden>
+    <div class="qcal-settings">
+      <label>校准样本 <select data-qcal="calibration"><option value="a">仅 A</option><option value="ab">A、B</option></select></label>
+      <label>部署输入 <select data-qcal="input"><option value="b">B [12.70, −0.64]</option><option value="a">A [1.27, −0.64]</option></select></label>
+    </div>
+    <ol class="qcal-progress" aria-label="校准与部署步骤">
+      <li>观察范围</li><li>固定尺度</li><li>编码限幅</li><li>恢复点积</li>
+    </ol>
+    <div class="qcal-state" aria-live="polite" aria-atomic="true">
+      <h4 data-qcal="title"></h4>
+      <div class="qcal-cards" data-qcal="values"></div>
+      <p data-qcal="explanation"></p>
+    </div>
+    <div class="qcal-controls" role="group" aria-label="校准播放器控制">
+      <button type="button" data-qcal="prev">上一步</button>
+      <button type="button" data-qcal="play">播放</button>
+      <button type="button" data-qcal="next">下一步</button>
+    </div>
+  </div>
+</section>

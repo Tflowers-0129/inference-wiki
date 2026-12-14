@@ -39,7 +39,7 @@ def sync_content(manuscript=DEFAULT_MANUSCRIPT):
     manifest = source_manifest(ROOT / 'dist' / 'assets')
 
     def rewrite_links(markdown, *, bundle=False):
-        return re.sub(r'(?<!!)\[([^\]]*)\]\(([^)]+)\)',
+        return re.sub(r'(?<!!)\[([^\[\]\n]*)\]\(([^)]+)\)',
                       lambda match: f'[{match[1]}]({rewrite_local_link(match[2], bundle=bundle)})', markdown)
 
     for name, output in CHAPTER_DOWNLOADS.items():

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="344" viewBox="0 0 348 344" role="img" aria-labelledby="t d">
+<title id="t">通信按 4 和 5 切，采样按哪些行？</title><desc id="d">小卡 A 只有 5 行，补到 9 后按 4 加 5 切开。第二微批里只有一条真实行。卡 B 有 9 个真实行。最后选行后共生成 14 个 ID。</desc>
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="344" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
+<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">通信按 4 和 5 切，采样按哪些行？</text>
+<text x="16" y="61" font-size="14" font-weight="440" text-anchor="start">教学纯 Decode，每个请求一行。每格是一行。</text>
+<text x="75" y="96" font-size="15" font-weight="650" text-anchor="start">微批 0（宽 4）</text>
+<text x="197" y="96" font-size="15" font-weight="650" text-anchor="start">微批 1（宽 5）</text>
+<text x="17" y="135" font-size="15" font-weight="650" text-anchor="start">卡 A</text>
+<rect x="65" y="113" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="78" y="134" font-size="14" font-weight="500" text-anchor="middle">0</text>
+<rect x="94" y="113" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="107" y="134" font-size="14" font-weight="500" text-anchor="middle">1</text>
+<rect x="123" y="113" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="136" y="134" font-size="14" font-weight="500" text-anchor="middle">2</text>
+<rect x="152" y="113" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="165" y="134" font-size="14" font-weight="500" text-anchor="middle">3</text>
+<rect x="187" y="113" width="26" height="31" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="200" y="134" font-size="14" font-weight="500" text-anchor="middle">4</text>
+<rect x="216" y="113" width="26" height="31" rx="6" fill="#eaf0f4" stroke="#92a8b5"/>
+<text x="229" y="134" font-size="14" font-weight="500" text-anchor="middle">补</text>
+<rect x="245" y="113" width="26" height="31" rx="6" fill="#eaf0f4" stroke="#92a8b5"/>
+<text x="258" y="134" font-size="14" font-weight="500" text-anchor="middle">补</text>
+<rect x="274" y="113" width="26" height="31" rx="6" fill="#eaf0f4" stroke="#92a8b5"/>
+<text x="287" y="134" font-size="14" font-weight="500" text-anchor="middle">补</text>
+<rect x="303" y="113" width="26" height="31" rx="6" fill="#eaf0f4" stroke="#92a8b5"/>
+<text x="316" y="134" font-size="14" font-weight="500" text-anchor="middle">补</text>
+<text x="17" y="188" font-size="15" font-weight="650" text-anchor="start">卡 B</text>
+<rect x="65" y="166" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="78" y="187" font-size="14" font-weight="500" text-anchor="middle">0</text>
+<rect x="94" y="166" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="107" y="187" font-size="14" font-weight="500" text-anchor="middle">1</text>
+<rect x="123" y="166" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="136" y="187" font-size="14" font-weight="500" text-anchor="middle">2</text>
+<rect x="152" y="166" width="26" height="31" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="165" y="187" font-size="14" font-weight="500" text-anchor="middle">3</text>
+<rect x="187" y="166" width="26" height="31" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="200" y="187" font-size="14" font-weight="500" text-anchor="middle">4</text>
+<rect x="216" y="166" width="26" height="31" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="229" y="187" font-size="14" font-weight="500" text-anchor="middle">5</text>
+<rect x="245" y="166" width="26" height="31" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="258" y="187" font-size="14" font-weight="500" text-anchor="middle">6</text>
+<rect x="274" y="166" width="26" height="31" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="287" y="187" font-size="14" font-weight="500" text-anchor="middle">7</text>
+<rect x="303" y="166" width="26" height="31" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="316" y="187" font-size="14" font-weight="500" text-anchor="middle">8</text>
+<text x="16" y="229" font-size="15" font-weight="440" text-anchor="start">微批 1 的通信宽度：A、B 都是 5。</text>
+<text x="16" y="255" font-size="14" font-weight="440" text-anchor="start">微批 1 的真实请求：A 有 1 条，B 有 5 条。</text>
+<rect x="16" y="274" width="316" height="46" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="174" y="302" font-size="14" font-weight="630" text-anchor="middle">合并后只对真实行采样：5 + 9 = 14 个 ID。</text>
+</g></svg>

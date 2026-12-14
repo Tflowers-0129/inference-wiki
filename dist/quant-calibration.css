@@ -1,0 +1,22 @@
+.quant-calibration {
+  margin: 1.4rem 0; padding: clamp(.85rem, 2vw, 1.4rem);
+  color: #19324b; background: #f5f9fb; border: 1px solid #b7cbd4; border-radius: 12px;
+}
+.quant-calibration [hidden] {display: none}
+.chapter-article .quant-calibration h3 {margin-top: 0}
+.qcal-settings, .qcal-controls {display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem}
+.qcal-settings label {font-weight: 650}
+.quant-calibration :is(select,button) {padding: .42rem .6rem; border: 1px solid #91aaba; border-radius: 6px; font: inherit; color: inherit; background: white}
+.quant-calibration button:not(:disabled), .quant-calibration select {cursor: pointer}
+.quant-calibration button:disabled {opacity: .52}
+.quant-calibration :is(select, button):focus-visible {outline: 3px solid #156499; outline-offset: 2px}
+.qcal-progress {display: flex; flex-wrap: wrap; gap: .35rem; padding: 0 !important; list-style: none; margin: 1rem 0}
+.qcal-progress li {margin: 0; padding: .2rem .5rem; border-bottom: 2px solid #bbcbd5; font-size: .9rem; color: #455969}
+.qcal-progress li[aria-current="step"] {color: #065859; background: #d9eeea; border-bottom-color: #19796f; font-weight: 700}
+.qcal-state {padding: .75rem; margin: .5rem 0 1rem; background: white; border-left: 3px solid #297e78}
+.qcal-state h4 {margin: 0 0 .6rem; font-size: 1.05rem; color: #164b5d}
+.qcal-state p {margin: .7rem 0 0; line-height: 1.6}
+.qcal-cards {display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem),1fr))}
+.qcal-cards div {display: grid; gap: .3rem; padding: .55rem .65rem; border: 1px solid #ccdbe2; border-radius: 5px}
+.qcal-cards strong {font-size: .88rem; color: #3e596a}
+.qcal-cards span {font-variant-numeric: tabular-nums; overflow-wrap: anywhere}

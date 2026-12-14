@@ -52,6 +52,12 @@ AllToAll 类路径先按专家所在的 rank 整理输入，只发给需要它�
 
 因此，两条路线要同时比较传输量与重排、计数的开销。AllGather 的集合操作规整，但会让没有选中本地专家的行也到达本 rank；定向交换减少这类副本，却需要处理不规则路由。哪条更快，不能只凭通信名称下结论。
 
+**跟一行激活从 rank 0 出发，再回到原行。** 先在选中 AllToAllV 的每个 worker 上找到同一个入口 `MoECommMethod.fused_experts()`。这里使用 `TokenDispatcherWithAll2AllV`，下列三步在各 rank 都会执行。同一个 rank 的函数按顺序返回，跨 rank 的交接发生在通信调用里。[入口与专家计算分支](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/moe_comm_method.py#L136-L186) · [AllToAllV 选择的 dispatcher](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/moe_comm_method.py#L273-L286)
+
+1. `token_dispatch()` 读源端的 `topk_ids`。例如 A 的两个目标 E2、E3 都在 rank 1，rank 0 的 A 会展开成两行，跟其他行一起按 split 通过 AllToAllV 发出。rank 1 从自己的同一次交换收到它们，整理成本地两位专家能读取的输入。
+2. 回到 rank 1 本地的 `fused_experts()`，打开对应量化方法的路径时，`apply_moe_mlp()` 用接收的激活和各本地专家的行数做计算。算出的两行各只代表一位专家对 A 的贡献。
+3. `token_combine()` 拿到专家输出和先前保留的 `combine_metadata`，按逆序交换的 split 归还结果。rank 0 的 `_combine_postprocess()` 用自己保存的原行索引和 `topk_weights` 把两份贡献加回 A 的同一行。接收专家的 rank 无需知道 A 是哪个用户请求。[源端到专家端的交换](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L522-L584) · [专家端的反向交换](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L586-L605) · [源端恢复原行](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L736-L749)
+
 <!-- DETAILS: 源码对照：AllToAllV 的分片长度、专家分组和反向交换 -->
 
 ### AllToAllV 的张量重排与结果归还
@@ -110,6 +116,21 @@ AllGather 对照：       120 × 8 KiB = 960 KiB
 Ascend AllToAllV 按专家任务展开行，同一远端 rank 上的双专家各有一行。沿用 BF16、`H=4096`，关闭传输量化，这组路由的 Dispatch 激活量应按 `40×2×8 KiB = 640 KiB` 推导。若专家输出也为 BF16、宽度仍为 4096，源端在归并前还会接回同等大小的结果。这个数对应传输描述的行数，实测链路流量还需计入计数收集与通信实现。[Dispatch 与 Combine 的实际调用](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L522-L605)
 
 三种路由下，每个 rank 承担的专家任务数相同，源 rank 发往各目标 rank 的数据量却不同。评估 EPLB 布局时，两种分布都要核对。
+
+### 把 Dispatch 改成 INT8，为什么往返仍接近一兆字节？
+
+仍取刚才全部送往远端的 80 行，每行 4096 个特征。固定 AllToAllV、不开 LoRA、普通逐行 INT8 动态量化、专家输出 BF16。开关只改变输入传输。四个源 rank 分别用 `_dispatch_preprocess` 按专家展开和排列自己的 20 行；量化每行后产生 4096 个 INT8 和一个 FP32 尺度。代码先用同一组 split 交换尺度并等待，再交换整数激活并等待。若接收者有多位专家，接下来按专家重新分组时连同行尺度一起重排。[尺度与激活的两次交换](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L522-L573) · [接收侧同步重排](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L695-L715) · [INT8 与逐行尺度的类型](https://github.com/Ascend/op-plugin/blob/255eb455/docs/zh/custom_APIs/torch_npu/torch_npu-npu_dynamic_quant.md#L80-L89)
+
+| 按源端记一次的远端张量载荷 | 关闭传输量化 | 开启逐行 INT8 |
+| --- | --- | --- |
+| Dispatch 输入激活 | 80 × 4096 × 2 = 655360 B | 80 × 4096 × 1 = 327680 B |
+| Dispatch 行尺度 | 0 | 80 × 4 = 320 B |
+| Combine 返回专家输出 | 80 × 4096 × 2 = 655360 B | 655360 B |
+| 两个方向合计 | 1310720 B（1280 KiB） | 983360 B（960.3125 KiB） |
+
+![按全组源端实际发送的有效专家行计一次。两次输入通信走向目标 rank，Combine 的 BF16 输出沿反方向返回。箭头表示依赖顺序，长度不代表耗时。](../dist/assets/ep-int8-roundtrip.svg)
+
+为什么 320 B 也得传？假设 A 和 B 的某个位置都量化成整数 10，但两行的尺度分别为 0.125 和 0.25。专家读 A 这一项应恢复成 1.25，读 B 才是 2.5。若只重排整数行，尺度仍按原顺序，值可能翻倍，返回张量的形状却完全正确。在这个算例中，整数激活减半，专家计算完仍以原宽度和 BF16 回传。两端合计少传 327360 B，约占原来往返的 25%。这些数字不含 token 计数、协议开销和设备内的重排；尺度交换还多了一次通信调用，端到端时间要在对应形状上测。[反向 AllToAllV 的输入](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L586-L605)
 
 ### 同样四十份远端激活，多少需要跨机器？
 

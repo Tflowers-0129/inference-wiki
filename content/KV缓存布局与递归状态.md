@@ -2,7 +2,7 @@
 
 请求 A 的历史写满了两页。下一轮只多一个 Token，需要把前两页搬到一起，才能接着存吗？只要页表记得各页放在哪，就能留着两页原地不动，再分配一页存新的 KV。
 
-先跟着 A 把上次采样得到的 a8 写到第三页，再看 Attention 怎样沿页表读回从 0 到 8 的九个位置。弄清找页的方法后，可以继续对比各类模型在页里究竟存什么。普通 Attention 保存各位置的 K、V，MLA 保存压缩向量，稀疏 Attention 会先挑出要读的位置，有些模型还会把多个位置压成一条记录。Mamba 和 KDA 则保留下一轮接着计算所需的状态。[输入 Token 与 KV 的关系](从一轮调度到一次前向.md)
+先跟着 A 把上次采样得到的 a8 写到第三页，再看 Attention 怎样沿页表读回从 0 到 8 的九个位置。弄清找页的方法后，可以继续对比各类模型在页里究竟存什么。普通 Attention 保存各位置的 K、V，MLA 保存压缩向量，稀疏 Attention 会先挑出要读的位置，有些模型还会把多个位置压成一条记录。Mamba 和 KDA 则保留下一轮接着计算所需的状态。[输入 Token 与 KV 的关系](从一轮调度到一次前向.md) · [跟着 a8 查页表](#kv-decode-player)
 
 > 本章的执行主线采用 ModelRunnerV2：上游 `vllm/v1/worker/gpu/model_runner.py` 和 Ascend `worker/v2/model_runner.py`。`attention_v1.py`、`mla_v1.py`、`sfa_v1.py` 是这条路径会调用的 backend 文件名。A 的教学算例使用缩小的块长，无投机、无上下文分片；模型形状按各自固定来源核对。A5 数据仍沿用原实验记录的配置，本章没有据此新增 V2 实测结论。
 
@@ -83,6 +83,15 @@ V2 先通过 `add_requests()` 或 `update_requests()` 按请求 ID 更新状态�
 
 因此，即使请求已经结束，其他请求仍可能命中它留下的前缀。一旦物理页被分配给新数据，旧前缀就不能再通过这一页命中。滑窗回收也要等相关计算真正完成，不能只看调度器已经安排到的位置。 [引用与空闲队列](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L752-L805) · [复用时驱逐](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L666-L713) · [滑窗安全边界](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L550-L559)
 
+<a id="kv-duplicate-prefix"></a>
+
+如果 R 和 S 同时在算相同的前四个位置，最后会共用一份 KV 吗？沿用每页 4 个位置，改为整页匹配，只看一个普通 Attention 组。设两条请求先各自只算了头三个位置，尚无可共享的整页，R 用页 7，S 用页 2。已有请求接着各算相同的第四个位置，两页都写满后，都用同一个前缀键 h 登记。这个版本保留两个已发出的页号，索引可记成 `h → {7, 2}`。R 的第四个位置仍在 `7×4+3=31`，S 的在 `2×4+3=11`。页内容相同，两个块都占空间。[同键保存多个物理块的原因](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L35-L71) · [登记第二个块号](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L85-L99)
+
+![两个已分配页可在同一个前缀键下登记。第三条请求查到哪个物理页，取决于查询前哪一个副本仍可用。](../dist/assets/kv-duplicate-prefix.svg)
+
+假设先登记 7，再登记 2。两条请求结束，且已无设备操作持有引用，两页的引用数都降到 0。现在只改接下来事件的顺序。若第三条请求 T 带同一前缀、再加一个新输入到达，查 h 会先取到页 7。`touch()` 把它移出空闲队列，页 7、2 的引用数变成 `[1,0]`；T 可从位置 4 开始算。如果在 T 查询前，池子已从空闲队列取走页 7 给其他数据，则 h 下面只删掉 7，T 仍可命中页 2，引用数从 0 变 1。只有两个副本都被移除、也没有其他匹配块时，T 才要从位置 0 开始。要判断一次回收是否令前缀丢失，得同时看被回收的物理号和同键下剩余的号。[按块号从同键移除](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L101-L131) · [命中与解除请求引用](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L752-L805)
+
+
 
 ## 请求 A 写满两页后，怎样分配和使用第三页？
 
@@ -102,6 +111,8 @@ V2 先通过 `add_requests()` 或 `update_requests()` 按请求 ID 更新状态�
 物理页号 = block_table[2]         = 9
 slot_mapping = 物理页号 × block_size + 页内偏移 = 9 × 4 + 0 = 36
 ```
+
+如果这轮 A 排在批里的第二条，写入位置会跟着变吗？取单卡 GPU ModelRunnerV2 的这条路径。假设 Worker 长期保存的请求状态里，A 在第 3 行，B 在第 1 行。这轮给 A 的增量字段是 `new_block_ids=([9],)`，外层元组对应一个缓存组。`update_requests()` 先按 A 的请求 ID 找到状态行 3，把 9 追加到已有的 `[7,2]`。即使本轮排列成 `[B,A]`，Runner 也会生成 `idx_mapping=[1,3]`。`prepare_attn()` 按这张映射取出两张请求页表，再用本轮各 token 的位置算写入槽。A 的批内行号是 1、状态行号是 3、位置 8 的页号是 9，最后写入槽仍是 36。下轮若改成 `[A,B]`，批内行号会变为 0，已写的 KV 仍能按 A 的页表找到。[按请求 ID 追加页号](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1236-L1248) · [批内顺序映射](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1289-L1303) · [返回本轮页表和写入槽](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1556-L1574)
 
 这样得到的 36 是按 Token 位置计数的索引，其中已经包含物理页号和页内偏移。算子再结合当前层的布局和步幅，计算实际字节地址。本例的管理器和算子都使用每页 4 个 Token。 [GPU KV 写入位置计算](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/block_table.py#L308-L353)
 

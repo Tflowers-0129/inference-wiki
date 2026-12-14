@@ -1,0 +1,23 @@
+<section class="recover-lab" id="pd-recovery" aria-labelledby="recover-title">
+  <h3 id="recover-title">385 个位置的交接在哪一步恢复？</h3>
+  <p>普通单缓存组，D 的目标页依次为 [7, 2, 9, 4]，两个 rank 各读自己的一份 KV。这里启用 recompute，假设没有其他前缀命中，分块 Prefill 每轮可算 128 个输入。</p>
+  <div class="recover-controls" data-recover-controls hidden>
+    <label>这次交接 <select data-recover-mode>
+      <option value="whole">四页任务失败</option><option value="partial">只报告坏块 2（对照）</option>
+      <option value="success">两份 READ 都成功</option><option value="cancel">第一份回报后取消</option>
+    </select></label>
+    <div role="group" aria-label="切换交接步骤"><button type="button" data-recover-prev>上一步</button><button type="button" data-recover-next>下一步</button></div>
+  </div>
+  <div class="recover-table" role="region" aria-label="交接事件泳道" tabindex="0">
+    <table><caption>四页任务失败。横向是教学事件顺序。</caption>
+      <thead><tr><th scope="col">谁在推进</th><th scope="col">分配</th><th scope="col">首次回报</th><th scope="col">收齐</th><th scope="col">恢复调度</th><th scope="col">本地前向</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">P 源页</th><td>保留引用</td><td>只到一份 DONE</td><td>两份 DONE</td><td>可归还</td><td>无需再读 P</td></tr>
+        <tr><th scope="row">D 接收</th><td>0/2 完成</td><td>1/2 完成</td><td>2/2，报告四个坏块</td><td>任务已收尾</td><td>本地计算</td></tr>
+        <tr><th scope="row">D 调度器</th><td>预留四页</td><td>等待接收</td><td>处理完成及错误</td><td>归还原四页</td><td>从位置 0 补算</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="recover-state" data-recover-state role="status" aria-atomic="true">两份回报收齐后，D 没有可保留的连续前缀，先归还原来的目标页，再重新申请并计算 385 个输入。按每轮 128 个的预算，四轮分别算 128、128、128、1 个。最后一轮读位置 384，才能为位置 385 采样。</p>
+  <p class="recover-foot">“只报告坏块 2”用来试调度器的截断规则。所查拉取实现遇到单组整任务异常会登记该任务的全部目标块。图中选择了一种 DONE 抵达及轮询顺序，两个 Scheduler 各自推进；归还表示允许走分配器释放路径。</p>
+</section>

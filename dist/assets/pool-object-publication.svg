@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="415" viewBox="0 0 348 415" role="img" aria-labelledby="t d">
+<title id="t">查得到键，何时才取得到数据？</title><desc id="d">P0 取得 h2 的写入位置时，h1 可读，h3 已发布，h2 未就绪。PutEnd 后的另一次查询可返回三块，PutRevoke 的分支仍仅有一块。</desc>
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="415" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
+<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">查得到键，何时才取得到数据？</text>
+<text x="16" y="62" font-size="14" font-weight="440" text-anchor="start">固定 385 个输入位置，h1 和 h3 已可读。</text>
+<rect x="18" y="80" width="312" height="66" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="174" y="106" font-size="16" font-weight="650" text-anchor="middle">P0 已获 h2 写入空间</text>
+<text x="174" y="132" font-size="14" font-weight="440" text-anchor="middle">副本处于 PROCESSING，P1 查到 128。</text>
+<path d="M170 148 L91 184" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M179 148 L255 184" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="16" y="189" width="152" height="98" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="92" y="216" font-size="16" font-weight="660" text-anchor="middle">PutEnd 成功</text>
+<text x="92" y="246" font-size="14" font-weight="460" text-anchor="middle">h2 副本完成</text>
+<text x="92" y="273" font-size="14" font-weight="590" text-anchor="middle">P1 重新查 3 块</text>
+<rect x="180" y="189" width="152" height="98" rx="6" fill="#ffecd3" stroke="#92a8b5"/>
+<text x="256" y="216" font-size="16" font-weight="660" text-anchor="middle">PutRevoke 成功</text>
+<text x="256" y="246" font-size="14" font-weight="460" text-anchor="middle">移除唯一在写副本</text>
+<text x="256" y="273" font-size="14" font-weight="590" text-anchor="middle">P1 重新查 1 块</text>
+<path d="M92 289 L92 312" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M256 289 L256 312" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<text x="92" y="338" font-size="15" font-weight="630" text-anchor="middle">384 命中，算 1</text>
+<text x="256" y="338" font-size="15" font-weight="630" text-anchor="middle">128 命中，算 257</text>
+<text x="16" y="375" font-size="15" font-weight="440" text-anchor="start">查询给出连续前缀长度。P1 还要实际读回</text>
+<text x="16" y="397" font-size="15" font-weight="440" text-anchor="start">已命中的数据，才能交给本地前向。</text>
+</g></svg>

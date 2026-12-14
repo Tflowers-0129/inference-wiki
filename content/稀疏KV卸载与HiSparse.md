@@ -2,7 +2,7 @@
 
 假设这一轮只用历史位置 5、9、13、20 来算 Attention。下一轮换了一组位置，被跳过的历史还得找得回来。设备没空间存下所有历史时，可以把完整的主 KV 放在主机内存（Host），每轮只把需要的数据搬到设备（Device）。这就是下面要看的 Decode Offload。[KV 缓存布局与递归状态](KV缓存布局与递归状态.md)
 
-DeepSeek-V3.2 用 Lightning Indexer 选位置，选出的清单称为 TopK。清单里的 13 是请求里的位置。要知道实际从哪儿读，还得先看设备上有没有这一行的有效副本。没有的话，先找到主机上的那一行，把它搬过来。跟着 13 走一遍，再看 HiSparse 怎样利用设备空闲的空间，让一部分历史继续留在卡上。
+DeepSeek-V3.2 用 Lightning Indexer 选位置，选出的清单称为 TopK。清单里的 13 是请求里的位置。要知道实际从哪儿读，还得先看设备上有没有这一行的有效副本。没有的话，先找到主机上的那一行，把它搬过来。跟着 13 走一遍，再看 HiSparse 怎样利用设备空闲的空间，让一部分历史继续留在卡上。[换一组命中条件，查看实际读取地址](#offload-lab) · [跟两条 query 等同一行](#hisparse-shared-miss)
 
 > 本章用缓存算例解释取数与等待过程。图和泳道都是教学示意，横轴不表示实测时间。初版、A3、A5 和社区 HiSparse 各有自己的实现和接入条件。
 
@@ -261,7 +261,9 @@ CPU 上的 Coordinator 决定页何时保留、写回和回收；每轮 TopK 到
 
 <!-- DETAILS: TopK 查找与回填的调用入口 -->
 
-调用从 `HiSparseMLAIndexGroup.convert_logical_to_physical_topk()` 经 `HiSparseCacheHandle.swap_in()`、`HiSparseRuntime.swap_in()`，到达 `_resolve_and_stage_group()`。resolver 把需要从 Source 搬回的行及其目标位置整理成紧凑的复制计划。
+以同一个索引组的 leader 为例，调用方把 Indexer 选好的逻辑位置交给 `HiSparseMLAIndexGroup.convert_logical_to_physical_topk()`。它委托本层缓存的 `swap_in()` 完成转换。Runtime 一边把缺行的 Host、设备行号配对交给 gather，一边为调用方备好最终的 `physical_topk_indices`。这两份数据去向不同：gather 用配对搬数据，Attention 要按原 TopK 顺序用返回的索引读数据。
+
+为什么已经算出设备行号，还要等一次？`wait_for_staged_swap()` 在当前计算流上挂入本层的完成事件，随后 `swap_in()` 才把设备索引交还调用方。这样后续排到计算流里的 Attention 才会在拷贝之后读。挂入这个依赖可以先在 Host 上返回，届时设备可能还在搬；若后端要求，同时返回的 `valid_topk_counts` 则告诉它每行有几个有效索引。[从逻辑 TopK 进入缓存转换](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/attention/backends/mla/index_group.py#L222-L249) · [事件与返回值](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L1086-L1089) · [按需返回计数](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L1127-L1137)
 
 <!-- /DETAILS -->
 
@@ -297,6 +299,20 @@ Source 块表为 `[7,3,8,5,9,6]`。Resident 逻辑页 0、4、5 分别位于物�
 follower 复用同一组索引和复制计划，但每层搬的是自己在 Host 上的 KV，并各自记录完成事件。 [共享缓冲的形状与 dtype](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L648-L662) · [gather 与逐层事件](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L1014-L1073) · [多 query 约束](https://github.com/vllm-project/vllm/blob/70cb50da/docs/design/hisparse.md)
 
 <!-- /DETAILS -->
+
+<a id="hisparse-shared-miss"></a>
+
+下一轮有两条 query，都想读同一行，还会搬两次吗？保留上例的请求和 Source 页表。上一轮已经回填完，Hot 中有 `6→100、10→101、14→102`。假设这些历史行稳定、没有被替换，页 4 仍驻留在块 2。现在对同一请求做投机验证，两条 query 分别选 `[10,11,14,17]` 和 `[11,14,17,10]`。两个顺序分别属于两条评分行，即使选到了相同位置，Attention 也要各自按原序读。
+
+| 逻辑位置 | 本次解析 | 两条 query 最终能用的地址 |
+| --- | --- | --- |
+| 10、14 | 查到既有 Hot 映射 | 101、102，都不用搬 |
+| 17 | 逻辑页 4 仍驻留 | `2×4+1=9`，直接读 |
+| 11 | 两条 query 在同一请求中都缺这行，合并到一次回填 | Source 页 2 的块号为 8，Host 行为 `8×4+3=35`。假设本次选到 Hot 空槽 103，则复制 35→103 |
+
+![两个 query 中的同一缺行只生成一份行计划，每层仍要搬本层 KV 并等待本层事件。图中不按时长绘制。](../dist/assets/hisparse-two-query-events.svg)
+
+于是本组只规划一个缺行，两条 Attention 索引分别是 `[101,103,102,9]` 和 `[103,102,9,101]`。若有两层共用这组索引，并走为 follower 预取的 Decode 分支，复制流用同一组行号搬**两层各自的** KV：leader 搬自己的一行后记录本层事件，follower 再搬自己的一行并记录另一个事件。leader 可以在自己的事件就绪后读 103；follower 必须等自己的事件。下一轮若 11 仍有效、仍在 Hot，再选它时两层都无需为这一行从 Host 搬数据。若目标槽已被其他历史占用，则重新查映射并为缺行安排搬运；之前的地址 103 已不能直接交给 Attention。这里的物理号是教学取值，真机能否把第二层拷贝藏进第一层计算，还要看两条流的实际事件。[同一请求多 query 的联合查找](https://github.com/vllm-project/vllm/blob/70cb50da/docs/design/hisparse.md#L133-L148) · [按层搬运、记录与等待](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L1053-L1089)
 
 ## Ascend 适配与融合算子的接入边界
 

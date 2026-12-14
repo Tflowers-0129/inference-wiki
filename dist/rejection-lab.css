@@ -1,0 +1,36 @@
+.reject-lab {
+  margin: 1.4rem 0; padding: clamp(.85rem, 2.5vw, 1.4rem);
+  background: #f3f8fc; color: #213b52; border: 1px solid #c7d7e3; border-radius: 10px;
+}
+.reject-lab h3 { margin: 0 0 .45rem; }
+.reject-lab p { margin: .45rem 0; }
+.reject-lab .reject-steps { display: grid; gap: .55rem; list-style: decimal; padding-left: 1.65rem; margin: 1rem 0 .65rem; }
+.reject-steps > li {
+  padding: .62rem .85rem; background: #fff; border: 1px solid #d2dfe8; border-radius: 7px;
+}
+.reject-steps > li::marker { color: #44617a; font-weight: 700; }
+.reject-heading { display: flex; gap: .3rem .7rem; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.reject-heading > span { color: #195575; font-weight: 650; }
+.reject-lab .reject-steps p, .reject-direct p { font-size: .92rem; line-height: 1.55; }
+.reject-band { display: flex; width: 100%; margin: .5rem 0 .35rem; border: 1px solid #c5d4df; border-radius: 4px; overflow: hidden; }
+.reject-band > span { min-width: 0; text-align: center; line-height: 1.75; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.reject-band > span + span { border-left: 1px solid #fff; }
+.reject-d3 { color: #174668; background: #c8e1f3; }
+.reject-x { color: #15524a; background: #c1e7da; }
+.reject-y { color: #603b0d; background: #f6dfb8; }
+.reject-input:not([hidden]) { display: grid; grid-template-columns: auto minmax(50px, 15rem) 3.8rem; align-items: center; gap: .65rem; }
+.reject-input { margin: .45rem 0 0; font-size: .88rem; }
+.reject-input input { min-width: 0; width: 100%; margin: 0; accent-color: #18678a; }
+.reject-input output { font-variant-numeric: tabular-nums; }
+.reject-input input:focus-visible, .reject-direct summary:focus-visible { outline: 2px solid #245c9b; outline-offset: 3px; }
+.reject-steps .reject-skipped { background: #f4f5f6; }
+.reject-skipped .reject-input { display: none; }
+.reject-lab .reject-result { padding: .6rem .85rem; background: #e1edf5; border-left: 3px solid #31769c; border-radius: 3px; }
+.reject-direct { margin: .8rem 0 0; }
+.reject-direct > summary { cursor: pointer; font-weight: 650; }
+@media (max-width: 420px) {
+  .reject-lab .reject-steps { padding-left: 1.2rem; }
+  .reject-steps > li { padding: .55rem; }
+  .reject-input:not([hidden]) { gap: .35rem; }
+  .reject-band > span { font-size: .75rem; }
+}

@@ -1,0 +1,11 @@
+<section class="lesson-steps" id="capacity-queue" aria-labelledby="capacity-queue-title">
+  <h3 id="capacity-queue-title">并发许可会把等待移到哪里？</h3>
+  <p>三条请求在 0、20、40 ms 到达客户端。每条实际发出后 60 ms 见首文本、100 ms 结束。时间是教学假设。斜线橙段是发出前排队，蓝段是发送到首文本，绿段是首文本到结束。</p>
+  <div data-step-controls hidden>
+    <label>客户端同时允许在途的请求数 <select name="permits"><option>1</option><option>2</option><option>3</option></select></label>
+    <div class="cap-axis" aria-hidden="true"><span>0 ms</span><span>150</span><span>300 ms</span></div>
+    <div class="cap-rows" data-cap-rows></div>
+    <div class="lesson-controls" role="group" aria-label="查看到达与结束事件"><button type="button" data-step-prev>上一步</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一步</button></div>
+    <p data-readout role="status" aria-atomic="true"></p>
+  </div>
+</section>

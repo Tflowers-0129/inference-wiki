@@ -4,6 +4,17 @@
 
 跟着这四行看两个时点。发起分发（Dispatch）后，另一批可以做已经准备好的计算。这一批的专家仍要等自己的输入到达，算好后再把结果送回原位（Combine）。[MoE 的 Dispatch 与 Combine](EP通信与通算融合.md) · [vLLM 的 DBO 设计](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L3-L27)
 
+先把一次前向看完整。调度器交来四个请求，本 rank 的 Runner 先和另一个 rank 商量本轮能否拆批。两份微批有各自的输入行，送往专家的行要带得出、认得回。两份最终输出按原请求顺序拼回去，采样器才知道哪一行是 R2 的。沿上游 GPU ModelRunnerV2 的 eager 路径，分批与归并集中在下面几处。
+
+```text
+GPUModelRunner.execute_model 收到 scheduler_output，DP 各 rank 协调得到 batch_desc
+  batch_desc.num_ubatches > 1 → UBatchRunner.prepare(...) → 两份切片与各自的前向上下文
+  UBatchRunner.run(...) → 启动微批线程，两条线程分别提交这批模型计算和专家通信
+  两线程返回 → merge_ubatch_outputs(...) → 合并的隐藏状态，再由 sample_tokens 读取
+```
+
+前两步的协调需要相关 rank 交换状态。第三步的两条 Host 线程属于**同一 rank**，各自提交的 Dispatch/Combine 才跨专家并行组交换数据。若协调结果只允许一份，eager Runner 直接调用模型，就不会出现上面的两条微批线程。[拆批时才构造微批状态](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1888-L1898) · [两种 eager 前向入口](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L2027-L2044) · [启动线程和拼回返回值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L498-L527)
+
 ## 四个 Decode 请求怎样拆成两批？
 
 取上游 GPU ModelRunnerV2 的一轮纯 Decode。设有两个 DP rank，启用 EP 和 DBO，使用 DeepEP 的低延迟后端，按 eager 方式执行。固定 TP=1。两个 rank 本轮各有四个请求，每个请求只推进一个 token。下面只给其中一个 rank 的请求命名，按本轮输入行顺序排列为 R0、R1、R2、R3。另一个 rank 处理自己的四个请求。[GPU 配置示例](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L30-L42) · [V2 微批入口](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1888-L1898)
@@ -19,6 +30,23 @@
 仍看这条 eager 路径。较小的 rank 恰好达到门槛 4，协调后的宽度取两卡最大值 8，各 rank 都在第 4 行之后切开。8 行的 rank 两批各有 4 行真实输入。4 行的 rank 第一批有 4 行真实输入，第二批的 4 个位置全是填充。V2 会为这份切片保留一个请求条目，其有效 query 数是 0，让它以 dummy 形式参加这一轮。采样仍只选原定的有效行。若较小的 rank 减到 3 行，组内最小值就先卡在门槛，根本走不到补齐这一步。[协调后的宽度与 eager 描述符](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L99-L150) · [全填充切片如何保持有效形状](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L46-L71)
 
 <!-- /DETAILS -->
+
+### 通信上下文写了 5 行，这个 rank 真能采到 5 个 ID 吗？
+
+把同一轮纯 Decode 改成不等长，两卡分别有 5 和 9 个真实请求，仍是每请求一个位置、门槛 4、eager、无投机。较小值 5 够拆，组内把前向宽度统一到较大值 9。切点按整数除法取 `9 // 2 = 4`，所以两份切片的宽度是 4 和 5。下面用 A0～A4、B0～B8 表示两卡各自的请求，行号各从 0 开始。[取组内最小／最大值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L99-L118) · [切点和末批填充](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L151-L179)
+
+| 本轮前向切片 | 卡 A 的真实输入与填充 | 卡 B 的真实输入 | 这份通信上下文的 `num_tokens_across_dp` |
+| --- | --- | --- | --- |
+| 微批 0，原行 [0,4) | A0～A3 | B0～B3 | [4,4] |
+| 微批 1，原行 [4,9) | A4，后面 4 个填充位 | B4～B8 | [5,5] |
+
+![同一轮的真实行与填充行。两张卡都按 4 和 5 切微批，卡 A 的后四个填充位置不属于任何真实请求。](../dist/assets/dbo-padded-rows.svg)
+
+跟到卡 A 的第二个微批。它自己的 `num_tokens_after_padding` 是 5，但 `num_tokens` 只数落在真实输入范围的交集，即 `min(9,5)−4=1`。A4 的全批 query 边界是 [4,5]，减掉切片起点 4，得到本地 [0,1]。另一方面，创建专家通信上下文时，源码取这份切片的宽度 5，为两卡都写 5。于是 `[5,5]` 能告诉通信侧这一份如何配对，却不能用来统计卡 A 的真实 query，更不能当作专家各自接到的有效路由数。[未填充行数和子批字段](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L102-L174) · [每微批的通信上下文](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L402-L425)
+
+前向结束后，卡 A 的两份隐藏状态按原顺序合并，A4 回到全批第 4 行。普通 Decode 在本例只对各自真实请求的行取 logits，卡 A 选行 0～4，卡 B 选行 0～8。两张卡的前向位置数合计 `9+9=18`，采样器实际选出 `5+9=14` 个 ID。量出设备上某一段加长或缩短时，还要回头检查每个微批各有几行有效输入，不能用 18 推算 18 个用户输出。[普通采样的有效 logits 行数](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1361-L1391) · [拼回隐藏状态](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L498-L527)
+
+回到开头两卡各四个真实请求的例子。下图跟着其中一张卡上的 R0～R3 追踪请求行。后面的播放器也固定这四行，比较整批与拆批的通信、计算次序。[沿四行查看分发与回传](../dist/dbo.html#dbo-player)
 
 ![四个请求各有一行。前两行和后两行分别进入两批前向，按微批编号拼回四行后再采样。](../dist/assets/dbo-microbatches.svg)
 

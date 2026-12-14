@@ -100,7 +100,7 @@ def main():
             for identifier in re.findall(r"(?:\$|byId)\(['\"]([^'\"]+)['\"]\)",js.read_text(encoding='utf-8')):
                 if identifier not in page.ids:
                     errors.append(f'{path.name} 的 {script} 引用缺失 DOM：{identifier}')
-    for filename, anchors in {'index.html':['scheduler','pdPlayer'],'speculation.html':['spec-player','spec-stream'],'load-balancing.html':['dplb-lab','eplb-lab'],'sparse-offload.html':['offload-lab'],'kv-cache-layouts.html':['kv-decode-player'],'kv-pooling.html':['pool-walk','pool-prefix','pool-routing'],'dbo.html':['dbo-player'],'serving-capacity.html':['goodput-lab'],'ep-communication.html':['ep-lab','ep-timeline']}.items():
+    for filename, anchors in {'index.html':['scheduler','pdPlayer'],'speculation.html':['spec-player','spec-stream','rejection-lab','spec-rejection'],'sampling-output.html':['sampling-draw-lab','sampling-draw'],'load-balancing.html':['dplb-lab','eplb-lab'],'sparse-offload.html':['offload-lab'],'kv-cache-layouts.html':['kv-decode-player'],'kv-pooling.html':['pool-walk','pool-prefix','pool-routing'],'dbo.html':['dbo-player'],'serving-capacity.html':['goodput-lab','capacity-queue'],'context-parallel.html':['cp-merge'],'pd-disaggregation.html':['pd-recovery'],'quantization.html':['quant-calibration'],'tp-pp.html':['pp-pipeline'],'ep-communication.html':['ep-lab','ep-timeline']}.items():
         page = pages.get((DIST/filename).resolve())
         if not page or any(anchor not in page.ids for anchor in anchors):
             errors.append(f'{filename} 缺少播放器入口')
@@ -135,7 +135,7 @@ def main():
                     resolve_asset(reference, path.parent, DIST / 'assets')
                 except (OSError, ValueError) as error:
                     errors.append(f'{path.name} 图源路径无效：{error}')
-            for reference in re.findall(r'(?<!!)\[[^\]]*\]\(([^)]+)\)',body)+images:
+            for reference in re.findall(r'(?<!!)\[[^\[\]\n]*\]\(([^)]+)\)',body)+images:
                 check_reference(reference,path.parent)
     for image in all_images:
         try:
@@ -166,7 +166,7 @@ def main():
                     elif ((DIST/'assets'/Path(reference).name).is_file()
                           and bundle.read(reference) != (DIST/'assets'/Path(reference).name).read_bytes()):
                         errors.append(f'源包图源与网页不一致 {reference}')
-                for reference in re.findall(r'(?<!!)\[[^\]]*\]\(([^)]+)\)',bundle.read(name).decode('utf-8')):
+                for reference in re.findall(r'(?<!!)\[[^\[\]\n]*\]\(([^)]+)\)',bundle.read(name).decode('utf-8')):
                     parsed = urlsplit(reference)
                     if not parsed.scheme and not parsed.netloc and parsed.path:
                         if parsed.path not in bundle.namelist() or '..' in Path(parsed.path).parts or parsed.path.startswith('/'):

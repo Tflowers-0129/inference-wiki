@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="406" viewBox="0 0 348 406" role="img" aria-labelledby="t d">
+<title id="t">同一缺行，两层各等哪个事件？</title><desc id="d">两条 query 在同一请求中都缺逻辑位置 11。合并成一个行计划，拷贝流为 leader 和 follower 分别搬本层的 KV 并记事件。Attention 分别等本层事件。</desc>
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="406" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
+<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">同一缺行，两层各等哪个事件？</text>
+<text x="16" y="62" font-size="14" font-weight="440" text-anchor="start">同一请求的两条 query 都缺逻辑位置 11。</text>
+<rect x="18" y="81" width="312" height="53" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="174" y="104" font-size="16" font-weight="650" text-anchor="middle">合并缺行计划：Host 35 → Hot 103</text>
+<text x="174" y="125" font-size="14" font-weight="430" text-anchor="middle">行号共用，每一层有自己的 KV 内容。</text>
+<text x="85" y="171" font-size="16" font-weight="650" text-anchor="middle">拷贝流</text>
+<text x="260" y="171" font-size="15" font-weight="650" text-anchor="middle">对应层的 Attention</text>
+<rect x="16" y="188" width="142" height="48" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="87" y="208" font-size="14" font-weight="650" text-anchor="middle">leader 搬一行</text>
+<text x="87" y="227" font-size="13" font-weight="480" text-anchor="middle">记录本层事件</text>
+<path d="M158 213 L177 213" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="183" y="188" width="149" height="48" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="257" y="208" font-size="14" font-weight="650" text-anchor="middle">等 leader 事件</text>
+<text x="257" y="227" font-size="13" font-weight="480" text-anchor="middle">读本层的 Hot 103</text>
+<rect x="16" y="262" width="142" height="48" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="87" y="282" font-size="14" font-weight="650" text-anchor="middle">follower 搬一行</text>
+<text x="87" y="301" font-size="13" font-weight="480" text-anchor="middle">记录本层事件</text>
+<path d="M158 287 L177 287" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="183" y="262" width="149" height="48" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="257" y="282" font-size="14" font-weight="650" text-anchor="middle">等 follower 事件</text>
+<text x="257" y="301" font-size="13" font-weight="480" text-anchor="middle">读本层的 Hot 103</text>
+<path d="M87 237 L87 258" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<text x="16" y="350" font-size="15" font-weight="440" text-anchor="start">箭头给出依赖。leader 可以先读自己的行。</text>
+<text x="16" y="377" font-size="14" font-weight="440" text-anchor="start">两层是否真的重叠，还要对照设备 Trace。</text>
+</g></svg>

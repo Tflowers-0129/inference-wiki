@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="384" viewBox="0 0 348 384" role="img" aria-labelledby="t d">
+<title id="t">同一张负载快照，两个本地副本</title><desc id="d">入口甲和乙都先看见分数零和一，各选一次 rank 0。甲更新自己的快照后，乙的快照仍旧。</desc>
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="384" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
+<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">同一张负载快照，两个本地副本</text>
+<text x="16" y="62" font-size="15" font-weight="440" text-anchor="start">括号内依次是 rank 0、rank 1 的分数。</text>
+<rect x="19" y="78" width="310" height="39" rx="6" fill="#eaf0f4" stroke="#92a8b5"/>
+<text x="174" y="103" font-size="16" font-weight="650" text-anchor="middle">统计快照　(0, 1)</text>
+<path d="M174 117 L90 141" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<path d="M174 117 L258 141" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="16" y="146" width="152" height="38" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="92" y="171" font-size="15" font-weight="650" text-anchor="middle">入口甲　(0, 1)</text>
+<text x="92" y="216" font-size="16" font-weight="650" text-anchor="middle">A1 → rank 0</text>
+<path d="M92 225 L92 244" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="16" y="247" width="152" height="34" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="92" y="269" font-size="15" font-weight="500" text-anchor="middle">本地变为 (2, 1)</text>
+<text x="92" y="310" font-size="16" font-weight="650" text-anchor="middle">A2 → rank 1</text>
+<rect x="180" y="146" width="152" height="38" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
+<text x="256" y="171" font-size="15" font-weight="650" text-anchor="middle">入口乙　(0, 1)</text>
+<text x="256" y="216" font-size="16" font-weight="650" text-anchor="middle">B1 → rank 0</text>
+<path d="M256 225 L256 244" fill="none" stroke="#386175" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="180" y="247" width="152" height="34" rx="6" fill="#d9eee8" stroke="#92a8b5"/>
+<text x="256" y="269" font-size="15" font-weight="500" text-anchor="middle">本地变为 (2, 1)</text>
+<text x="256" y="310" font-size="16" font-weight="650" text-anchor="middle">B2 → rank 1</text>
+<path d="M174 146 L174 317" fill="none" stroke="#386175" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="17" y="345" font-size="15" font-weight="440" text-anchor="start">甲的更新不会改写乙手头的快照。</text>
+<text x="17" y="369" font-size="14" font-weight="440" text-anchor="start">四次新增发送合计：两条到 0，两条到 1。</text>
+</g></svg>

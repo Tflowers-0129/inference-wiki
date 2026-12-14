@@ -253,6 +253,8 @@ floor(L/(C×I))×I + clamp(L%(C×I)−r×I, 0, I)
 
 ![局部输出按各自的归一化分母加权；LSE 保存分母的对数，便于稳定计算](../dist/assets/cp-attention-merge.svg)
 
+<!-- CP_MERGE -->
+
 **试一试。** 暂且保持两个局部输出 1 和 12 不变。若第二份的分母从 6 变成 2，全局结果是多少？
 
 <!-- DETAILS: 核对答案 -->
@@ -270,11 +272,11 @@ O_global = sum_j(w_j × O_j) / sum_j(w_j)
 LSE_global = m + log(sum_j(w_j))
 ```
 
-<!-- DETAILS: 源码对照：无效分片和全空行的安全处理 -->
+沿用这四个位置，把每个 score 都加 1000，两个分片内部的位置权重都不变。直接计算 `exp(1000)` 已超出 FP32 能表示的范围。局部 Attention 同样按减去局部最大值的方式计算时，传回的两个 LSE 可以写成 `1000+ln(2)` 和 `1000+ln(6)`。归并取后者作 m，两个差分别为 `ln(1/3)` 和 0，指数变成 1/3 和 1。归一化后各占 1/4 和 3/4，仍得到 `1/4×1 + 3/4×12 = 9.25`。相同的 1000 在这一步相减时抵消，原来两个分片的相对权重仍保留着。
 
-归并权重按 query 和 head 单独计算。DCP 的融合归并内核会把 LSE 非有限值的分片权重和输出贡献都置零，以免 `0×NaN` 传到最终结果。对所有分片都无效的行，内核用安全分母返回零向量。[归并内核的无效分片处理](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/ops/triton/dcp/sfa_dcp_merge.py#L46-L75)
+**若一个分片没有任何可看的位置呢？** 设每两个位置换一次所属 rank，这次 query 只看历史 0、1，两个位置都在 rank 0。沿用其 values=[0,2] 与相同的 score，故 O0=1。rank 1 对这个 query 没有历史，数学上的 Z1=0，以 LSE1=−∞ 表示。归并在 rank 0 的 LSE 上取最大值，得到未归一化权重 (1,0)，输出就是 1。若把空片当成一份值为 0 的普通输出，再做两卡平均，就会错得 0.5。
 
-<!-- /DETAILS -->
+还要考虑整行都被掩掉的边界。数学上这一行的 softmax 分母为零。核查的 Ascend Triton 融合内核先检查每个 LSE 是否有限；若所有片都无效，安全最大值取 0，各片指数记 0，安全分母取 1，最后写出零向量。对单个无效片，内核连它的局部输出也先换成零，避免 `0×NaN` 污染另一片的有效结果。这是该归并实现对无效输入的约定；哪些行有效仍由本轮的 query 与 mask 决定。[归并内核中最大值、分母与输出的保护](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/ops/triton/dcp/sfa_dcp_merge.py#L53-L77)
 
 TP 的行并行线性层将部分结果求和，PCP 把不同 Token 的行恢复到原来的顺序，DCP 则按 LSE 将同一 query 的局部 Attention 结果加权合并。
 
@@ -291,11 +293,9 @@ TP 的行并行线性层将部分结果求和，PCP 把不同 Token 的行恢复
   → 得到本 rank 需要的 Attention heads
 ```
 
-<!-- DETAILS: 源码对照：Q 交换与归并接口 -->
+跟到实现，先挑最短的分支：普通因果 Decode，每个请求一个 query，不开 PCP、投机和历史／本轮拆分。在 Ascend 的 `AscendAttentionDCPImpl.forward_impl()` 里，先用 `actual_seq_lengths_q[-1]` 定位本轮 Decode 的 query 行尾，把对应行交给本 rank 的 `_forward_decode_dcp()`。[Decode 的入口与写回范围](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/attention/context_parallel/attention_cp.py#L661-L683) · [选择拆分的条件](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/attention/context_parallel/common_cp.py#L65-L81)
 
-`common_cp.py` 的 query 准备与 `attention_cp.py` 的 decode 路线连接了这些步骤；输出交换调用注册的 `torch.ops.vllm.dcp_a2a_fused`。同时开启 PCP 和 DCP 时，是否还要交换 query，取决于通信组覆盖的并行维度。[公共通信与归并接口](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/attention/context_parallel/common_cp.py) · [GQA/MQA 的 CP Attention](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/attention/context_parallel/attention_cp.py)
-
-<!-- /DETAILS -->
+第一次跨 rank 发生在 `_dcp_all_gather_fragments(query, dim=1)`：两个 rank 收集本轮所需的 Q heads，随后各自用本地 KV 运行 `_run_dcp_attention(..., FULL, ...)`，得到一对 output、LSE。第二次跨 rank 发生在 `_merge_dcp_attention_output()` 调用的 `dcp_a2a_fused`：局部结果按 head 送回各自的负责人并归并，函数返回的张量写入 `output[:decode_query_end]`。这样就能用同一行核对两次通信的方向：第一次让相同的 query 能看见不同 KV 分片，第二次把该 query 的贡献交还给同一个 head。后面位置 4、5 的例子才会另外计算本轮贡献。[Q 收集、局部计算与返回](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/attention/context_parallel/attention_cp.py#L480-L501) · [DCP 组名与 output/LSE 的交换入口](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/attention/context_parallel/common_cp.py#L178-L200)
 
 以 A5 实操的 TP2、MQA 为例，总 Q heads=8。普通 TP 每卡四个 Q heads 读取完整 L。DCP2 后每卡收集八个 Q heads，读取 L/2。两种方式每卡的 query-key 对数分别为 `4×L` 和 `8×L/2`，计算的对数相同。DCP2 减少了重复存储的 KV，同时增加了交换、打包与归并。
 

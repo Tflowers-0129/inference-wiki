@@ -6,6 +6,8 @@
 
 如果你用过聊天模型，想知道它收到请求后做了什么，可以先从[混部播放器](https://tflowers-0129.github.io/inference-wiki/#scheduler)算两轮。看看两条请求继续生成时，另一条长输入能处理多少。再跟着[一次前向](https://tflowers-0129.github.io/inference-wiki/execution.html)看模型怎样执行这一轮，走进[模型的一层](https://tflowers-0129.github.io/inference-wiki/model-layers.html)看 Attention 读历史与 FFN 选权重，最后用[投机解码播放器](https://tflowers-0129.github.io/inference-wiki/speculation.html#spec-player)验证一轮可以确认几个输出。正文里的「试一试」可以先自己算，再展开答案。
 
+直接从第六章开始时，可以先展开[一条请求经过哪些人、各交付什么](https://tflowers-0129.github.io/inference-wiki/load-balancing.html#request-route)。如果想专门弄清采样，先在[普通采样实验室](https://tflowers-0129.github.io/inference-wiki/sampling-output.html#sampling-draw-lab)保持抽数不变，看看过滤掉一个词之后输出为何会换。再到[拒绝采样实验室](https://tflowers-0129.github.io/inference-wiki/speculation.html#rejection-lab)，把同一个草稿候选分别接受和拒绝，观察校正概率怎样补足 Target 的分布。
+
 - 想知道模型前向怎样反复提交，可以读 [图模式与异步执行](https://tflowers-0129.github.io/inference-wiki/graph-mode.html)，对照 Target、Draft 和采样的捕获边界。
 - 想知道历史数据放在哪，先看 [KV 寻址](https://tflowers-0129.github.io/inference-wiki/kv-cache-layouts.html#kv-decode-player)。之后可以追 [P 与 D 的交接](https://tflowers-0129.github.io/inference-wiki/pd-disaggregation.html)、[两次 SQL 补全怎样复用前缀](https://tflowers-0129.github.io/inference-wiki/kv-pooling.html#pool-walk)，或 [稀疏 Attention 怎样补回缺少的历史](https://tflowers-0129.github.io/inference-wiki/sparse-offload.html#offload-lab)。
 - 想知道多张卡怎样分工，可以看 [请求与专家放置](https://tflowers-0129.github.io/inference-wiki/load-balancing.html)、[专家输入的往返](https://tflowers-0129.github.io/inference-wiki/ep-communication.html)和 [上下文怎样分片与归并](https://tflowers-0129.github.io/inference-wiki/context-parallel.html)。
@@ -104,6 +106,8 @@ python3 scripts/serve.py --port 4174
 - [混部调度播放器](http://127.0.0.1:4173/#scheduler)：先逐轮走过前四轮，观察 Decode 如何占用预算、Prefill 如何切块；再切换 64 / 1024 输出，对比并发与排空过程。
 - [PD 交接播放器](http://127.0.0.1:4173/#pdPlayer)：先看“正常交接”，观察 R1 正在 Decode 时 R2 可以先传完 KV；再切换“KV 传输较慢”和“D 忙且目标 KV 不足”。
 
+第六章以后，可以从[两个副本同时收到新请求](https://tflowers-0129.github.io/inference-wiki/load-balancing.html)、[两份 Attention 怎样归并](https://tflowers-0129.github.io/inference-wiki/context-parallel.html#cp-merge)、[PD 坏页如何恢复](https://tflowers-0129.github.io/inference-wiki/pd-disaggregation.html#pd-recovery)追状态的归属。要看时间和数值怎样变化，可以[更换量化校准样本](https://tflowers-0129.github.io/inference-wiki/quantization.html#quant-calibration)、[让第二个流水线阶段变慢](https://tflowers-0129.github.io/inference-wiki/tp-pp.html#pp-pipeline)，或[改变客户端的并发许可](https://tflowers-0129.github.io/inference-wiki/serving-capacity.html#capacity-queue)。
+
 这些动画是教学事件和预算模型。事件间距不表示实测时间，动画不能预测目标硬件上的吞吐或时延。完整假设与待验证问题在正文及网页中。
 
 ## 修改正文、图和网页
@@ -160,6 +164,7 @@ EP 静态泳道与交互模拟共用模型。修改 `dist/ep-timeline-model.js` 
 python3 scripts/sync-content.py
 python3 scripts/check-site.py
 node --test tests/*.test.cjs
+python3 -m unittest discover -s tests
 ```
 
 模型测试覆盖 token 记账、每轮预算与序列上限，PD 交接中的 KV 就绪、传输、源引用保留和释放时序，以及 DPLB 评分/等待请求估计和 EPLB 同容量任务守恒、热度漂移，另覆盖稀疏 KV 逻辑/物理映射、LRU 保护与失效、离散驻留和重复选择去重，以及 EP 路由的任务守恒、目标 rank 去重、本地与远端副本和逻辑 payload，另检查 MC2 / Fused-MC2 的事件依赖、角色串行、局部融合与跨 rank 消费条件。流式客户端的回环检查可单独运行 `python3 -m unittest discover -s experiments/dbo-service`，覆盖空文本带 ID、同事件多个输出和中途断流。站点检查覆盖十七篇网页的资源、跨页锚点、播放器引用、十七篇下载正文和图文源包，检查教学调用链统一使用 ModelRunnerV2，核对 PNG 头部、包内图片与来源清单字节一致性，并防止具体引擎发行号与提交标识混入公开图文。
@@ -180,6 +185,7 @@ GitHub Pages 的部署目录是 `dist/`。仓库中的工作流负责同步正�
 python3 scripts/sync-content.py
 python3 scripts/check-site.py
 node --test tests/*.test.cjs
+python3 -m unittest discover -s tests
 git add .
 git commit -m "Update inference wiki"
 git push origin main

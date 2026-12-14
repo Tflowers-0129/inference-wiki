@@ -1,0 +1,12 @@
+<section class="lesson-steps" id="cp-merge" aria-labelledby="cp-merge-title">
+  <h3 id="cp-merge-title">跟一行 query 走完局部计算与归并</h3>
+  <p>同一个 query、同一个 head，历史分到两张卡。默认两边的局部输出为 1 和 12，分母为 2 和 6，归并得到 9.25。步骤表示数据依赖。</p>
+  <div data-step-controls hidden>
+    <label>分片分数和可见范围
+      <select name="mergeCase"><option value="unequal">两边可读，分母 2 与 6</option><option value="equal">两边可读，分母均为 2</option><option value="empty">仅分片 0 可读</option><option value="none">两个分片都被遮住</option></select>
+    </label>
+    <div class="merge-producers"><div><b>分片 0</b><small data-part></small></div><div><b>分片 1</b><small data-part></small></div></div>
+    <div class="lesson-controls" role="group" aria-label="归并步骤"><button type="button" data-step-prev>上一步</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一步</button></div>
+    <p data-readout role="status" aria-atomic="true"></p>
+  </div>
+</section>

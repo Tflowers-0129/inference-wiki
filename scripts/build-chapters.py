@@ -33,7 +33,7 @@ CHAPTERS = [
 ]
 LINKS = {name: key + '.html' for key, name, *_ in CHAPTERS}
 LINKS['LLM推理调度与执行.md'] = 'index.html'
-TOKEN = re.compile(r'(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*.+?\*\*)')
+TOKEN = re.compile(r'(`[^`]+`|\[[^\[\]\n]+\]\([^)]+\)|\*\*.+?\*\*)')
 
 
 def asset_url(name):
@@ -60,7 +60,7 @@ def inline(source):
             result.append('<code>' + html.escape(part[1:-1]) + '</code>')
         elif part.startswith('**') and part.endswith('**'):
             result.append('<strong>' + inline(part[2:-2]) + '</strong>')
-        elif part.startswith('[') and (link := re.fullmatch(r'\[([^\]]+)\]\(([^)]+)\)', part)):
+        elif part.startswith('[') and (link := re.fullmatch(r'\[([^\[\]\n]+)\]\(([^)]+)\)', part)):
             label, url = link.groups()
             url = LINKS.get(url, rewrite_local_link(url))
             external = ' target="_blank" rel="noopener"' if url.startswith('https://') else ''
@@ -92,6 +92,19 @@ def figure(alt, reference, mobile_reference=None):
                  f'width="{mobile_width:g}" height="{mobile_height:g}">{image}</picture>')
     scroll_hint = '' if fits_phone or mobile_reference else '；窄屏可横向滚动'
     return f'<figure class="{figure_class}"><a class="diagram-expand" href="{src}" target="_blank" rel="noopener" title="打开完整{label}">{image}</a><figcaption>{alt}<em>{label}；点击查看完整图源{scroll_hint} ↗</em></figcaption></figure>'
+
+
+LAB_FRAGMENTS = {
+    '<!-- POOL_ROUTING -->': 'pool-routing.html',
+    '<!-- GOODPUT_LAB -->': 'goodput-lab.html',
+    '<!-- SAMPLING_DRAW -->': 'sampling-draw.html',
+    '<!-- REJECTION_LAB -->': 'rejection-lab.html',
+    '<!-- CP_MERGE -->': 'cp-merge.html',
+    '<!-- PD_RECOVERY -->': 'pd-recovery.html',
+    '<!-- QUANT_CALIBRATION -->': 'quant-calibration.html',
+    '<!-- PP_PIPELINE -->': 'pp-pipeline.html',
+    '<!-- CAPACITY_QUEUE -->': 'capacity-queue.html',
+}
 
 
 def render_markdown(source, key):
@@ -143,8 +156,7 @@ def render_markdown(source, key):
             flush(); parts.append(pool_walk); i += 1; continue
         if line == '<!-- POOL_PREFIX -->':
             flush(); parts.append(pool_prefix); i += 1; continue
-        if line in ('<!-- POOL_ROUTING -->', '<!-- GOODPUT_LAB -->'):
-            filename = 'pool-routing.html' if line == '<!-- POOL_ROUTING -->' else 'goodput-lab.html'
+        if filename := LAB_FRAGMENTS.get(line):
             flush()
             parts.append((ROOT / 'scripts' / filename).read_text(encoding='utf-8'))
             i += 1
@@ -238,6 +250,18 @@ def render_markdown(source, key):
     return '\n'.join(parts), headings
 
 
+# Each lab is loaded only on its own chapter. Script order matters for step controls.
+CHAPTER_LABS = {
+    'speculation': ('rejection-lab', '逐次提议、接受与校正', ['rejection-lab.css', 'rejection-lab.js']),
+    'context-parallel': ('cp-merge', '逐步归并一行 Attention', ['lesson-steps.css', 'lesson-steps.js', 'cp-merge.js']),
+    'pd-disaggregation': ('pd-recovery', '逐步看坏页与请求恢复', ['pd-recovery.css', 'pd-recovery.js']),
+    'quantization': ('quant-calibration', '从校准样本走到部署输出', ['quant-calibration.css', 'quant-calibration.js']),
+    'tp-pp': ('pp-pipeline', '两段流水线的忙闲与等待', ['pp-pipeline.css', 'pp-pipeline.js']),
+    'serving-capacity': ('capacity-queue', '跟踪并发许可与首字等待', ['lesson-steps.css', 'lesson-steps.js', 'capacity-queue.js']),
+    'sampling-output': ('sampling-draw-lab', '用一个抽数选 Token', ['sampling-draw.css', 'sampling-draw.js']),
+}
+
+
 def build_chapters():
     for key, name, title, display_title in CHAPTERS:
         source = (ROOT / 'content' / name).read_text(encoding='utf-8')
@@ -322,6 +346,15 @@ def build_chapters():
             next_link = f'<a href="{following}">{next_label} →</a>'
         else:
             raise ValueError(f'Unknown chapter: {key}')
+        if key in CHAPTER_LABS:
+            anchor, label, assets = CHAPTER_LABS[key]
+            player_links += f'<a href="#{anchor}">{label}</a>'
+            for asset in assets:
+                url = asset_url(asset)
+                if asset.endswith('.css'):
+                    extra += f'<link rel="stylesheet" href="{url}">'
+                else:
+                    extra += f'<script defer src="{url}"></script>'
         chapter_nav = chapter_navigation(key, player_links + local_nav)
         reading_css = asset_url('reading.css') if 'responsive-figure' in body else 'reading.css'
         page = f'''<!doctype html>

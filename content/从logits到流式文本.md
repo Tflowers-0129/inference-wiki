@@ -4,6 +4,18 @@
 
 沿上游 GPU ModelRunnerV2 的普通文本生成，固定单卡、单请求、无投机。请求走 `/v1/completions`，取一个补全，开启流式返回，关闭 echo 和 logprobs，流式间隔为 1。把三次模型输出设成可手算的数据，ID 用 GPT-2 的实际词表。文中的 ID、逐步解码和停止串缓冲已在 CPU 用词表及所引解码逻辑复核。SSE 按源码推演各轮单独送出的情形，消费者来不及取时，输出收集器也可以合并增量。[Runner 的采样入口](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1599-L1648) · [GPT-2 词表](https://huggingface.co/openai-community/gpt2/blob/main/tokenizer.json) · [流式增量的合并条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/output_processor.py#L49-L78)
 
+先认清谁拿着什么。**模型**先给词表里的候选打分，**采样器**从中选一个编号，**解码器**把到手的编号拼成能发出的字。最后把字送到客户端的是 API 服务。沿这版服务追请求 R，前两行发生在模型执行和引擎侧，后两行发生在接收引擎消息的 API 侧。
+
+```text
+GPUModelRunner.sample_tokens → sample → compute_logits → Sampler：分数变成 sampled_token_ids
+Scheduler.update_from_output：按请求装成 EngineCoreOutput(request_id, new_token_ids, finish_reason)
+    ── EngineCore 跨进程交付；AsyncLLM 的后台任务 await get_output_async() ──
+OutputProcessor.process_outputs：按请求更新解码器，向该请求的队列交付 RequestOutput
+OpenAIServingCompletion.completion_stream_generator：取文本增量，写出 SSE data 事件
+```
+
+中间的横线标出异步消息边界。一次模型调用可以给出 11380，API 一侧收到该 ID 时，还得检查停止串缓冲里有几个字符可以放行。因此调试第一条空消息时，可以先看消息里的 `new_token_ids`，再看对外发送的 `text`。[Runner 调采样](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L2124-L2144) · [按请求组装引擎消息](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2261-L2275) · [API 后台任务收取并处理输出](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/async_llm.py#L845-L871) · [服务生成 SSE](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/entrypoints/openai/completion/serving.py#L419-L443)
+
 ## 词表那么大，这一轮该读哪一行？
 
 R 的提示词刚好处理完。在这条单卡路径上，Runner 用 `input_batch.logits_indices` 取末层隐藏状态中要预测的行，然后用 `model.compute_logits` 做词表投影。R 在批次中占哪一行，决定取谁的上下文。词表的每一列则对应一个可能的下一 Token。一行可以有成千上万个分数，这次普通采样只从中选出一个 ID。[选行、投影与采样](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1607-L1648) · [第二章的三行 logits 与有效输出](从一轮调度到一次前向.md)
@@ -24,11 +36,55 @@ R 的提示词刚好处理完。在这条单卡路径上，Runner 用 `input_bat
 
 最后一行的先后次序会改变答案。如果跳过 top-k，0.6 小于 0.65，top-p 会再收进 `NO`。先做 top-k 后，`OK` 的概率已经是 2/3，超过 0.65，单它一个就够了。
 
-### 已经有概率，为什么每次不一定选同一个词？
+<a id="sampling-draw"></a>
 
-继续用第一行的 [2/3,1/3,0]。手算时可以把 [0,1) 划成两段，均匀抽到 0.40 就落在 `OK` 的区间，抽到 0.90 则落在 `NO` 的区间。本次教学轨迹沿 `OK` 走。0.40 只是演示按概率取样的一种办法。
+### 已经有概率，这一轮到底选哪个 ID？
 
-固定到这里的 GPU 代码，显式设置请求级 `seed` 后，普通采样进入先做 top-k/top-p 过滤、再用 `gumbel_sample` 选 ID 的分支。内核用请求的种子、位置和候选索引构造随机扰动，加到保留候选的分数上，再取最大值。实际内核不会去查手算中那条 0.40 的分界线；换后端或采样实现也要重新核对种子的行为。[融合采样的选择与 Gumbel 路径](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/sampler.py#L288-L356) · [按位置生成扰动并选取 ID](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/gumbel.py#L165-L208)
+固定这行分数，先看一张纸上怎么抽。按 `SamplingParams` 的默认温度和筛选参数（`T=1, top_k=0, top_p=1`），三个候选的概率是 [0.6,0.3,0.1]。把 [0,1) 依次划给 `OK`、`NO`、`?`，分界点是 0.6 和 0.9。现在 R 把 `top_p` 改成 0.75，留下的两个区间变成 [0,2/3) 和 [2/3,1)。同样拿到均匀随机数 0.63，按第一组区间会选 `NO`，按第二组会选 `OK`。无论用哪组，一个随机数最终只选一个 ID。[采样参数的默认值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/sampling_params.py#L302-L319)
+
+回到实际的 GPU ModelRunnerV2。给 R 显式设 `seed=2`，使用 FP32 的 Gumbel 分支。假设提示词占位置 0～4，取位置 4 的 logits 预测位置 5。Runner 查到这行所属请求，先按 R 的参数筛选，再给**每个候选 ID** 生成自己的伪随机数 `U`。内核把它变成扰动 `g = −ln(−ln(1−U))`，最后选“筛选后的分数 + g”最大的 ID。下面给出这次的 U 和用自然对数复算的近似值。纸上的 0.63 解释概率区间，表里的三个 U 对应 GPU 的取样方法。[种子与融合采样的分支条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/sampler.py#L301-L355) · [按种子、位置和 ID 生成 U](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/gumbel.py#L97-L125) · [FP32 扰动与最大值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/gumbel.py#L182-L205)
+
+| 候选 ID | U（约） | 扰动 g（约） | 全保留时，原分数 + g | R 开启 top_p=0.75 后 |
+| --- | --- | --- | --- | --- |
+| 11380（OK） | 0.511319 | 0.334 | ln 6 + 0.334 ≈ 2.126 | **2.126，选中** |
+| 15285（NO） | 0.913170 | −0.894 | ln 3 − 0.894 ≈ 0.205 | 0.205 |
+| 30（?） | 0.048980 | 2.991 | **ln 1 + 2.991 ≈ 2.991，选中** | 过滤后为负无穷 |
+
+这次 `?` 的原始概率只有 0.1，扰动却足以让它赢过另外两项。R 设置了 top-p，`?` 已在抽签前出局，因此这一轮送去解码的是 11380。若改成 `T=0`，内核跳过随机扰动，直接按原来的最高分 `ln 6` 选 `OK`。两种方式这次给出同一个 ID，再抽时的规则却不同。
+
+<!-- SAMPLING_DRAW -->
+
+<!-- DETAILS: 在 CPU 上从 seed 和三个 ID 重算这次抽签 -->
+
+安装 Python 包 `mmh3`。在本例的小正整数范围内，把种子低 32 位、高 32 位、输入位置和词表 ID 写成四个小端整数，就能复算固定版本使用的 MurmurHash3。以下用标准数学函数计算扰动。结果核对到表中的精度，GPU 内核另有 FP32 的对数近似。
+
+```python
+import math
+import struct
+import mmh3
+
+def draw(seed, pos, weights):
+    scores = {}
+    for token_id, weight in weights.items():
+        key = struct.pack("<IIII", seed, 0, pos, token_id)
+        bits = mmh3.hash(key, signed=False)
+        u = (bits + 0.5) / 2**32
+        scores[token_id] = math.log(weight) - math.log(-math.log1p(-u))
+    return max(scores, key=scores.get)
+
+print(draw(2, 4, {11380: 6, 15285: 3, 30: 1}))  # 30
+print(draw(2, 4, {11380: 6, 15285: 3}))         # 11380
+print(draw(6, 4, {11380: 6, 15285: 3}))         # 15285
+print(sum(draw(seed, 4, {11380: 6, 15285: 3}) == 11380 for seed in range(600)))  # 394
+```
+
+<!-- /DETAILS -->
+
+为什么比较加了噪声的分数，抽中 `OK` 的机会恰好是 2/3？可以把同一运算改写成比较两只钟。设权重为 w，给每个候选独立抽 U，令它在 `t = −ln(1−U)/w` 时响。刚才比较的分数正是 `−ln(t)`，分数最大就等于响得最早。这只钟到 t 还没响的概率是 `exp(−w·t)`。用权重 6 和 3 同时开两只钟，`OK` 先响的概率为 `∫₀^∞ 6·exp(−6t)·exp(−3t) dt = 6/(6+3) = 2/3`。放回权重为 1 的第三只钟，分母就回到 10。这是对独立均匀随机数的概率推导。[Gumbel-max 的分类采样公式](https://arxiv.org/abs/1611.01144)
+
+实际记录怎么验证这个 2/3？固定同一个前缀、同一行 logits 和同一套筛选参数，每次重新抽样，统计这个预测位置上 `OK` 的次数除以抽样次数。独立抽 600 次，期望得到 400 个 `OK`。上面的 CPU 代码遍历种子 0～599，实际得到 394 个 `OK`、206 个 `NO`。如果每次都用同一显式 seed、位置、候选 ID 和相同分数，在这里会复用同一套扰动。批次中 R 从第几行取到自己的 seed 由 `expanded_idx_mapping` 决定。下一次前向，输入位置从 4 变成 5，扰动的键也随之改变，模型还会读入刚选出的 `OK`，算出新的一行分数。把整段回答中所有位置的 `OK` 加起来，测到的是另一组上下文混合后的频率。重放整段输出时还须固定模型计算和采样后端。[请求种子的写入](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/states.py#L41-L58) · [取本行的输入位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/sampler.py#L134-L159) · [内核取请求种子和位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/gumbel.py#L231-L269)
+
+投机解码要保持的就是**同一前缀下，普通采样对下一位置给出的分布**。另看投机篇预测位置 11 的那一行，前缀已确认到位置 10 的 d2，候选换成 [d3,x,y]。假设原始分数为 [ln 3,ln 2,ln 1]，温度为 1，保留全部候选，普通抽样就会按 `p=[1/2,1/3,1/6]` 选下一项。投机解码的拒绝采样先让 Draft 按自己的 q 提议，再根据 p 和 q 决定接受或校正。检验它要看最终各 ID 的概率能否回到 p；即使分布相同，两次单独抽签也可能得到不同的 ID。[沿位置 11 手算接受与校正](../dist/speculation.html#spec-rejection)
 
 **试一试。** 如果日志显示 `OK` 的 logprob（概率的自然对数）约为 −0.511，是否与实际抽中它的概率 2/3 矛盾？
 

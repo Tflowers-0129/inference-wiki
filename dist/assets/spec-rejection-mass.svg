@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="390" viewBox="0 0 348 390" role="img" aria-labelledby="title desc">
+  <title id="title">同一个位置的十二份概率怎样分给三个候选</title>
+  <desc id="desc">每格为十二分之一的概率。草稿给 d3 九份、x 三份。六份 d3 和三份 x 直接接受。把多出的三份 d3 改按残差分给 x 一份、y 两份。最终 d3 六份、x 四份、y 两份，恰好等于目标分布。</desc>
+  <defs>
+    <pattern id="removed" width="7" height="7" patternUnits="userSpaceOnUse">
+      <rect width="7" height="7" fill="#fff5e9"/>
+      <path d="M-1 1 1-1m-2 9 9-9m-2 9 2-2" fill="none" stroke="#b7783b" stroke-width="1"/>
+    </pattern>
+    <g id="ticks" fill="none" stroke="#53677b" stroke-width=".8">
+      <path d="M20 0h312v28H20z M46 0v28m26-28v28m26-28v28m26-28v28m26-28v28m26-28v28m26-28v28m26-28v28m26-28v28m26-28v28m26-28v28"/>
+    </g>
+  </defs>
+  <rect width="348" height="390" rx="12" fill="#f6f9fc"/>
+  <g font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" fill="#192e43">
+    <text x="19" y="33" font-size="20" font-weight="700">草稿多给了 d3 的三份去了哪？</text>
+    <text x="20" y="59" font-size="15">固定前缀，每格表示 1/12 的概率。</text>
+    <text x="20" y="96" font-size="17" font-weight="650">草稿提议</text>
+    <g transform="translate(0 106)">
+      <rect x="20" width="234" height="28" fill="#aacff4"/><rect x="254" width="78" height="28" fill="#9cd9c9"/><use href="#ticks"/>
+    </g>
+    <text x="20" y="155" font-size="15">d3 占 9 格，x 占 3 格，y 占 0 格。</text>
+    <text x="20" y="189" font-size="17" font-weight="650">直接接受</text>
+    <g transform="translate(0 199)">
+      <rect x="20" width="156" height="28" fill="#aacff4"/><rect x="176" width="78" height="28" fill="url(#removed)"/><rect x="254" width="78" height="28" fill="#9cd9c9"/><use href="#ticks"/>
+    </g>
+    <text x="20" y="248" font-size="15">保留 6 格 d3 和 3 格 x。斜线的 3 格待分。</text>
+    <text x="20" y="282" font-size="17" font-weight="650">按目标还缺的份额补上</text>
+    <g transform="translate(0 292)">
+      <rect x="20" width="156" height="28" fill="#aacff4"/><rect x="176" width="26" height="28" fill="#9cd9c9"/><rect x="202" width="52" height="28" fill="#f7ca89"/><rect x="254" width="78" height="28" fill="#9cd9c9"/><use href="#ticks"/>
+      <rect x="176" y="-2" width="78" height="32" fill="none" stroke="#734520" stroke-width="1.5" stroke-dasharray="4 2"/>
+    </g>
+    <text x="20" y="342" font-size="15">虚线框内补 1 格 x、2 格 y。</text>
+    <text x="20" y="375" font-size="17" font-weight="650">最终　d3 6/12　　x 4/12　　y 2/12</text>
+  </g>
+</svg>

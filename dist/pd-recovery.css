@@ -1,0 +1,23 @@
+.recover-lab { margin: 1.4rem 0; padding: clamp(.85rem, 2.5vw, 1.3rem); border: 1px solid #c5d6e3; border-radius: 9px; background: #f3f8fb; color: #20384f; }
+.recover-lab h3 { margin: 0 0 .45rem; }
+.recover-lab p { margin: .55rem 0; }
+.recover-controls:not([hidden]) { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1rem; margin: .85rem 0; }
+.recover-controls label { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.recover-controls select, .recover-controls button { font: inherit; font-size: .9rem; color: #21445f; background: white; border: 1px solid #829eb1; border-radius: 4px; padding: .3rem .5rem; }
+.recover-controls button { cursor: pointer; }
+.recover-controls button:disabled { color: #5d6d78; background: #edf1f4; border-color: #c8d4dc; cursor: default; }
+.recover-controls :focus-visible, .recover-table:focus-visible { outline: 2px solid #225c9a; outline-offset: 2px; }
+.recover-table { max-width: 100%; overflow-x: auto; margin: .65rem 0; }
+.recover-lab .recover-table table { display: table; width: 100%; min-width: 35rem; margin: 0; border-collapse: collapse; table-layout: fixed; font-size: .83rem; line-height: 1.5; }
+.recover-table caption { text-align: left; padding: .2rem 0 .4rem; font-size: .86rem; color: #465d70; }
+.recover-table th, .recover-table td { border: 1px solid #cbd8e1; padding: .4rem .35rem; text-align: left; vertical-align: top; }
+.recover-table td { background: white; }
+.recover-table th { background: #e6eef5; color: #29465e; }
+.recover-lab .recover-table .recover-current { background: #d8ede8; color: #17483e; }
+.recover-lab .recover-state { border-left: 3px solid #397e80; background: #e3f1ef; padding: .55rem .8rem; }
+.recover-lab .recover-foot { font-size: .85rem; color: #445c6c; }
+@media (max-width: 680px) {
+  .recover-interactive .recover-table table { min-width: 0; }
+  .recover-interactive .recover-table tr > :not(:first-child):not(.recover-current) { display: none; }
+  .recover-interactive .recover-table tr > :first-child { width: 35%; }
+}
