@@ -30,7 +30,7 @@
 
 《负载均衡：DPLB 与 EPLB》从请求入口的 DPLB 走到单层 MoE 的 EPLB，用五张 SVG 展开 DP/EP 维度、等请求数与不同工作量、同容量专家副本放置、rank × stream 泳道和权重/映射安全切换。两个交互分别演示固定遥测下的新请求评分与等待请求估计，以及同十二个专家权重存储位置、八十次专家任务下的布局和热度变化。正文追到 DPLB 快照替换、EPLB 逻辑到物理查表与 STAIR 计数汇总。泳道是明确标注的教学构造，不使用工作坊原图推断负载均衡收益，也不把专家计数均衡度写成实际加速比。
 
-《EP 通信与计算重叠：算子选择与融合执行》从专家任务的收发入手，比较 AllGather、AllToAll、MC2 与 MegaMoE 的通信组织和选择条件。源码算例复算 AllToAllV 的 split 数组、专家行展开和结果逆重排。跨 DP 的 FULL_DECODE_ONLY 以四个 rank 的不同 Decode 行数说明捕获集合、模式和档位协调、空 rank dummy 与整组 eager 回退。副本实验室固定四十个 token、八十次专家任务与同一专家布局，只切换目标 rank 分布，区分专家任务、本地使用、远端激活副本与 BF16 逻辑 payload，不预测耗时。模拟 profiling 沿已核查的 W8A8 自定义内核，区分普通 MC2 的默认局部融合与 Fused-MC2 的 AIV / AIC flag 协作；支持单步、事件依赖和源码定位，横轴用格数表示模拟进度。A5 实操先以双 rank 同尺度事件图展示 MC2／MegaMoE 的差异，再用四张真实 Perfetto 截图对照 MC2／CANN MegaMoE 的 rank0、rank1，列出专家任务数，标明各条 flow 所属的 rank 和截图对应的采样窗口，并说明据此能得出哪些结论。
+《EP 通信与计算重叠：算子选择与融合执行》从专家任务的收发入手，比较 AllGather、AllToAll、MC2 与 MegaMoE 的通信组织和选择条件。源码算例复算 AllToAllV 的 split 数组、专家行展开和结果逆重排。跨 DP 的 FULL_DECODE_ONLY 以四个 rank 的不同 Decode 行数说明捕获集合、模式和档位协调、空 rank dummy 与整组 eager 回退。副本实验室固定四十个 token、八十次专家任务与同一专家布局，可以先改变专家所在的目标 rank，再固定同一份路由，比较按目标去重和按专家展开各有多少远端激活行、多少 BF16 数据需要传输。模拟 profiling 沿已核查的 W8A8 自定义内核，区分普通 MC2 的默认局部融合与 Fused-MC2 的 AIV / AIC flag 协作；支持单步、事件依赖和源码定位，横轴用格数表示模拟进度。A5 实操先以双 rank 同尺度事件图展示 MC2／MegaMoE 的差异，再用四张真实 Perfetto 截图对照 MC2／CANN MegaMoE 的 rank0、rank1，列出专家任务数，标明各条 flow 所属的 rank 和截图对应的采样窗口，并说明据此能得出哪些结论。
 
 《上下文并行：KV 分片与 Attention 归并》先按 TP 与总 KV head 数的关系说明切分与复制，再以 ReduceScatter、逐行 Norm 和 AllGather 解释 SP 的激活分片，随后追踪 PCP 的 query 划分、DCP 的本地块表和有效长度。用 A5 算例对齐 Q AllGather、output/LSE 打包和归并的张量形状与通信 count。A5 实操用 DCP1／DCP2 双 rank 同尺度事件图、真实截图、同轮通信配对和逐卡任务记录对照，区分本地调用链、跨 rank 等待线索与尚未确认的原因。
 
@@ -40,11 +40,11 @@
 
 《稀疏 KV 卸载与 HiSparse》沿完整历史、逻辑 TopK 与设备工作集讲解 Decode Offload；五张 SVG 展示地址空间、A3 泳道、A5 两段融合以及 HiSparse 页生命周期和跨层 gather。缓存实验室可切换 CPU LRU 与 Resident/Hot/Source 解析，逐步查看命中、Host miss 与 Attention 读取的物理位置，正文把同一轮索引和回填配对落到 resolver 输出张量。正文区分已合入框架、待合入算子和 RFC 方向，性能表保留作者报告及测量边界。
 
-《KV 池化：单机混部与跨机 PD》从两台 P 机器怎样用本机 DRAM 组成同一个共享池讲起。[SQL 补全请求的 KV 池化演示](https://tflowers-0129.github.io/inference-wiki/kv-pooling.html#pool-walk)对比公共前缀的 KV 存在 P0 本机或 P1 本机时，哪一次复制需要跨机，以及 D 怎样接手第二条请求。正文把池化与 PD 交接分别对应到连接器、对象键、页表和传输地址，也给出单机混部、逐层传输与 D 本机暂存的对照。章末用同一算例核对 Prefill 工作量、首个输出的等待、稳态吞吐和传输字节数。
+《KV 池化：单机混部与跨机 PD》从两台 P 机器怎样用本机 DRAM 组成同一个共享池讲起。[SQL 补全请求的 KV 池化演示](https://tflowers-0129.github.io/inference-wiki/kv-pooling.html#pool-walk)对比公共前缀的 KV 存在 P0 本机或 P1 本机时，哪一次复制需要跨机，以及 D 怎样接手第二条请求。正文把池化与 PD 交接分别对应到连接器、对象键、页表和传输地址，也给出单机混部、逐层传输与 D 本机暂存的对照。把 SQL 加长到三个完整块，可以切换编辑位置、块淘汰和本地命中，核对 P1 还要搬几块、算几个位置。[前缀块实验](https://tflowers-0129.github.io/inference-wiki/kv-pooling.html#pool-prefix)
 
-《量化推理：位宽、尺度与算子执行》先用一组数算出量化点积，再沿线性层源码查看权重、激活和尺度如何传给算子。[量化篇正文](content/量化推理与算子执行.md)
+《量化推理：位宽、尺度与算子执行》用两行激活和两个输出通道复算逐行、逐通道尺度，再用 Qwen 的输出投影和 A5 专家权重核对张量形状、权重字节数与尺度开销。[量化篇正文](content/量化推理与算子执行.md)
 
-《微批次流水：两批 MoE 工作怎样重叠》用两个微批次跟踪 MoE 输入的切分与专家计算，沿泳道看一批在何处交出执行机会、另一批如何接续。[DBO 篇正文](content/微批次流水与DBO.md)
+《微批次流水：两批 MoE 工作怎样重叠》沿四条请求追踪切片、专家路由与输出归位。固定相同的四行，把小矩阵乘从 7 格调到 10 格，可以看到两批工作同样有重叠，专家结果却可能更晚返回。[DBO 教学播放器](https://tflowers-0129.github.io/inference-wiki/dbo.html#dbo-player)
 
 前向篇沿[普通 FIA 的 Host 长度](https://tflowers-0129.github.io/inference-wiki/execution.html#fia-host-length)追到 Attention 调用。图模式篇接着核对 [FA3 原址刷新与回放](https://tflowers-0129.github.io/inference-wiki/graph-mode.html#fa3-plan-replay)。[投机篇的 MTP 与 DSpark 算例](https://tflowers-0129.github.io/inference-wiki/speculation.html#speculation-5)沿同一次候选拒绝，对照逐步提议、整块提议和下一轮验证各自读取的行。
 
@@ -122,6 +122,8 @@ python3 scripts/serve.py --port 4174
 - `dist/ep-timeline-model.js`、`dist/ep-timeline-app.js`、`dist/ep-timeline.css`：MC2 / Fused-MC2 的源码依赖模拟与 profiling 泳道；`scripts/ep-timeline.html` 为面板源片段。
 - `dist/kv-decode-model.js`、`dist/kv-decode-app.js`、`dist/kv-decode.css` 维护 KV 寻址播放器，面板源为 `scripts/kv-decode-player.html`。
 - `dist/offload-model.js`、`dist/offload-app.js`、`dist/offload.css`：TopK 缓存和地址教学模型；`scripts/offload-lab.html` 为面板源片段。
+- `dist/pool-walk.js`、`dist/pool-walk.css` 配合 `scripts/pool-walk.html` 和 `scripts/pool-prefix.html` 演示 SQL 请求的 KV 交接与连续前缀查找。
+- `dist/dbo-player.js`、`dist/dbo-player.css` 和 `scripts/dbo-player.html` 维护整批与微批的对照泳道。
 - `scripts/build-chapters.py`：用标准库渲染首页之外的受控 Markdown；修改正文后运行同步命令即可更新网页。
 - `dist/spec-model.js`、`dist/spec-app.js`、`dist/spec.css`：投机验证与流式指标实验室。
 - `dist/chapter.js`、`dist/chapters.css`：新篇章的目录、搜索与排版。

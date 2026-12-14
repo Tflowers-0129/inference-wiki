@@ -12,7 +12,9 @@
     const next = M.routeNext(state, policy).lastTarget;
     $('lb-count').setAttribute('aria-pressed', String(policy === 'count'));
     $('lb-kv').setAttribute('aria-pressed', String(policy === 'kv'));
-    $('lb-route-result').textContent = `下一条目标：DP ${next}，当前最低分 ${fmt(scores[next])}。已送入 ${state.assigned.length} 条新请求。`;
+    const last = state.lastTarget;
+    const previous = last === null ? '' : `R${state.assigned.length} 送入 DP ${last} 时得分 ${fmt(state.lastScores[last])}，计入后是 ${fmt(scores[last])}。`;
+    $('lb-route-result').textContent = `${previous}下一条选 DP ${next}，当前最低分 ${fmt(scores[next])}。`;
     $('lb-ranks').innerHTML = scores.map((score, rank) => `<div class="lb-rank${rank === next ? ' is-target' : ''}"><h5>DP rank ${rank}<span>${rank === next ? '下一条目标' : '已有请求留在此处'}</span></h5><dl><div><dt>预计等待请求数</dt><dd>${state.waiting[rank]}</dd></div><div><dt>运行请求数</dt><dd>${state.running[rank]}</dd></div><div><dt>KV 使用率</dt><dd>${Math.round(state.kvUsage[rank] * 100)}%</dd></div><div><dt>本入口未结束请求</dt><dd>${state.ownInflight[rank]}</dd></div></dl><div class="lb-score"><span>当前评分</span><strong>${fmt(score)}</strong></div></div>`).join('');
     $('lb-route-history').textContent = state.assigned.length ? state.assigned.map((rank, i) => `R${i + 1} → DP ${rank}`).join('　·　') : '尚未分配新请求。已有请求继续由原 rank 处理。';
     $('lb-send').disabled = state.assigned.length >= 8;

@@ -124,6 +124,27 @@
   render();
   find('static').hidden = true;
   find('interactive').hidden = false;
+  const prefixPanel = document.getElementById('pool-prefix');
+  if (prefixPanel) {
+    const controls = prefixPanel.querySelector('[data-prefix-controls]');
+    const local = controls.querySelector('[data-prefix-local]');
+    const cards = prefixPanel.querySelectorAll('[data-prefix-blocks] li');
+    const origins = { local: '沿用 P1 显存', store: '从池中读回', compute: 'P1 新算' };
+    function renderPrefix() {
+      const scenario = controls.querySelector('input[name="pool-case"]:checked').value;
+      const plan = model.prefixPlan(scenario, local.checked);
+      cards.forEach((card, i) => {
+        card.dataset.origin = plan.origins[i];
+        card.querySelector('span').textContent = origins[plan.origins[i]];
+      });
+      prefixPanel.querySelector('[data-prefix-reason]').textContent = plan.reason;
+      prefixPanel.querySelector('[data-prefix-result]').textContent =
+        `复用 ${plan.reused} 个位置，其中显存已有 ${plan.localTokens} 个。GET ${plan.getBlocks} 块（${plan.getBlocks * 32} KiB），P1 新算 ${385 - plan.reused} 个位置。`;
+    }
+    controls.addEventListener('change', renderPrefix);
+    renderPrefix();
+    controls.hidden = false;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   function page(number, kind, request) {
@@ -235,5 +256,36 @@
     return selectStep({ ...selection, placement }, selection.step);
   }
 
-  return freeze({ steps, statusLabels, getSnapshot, selectStep, selectPlacement });
+  // Standalone full-attention example with three full blocks and one trailing token.
+  function prefixPlan(scenario, localFirst) {
+    const cases = {
+      tail: {
+        matches: [true, true, true],
+        reason: '前三块的对象键都匹配，池中都有可读副本。位置 384 的阈值交给 P1 计算。',
+      },
+      edited: {
+        matches: [true, false, false],
+        reason: '块 2 的 token 变了。块 3 的文字相同，但它的父哈希随块 2 改变，两块都找不到与新前缀相符的对象。',
+      },
+      missing: {
+        matches: [true, false, true],
+        reason: '块 3 的键仍匹配，副本也还在。连续前缀在块 2 中断，本次从位置 128 起重算。',
+      },
+    };
+    const selected = cases[scenario];
+    if (!Object.hasOwn(cases, scenario)) throw new RangeError('Unknown prefix scenario');
+    const gap = selected.matches.indexOf(false);
+    const reusableBlocks = gap < 0 ? selected.matches.length : gap;
+    const origins = selected.matches.map((_, index) => {
+      if (index >= reusableBlocks) return 'compute';
+      if (index === 0 && localFirst) return 'local';
+      return 'store';
+    });
+    origins.push('compute');
+    const localBlocks = localFirst ? 1 : 0;
+    return { origins, reason: selected.reason, reused: reusableBlocks * 128,
+      localTokens: localBlocks * 128, getBlocks: reusableBlocks - localBlocks };
+  }
+
+  return freeze({ steps, statusLabels, getSnapshot, selectStep, selectPlacement, prefixPlan });
 });

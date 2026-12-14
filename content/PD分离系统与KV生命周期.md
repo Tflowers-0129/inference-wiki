@@ -149,7 +149,17 @@ D rank 0 的一个 K 页有 32 KiB。P rank 0、1 的 K 页各有 16 KiB，READ 
 
 每个 D Worker 还向对应 P Worker 发 DONE，通知它读取已结束。P 汇总本端的 `finished_sending` 回报，再由 Scheduler 调用 `_free_blocks`。
 
-实测中 rank 0 的 READ 和 DONE 先结束，rank 1 此时仍在读。D 恢复调度与 P 释放源页分别由两边 Scheduler 推进，不能合成一个完成时刻。 [接收任务与 DONE](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L734-L787) · [两 rank 的完成与释放记录](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-pull.json)
+把这条 129-token 请求在同一主机上的记录按先后排开。下表以该请求最早的关联调用为零点，时间取自主机插桩，单位是毫秒。每个 D rank 分别接收一个 KV head。[接收任务与 DONE](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L734-L787) · [原始汇总中的 prompt129-repetition0](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-pull.json)
+
+| 该请求的相对时间 | 谁完成了什么 | 此刻还缺什么 |
+| --- | --- | --- |
+| 24.958 ms | D rank 0 的 READ 返回成功，已有 head 0 | D rank 1 的 READ 仍在执行，整条请求继续等 |
+| 26.981 ms | D rank 0 向 P rank 0 发 DONE 的调用返回 | P 还在保留这条请求的源页 |
+| 33.991 ms | D rank 1 的 READ 也返回成功 | 两个 head 都已传到 D，Scheduler 还要收到汇总后的完成记录 |
+| 37.226 ms | D 的等待处理返回，请求状态从 `WAITING_FOR_REMOTE_KVS` 变为 `WAITING` | 可以参加下一轮调度，末 Token 的前向和采样还在后面 |
+| 37.630 ms | P 的 Scheduler 进入 `_free_blocks` | 记录只跟到释放调用，未观察下一条请求何时覆盖源地址 |
+
+如果只盯 D rank 0，会把接收完成至少提前 `33.991 − 24.958 ≈ 9.033 ms`。这段差值是两个主机 READ 返回时刻之差。两次 READ 实际都在约 18 ms 时就已发起，其中各有多少时间花在设备传输上，要查对应的设备事件。D 回到等待队列、P 进入释放函数则由两个 Scheduler 分别推动。
 
 ## P 已经采样，D 为什么还要重算最后一个 prompt Token？
 
@@ -161,7 +171,7 @@ proxy 交给 D 的是原请求和 `kv_transfer_params`。P 采样的 Token 没�
 
 129-token 实测中，D 从 `WAITING_FOR_REMOTE_KVS` 回到 `WAITING` 时，计算进度从 129 退到 128。下一轮，D 以 prompt 位置 128 的 Token 为输入，将该位置的 KV 写到页号 4、页内偏移 0。页号 4 是 D 页表的第二项，对应的写入位置为 `slot_mapping = 4×128+0 = 512`。前 128 个位置的历史从页 5 读取。
 
-客户端的第一个输出位于位置 129。下一轮以这个 Token 为输入时，D 才会把它的 KV 写到页 4 的页内偏移 1。 [恢复调度的实测记录](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-pull.json) · [Runner 的 slot mapping](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/ops/triton/v2/block_table/compute_slot_mappings.py#L79-L113)
+这条请求实际返回的四个 Token ID 是 `[147,220,220,220]`。第一个 147 是 D 用位置 128 的隐藏状态经过输出头取得 logits，再按本次贪心采样选出的。此时 D 已为位置 129 选定 147，有效 KV 只算到位置 128。下一轮 D 输入 147，才把位置 129 的 KV 写到页 4 的偏移 1，即槽 `4×128+1=513`，并从这一轮的 logits 选出第二个输出 220。位置和槽号由页表推导。实测请求设置了 `stream=false`，客户端在一次响应中收到这四个 ID。记录可以核对首个输出的内容，没有单独的首个流式事件到达时刻。[请求参数](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/run_pd_lab.py#L169-L181) · [该请求的实际输出](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/pull.json) · [恢复调度的实测记录](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-pull.json) · [Runner 的 slot mapping](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/ops/triton/v2/block_table/compute_slot_mappings.py#L79-L113)
 
 Mamba 或压缩状态不一定能靠重写最后一个 KV 位置恢复，还有 P 端截断 prompt 等额外处理。本节普通 GQA 算例不包含这些路径。
 
@@ -245,7 +255,7 @@ D 提前留页也有代价。按同一算例，Pull 的目标页在开算前占�
 
 ![已注册 KV 池跨请求存在，源请求引用与目标页有效性各有生命周期](../dist/assets/pd-kv-ownership.svg)
 
-D 的目标页先分配，再接收数据，加载完成后才参与计算。请求取消时，输出可以停止，但后台写入未必已结束。因此 Scheduler 会保留尚在等待远端 KV 的已终止请求的目标页，等完成回报后才释放，避免新请求占用仍被写入的地址。 [取消与延迟释放](https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/sched/scheduler.py)
+D 的目标页先分配，再接收数据，加载完成后才参与计算。沿用刚才的拉取例子，假设 rank 0 已完成而 rank 1 仍在 READ，此时客户端取消请求。D 可以结束这条请求的输出，但在途 READ 还会从 P 页 `[1,2]` 读、往 D 页 `[5,4]` 写。D 的 Scheduler 将请求标为终止，尚未收到接收完成时先保留目标页。Worker 回报 `finished_recving` 后，Scheduler 发现请求已结束，走 `_free_blocks`，省去重新调度前向这一步。如果提前把块 4 分给另一条请求，尚在途的旧 READ 就可能覆盖新请求的内容。这里按源码推演取消时序。[终止时决定是否延迟归还](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2699-L2710) · [接收回报后的两个分支](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3214-L3235)
 
 P 端的释放条件取决于连接器。拉取式保留源页、等待读取通知。A5 实测用的 `MooncakeLayerwiseConnector` 在请求结束时不增加这项延迟。上节走读的 `MooncakePushConnector` 则在 `wait_for_save()` 等待本轮 WRITE 和终止通知收尾，正常结束时源页可走常规回收。已交给 Worker 的请求若提前取消，连接器会继续保留源页，直到 Worker 报告 `finished_sending`。 [V2 等待条件](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_worker.py#L873-L895) · [V2 正常结束与取消](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_scheduler.py#L200-L246)
 
@@ -271,6 +281,8 @@ P 端的释放条件取决于连接器。拉取式保留源页、等待读取通
 Scheduler 根据策略决定终止还是重新计算。本次 A5 实验使用默认的 `fail`。 [拉取失败的记录条件](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L619-L649) · [Worker 的失败回报](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2791-L2826) · [引擎默认策略](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/kv_transfer.py#L88-L91)
 
 如果 D 在分配前拒绝请求，例如 prompt 加最大输出长度超过服务上限，连接器会安排空接收任务。Worker 不读 KV，但仍发 DONE，避免 P 一直保留源页。
+
+这样看同一条请求，P 收到 DONE 可以对应三种经过。正常加载时，D 的两个 rank 都读到了各自的 head。若假设 D rank 1 拉取页 `[5,4]` 时抛错，普通单缓存组分支会把本次任务的目标块号加入 `invalid_block_ids`，随后仍通知 P 可以收尾。若 D 在分配前就拒绝它，接收任务连目标块号都没有，实际搬运量为零。P 收到的通知都在回答“还要继续从我这里读吗”。要回答“可以开始 Decode 吗”，还须在 D 对照 Worker 完成集合、错误记录和请求状态。后两种是按源码改变条件的走读，前面的 129-token 实测走的是成功分支。[失败目标块的登记](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L638-L649) · [接收任务的异常与收尾](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L734-L787) · [拒绝时构造空接收](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2051-L2066)
 
 DONE 长时间不到时，P 的完成轮询会按 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT` 结束超时请求的发送跟踪，以便释放源引用。 [空接收的入队条件](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2047-L2070) · [源端超时跟踪](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L219-L259)
 

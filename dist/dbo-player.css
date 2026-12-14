@@ -1,0 +1,44 @@
+.dbo-player {
+  margin: 1.4rem 0;
+  padding: clamp(.8rem, 2vw, 1.5rem);
+  color: #19324b;
+  background: #f6fafc;
+  border: 1px solid #bcced8;
+  border-radius: 12px;
+}
+.dbo-player [hidden] {display: none}
+.chapter-article .dbo-player h3 {margin-top: 0}
+.dbo-player p {margin: .45rem 0}
+.dbo-settings, .dbo-controls {display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin: 1rem 0}
+.dbo-settings label {font-weight: 650}
+.dbo-settings span, .dbo-unit, .dbo-tick {color: #47596b; font-size: .85rem}
+.dbo-player select, .dbo-player button {
+  font: inherit; color: #19324b; background: #fff; border: 1px solid #93aaba; border-radius: 6px; padding: .35rem .6rem;
+}
+.dbo-player select {margin-left: .3rem}
+.dbo-player button {cursor: pointer; min-height: 2.4rem}
+.dbo-player button:disabled {opacity: .55; cursor: default}
+.dbo-player :is(select,button):focus-visible {outline: 3px solid #1165a3; outline-offset: 2px}
+.dbo-chart {display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .38rem .55rem; align-items: center; padding: .45rem .25rem .45rem 0}
+.dbo-label {white-space: nowrap; font-size: .9rem; font-weight: 650}
+.dbo-axis {height: 1.5rem; position: relative}
+.dbo-tick {position: absolute; bottom: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums}
+.dbo-tick:first-child {transform: none}
+.dbo-tick:last-child {transform: translateX(-100%)}
+.dbo-unit {text-align: right}
+.dbo-track {position: relative; height: 2.2rem; background: repeating-linear-gradient(90deg,#d2dee5 0 1px, #edf2f5 1px calc(100% / 27)); border-radius: 3px; overflow: hidden}
+.dbo-bar {position: absolute; inset-block: .15rem; display: grid; place-items: center; box-sizing: border-box; font-size: .88rem; border: 1px solid; border-radius: 4px; line-height: 1; font-weight: 700}
+.dbo-D {background: #ddedff; color: #174a79; border-color: #5c88ad}
+.dbo-G {background: #d9f2e9; color: #125144; border-color: #559383}
+.dbo-C {background: #ffecd3; color: #75460e; border-color: #b08650}
+.dbo-current {box-shadow: inset 0 0 0 1px currentColor}
+.dbo-marker {position: absolute; inset-block: 0; left: clamp(0px,var(--dbo-position),calc(100% - 2px)); border-left: 2px solid #1a314a}
+.dbo-readout {background: #fff; border-left: 3px solid #427c94; padding: .65rem .8rem}
+.dbo-readout strong {color: #104d68}
+.dbo-readout p {line-height: 1.5}
+@media (max-width: 480px) {
+  .dbo-chart {gap: .3rem; grid-template-columns: max-content minmax(0,1fr)}
+  .dbo-label, .dbo-tick, .dbo-bar {font-size: .76rem}
+}
+
+.dbo-bar-text {position: relative; z-index: 2; padding-inline: 1px; background: inherit}

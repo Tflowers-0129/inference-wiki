@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 450" width="750" height="450" role="img" aria-labelledby="title desc">
+  <title id="title">分层写入的前缀块何时可以复用？</title>
+  <desc id="desc">P0 将两层 KV 分别写入 Store 的同一个对象，所有范围都写完且成功提交后才可命中。P1 命中后可逐层读回，Attention 消费已经到卡的本层 KV。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#25645d"/></marker>
+    <marker id="reply" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#385d8a"/></marker>
+  </defs>
+  <style>
+    text{font:16px "PingFang SC","Microsoft YaHei",sans-serif;fill:#21384f;text-anchor:middle}
+    .title{font-size:22px;font-weight:650;text-anchor:start}.head{font-weight:650}.note{font-size:14px;fill:#42576a}
+    .lane{stroke:#99aebc;stroke-dasharray:4 5;fill:none}
+    .transfer{stroke:#25645d;stroke-width:2;fill:none;marker-end:url(#arrow)}
+    .result{stroke:#385d8a;stroke-width:2;stroke-dasharray:6 3;fill:none;marker-end:url(#reply)}
+  </style>
+  <rect width="750" height="450" rx="12" fill="#f8fbfc"/>
+  <text class="title" x="24" y="34">两层写进同一块，何时可以复用？</text>
+  <rect x="22" y="55" width="130" height="36" rx="5" fill="#e1ecfa"/><text class="head" x="87" y="79">P0 · 生产 KV</text>
+  <rect x="292" y="55" width="138" height="36" rx="5" fill="#e2f0eb"/><text class="head" x="361" y="79">共享 Store</text>
+  <rect x="592" y="55" width="136" height="36" rx="5" fill="#e1ecfa"/><text class="head" x="660" y="79">P1 · 复用 KV</text>
+  <path class="lane" d="M87 92v326 M361 92v326 M660 92v326"/>
+  <text x="224" y="119">写入第 0 层 · 32 KiB</text><path class="transfer" d="M87 132h271"/>
+  <text class="note" x="514" y="137">对象尚未提交，查询未命中</text>
+  <text x="224" y="176">写入第 1 层 · 32 KiB</text><path class="transfer" d="M87 189h271"/>
+  <rect x="291" y="211" width="140" height="33" rx="5" fill="#d5eae2" stroke="#587e71"/><text class="head" x="361" y="234">整块提交成功</text>
+  <text x="515" y="268">后续查询可命中 1 块</text><path class="result" d="M361 282h296"/>
+  <text x="515" y="322">读第 0 层 · 32 KiB</text><path class="transfer" d="M361 335h296"/>
+  <text class="note" x="210" y="380">同一对象的两个字节范围</text>
+  <text x="515" y="379">读第 1 层 · 32 KiB</text><path class="transfer" d="M361 392h296"/>
+  <text class="note" x="375" y="431">读回可提前提交。每层等自己的 KV 到卡，并取得前一层的计算结果。</text>
+</svg>

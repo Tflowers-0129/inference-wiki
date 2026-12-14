@@ -5,6 +5,7 @@
   const lab = byId('ep-lab');
   if (!M || !lab) return;
   const locality = byId('ep-locality');
+  const sendRule = byId('ep-send-rule');
   const source = byId('ep-source');
   function payload(bytes) { return `${bytes / 1024} KiB`; }
   function matrixTable(title, data, label) {
@@ -14,24 +15,29 @@
   }
   function render() {
     const result = M.compare(locality.value);
+    const perExpert = sendRule.value === 'expert';
+    const directed = perExpert ? result.perExpert : result.routed;
+    const rule = perExpert ? '按专家展开' : '按目标 rank 去重';
     byId('ep-scenario').textContent = M.SCENARIOS[result.scenario].description;
     byId('ep-metrics').innerHTML = [
       ['真实输入', `${result.tokenCount} token`, '每 rank 十个'],
       ['有效专家任务', `${result.assignments} 次`, `rank 0～3：${result.rankTasks.join(' / ')}`],
       ['AllGather 远端副本', `${result.allGather.remoteCopies} 份`, payload(result.allGather.payloadBytes)],
-      ['按目标去重的远端副本', `${result.routed.remoteCopies} 份`, payload(result.routed.payloadBytes)]
+      [`${rule}的远端副本`, `${directed.remoteCopies} 份`, payload(directed.payloadBytes)]
     ].map(([label, value, detail]) => `<div><span>${label}</span><strong>${value}</strong><small>${detail}</small></div>`).join('');
-    byId('ep-matrices').innerHTML = matrixTable('AllGather：每个 rank 获得全部输入', result.allGather, 'AllGather 源到目标激活副本矩阵') + matrixTable('定向路由：同一目标 rank 只传一份', result.routed, '按目标 rank 去重的激活副本矩阵');
-    byId('ep-ledger').textContent = `任务总数：本地专家任务 ${result.localTasks} ＋远端专家任务 ${result.remoteTasks} ＝ ${result.assignments}。专家任务按 top-k 计数；激活副本按目标 rank 计数。定向发送的远端数据量 ＝ ${result.routed.remoteCopies} × 4096 × 2 ＝ ${result.routed.payloadBytes.toLocaleString('en-US')} B。`;
+    byId('ep-matrices').innerHTML = matrixTable('AllGather：每个 rank 获得全部输入', result.allGather, 'AllGather 源到目标激活副本矩阵') + matrixTable(`定向路由 · ${rule}`, directed, `${rule}的激活副本矩阵`);
+    byId('ep-ledger').textContent = `本地专家任务 ${result.localTasks} ＋远端专家任务 ${result.remoteTasks} ＝ ${result.assignments}。激活${rule}后，远端数据量 ＝ ${directed.remoteCopies} × 4096 × 2 ＝ ${directed.payloadBytes.toLocaleString('en-US')} B。`;
     const tokens = result.tokens.filter(token => token.sourceRank === Number(source.value));
     const tokenRows = tokens.map(token => {
-      const destinations = [...new Set(token.experts.map(expert => Math.floor(expert / 2)))];
+      const expertRanks = token.experts.map(expert => Math.floor(expert / 2));
+      const destinations = perExpert ? expertRanks : [...new Set(expertRanks)];
       const remoteCount = destinations.filter(rank => rank !== token.sourceRank).length;
       return `<tr><th scope="row">${token.id}</th><td>${token.experts.map(expert => `E${expert} → rank ${Math.floor(expert / 2)}`).join('；')}</td><td>${destinations.join('、')}</td><td>${remoteCount}</td></tr>`;
     }).join('');
-    byId('ep-token-table').innerHTML = `<table><thead><tr><th scope="col">Token</th><th scope="col">两次专家任务</th><th scope="col">去重后的目标 rank</th><th scope="col">远端副本</th></tr></thead><tbody>${tokenRows}</tbody></table>`;
+    byId('ep-token-table').innerHTML = `<table><thead><tr><th scope="col">Token</th><th scope="col">两次专家任务</th><th scope="col">各份激活的目标 rank</th><th scope="col">远端副本</th></tr></thead><tbody>${tokenRows}</tbody></table>`;
   }
   locality.addEventListener('change', render);
+  sendRule.addEventListener('change', render);
   source.addEventListener('change', render);
   render();
 })();

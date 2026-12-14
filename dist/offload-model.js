@@ -44,11 +44,13 @@
     }
     return { rows, misses };
   }
-  function example(kind) {
+  function example(kind, pageReused = false) {
     const blockTable = [7, 3, 8, 5, 9, 6];
     const topk = kind === 'hisparse' ? [1, 2, 6, 10, 14, 17, 20, 21] : [5, 9, 13, 20];
+    const residentPages = new Map([[0, 7], [4, 2], [5, 9]]);
+    if (pageReused) residentPages.delete(0);
     const plan = kind === 'hisparse'
-      ? residencyPlan(topk, new Map([[0, 7], [4, 2], [5, 9]]), new Map([[6, 100]]), 4, 101)
+      ? residencyPlan(topk, residentPages, new Map([[6, 100]]), 4, 101)
       : lruPlan([2, 5, 9, 11, 18, 21], [0, 1, 2, 3, 4, 5], topk);
     plan.rows.forEach(row => { row.hostSlot = hostSlot(row.token, blockTable, 4); });
     return { kind, topk, ...plan };

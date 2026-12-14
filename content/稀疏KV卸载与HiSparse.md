@@ -84,6 +84,8 @@ CPU 使用 LRU 管理工作集，也就是优先替换较久未用的内容。�
 
 源码用 `stable_prefix_len=actual_seq_len−当前 query span` 确定稳定前缀，并使工作集中位于该边界及之后的条目失效。否则“命中”会读到旧内容。 [请求归属与稳定前缀失效](https://github.com/vllm-project/vllm-ascend/pull/13026/files)
 
+沿用上轮结束时的六个槽 `[13,5,9,20,18,21]`。假设当前总长为 23，这次一起验证末尾 3 个位置，稳定前缀长度就是 `23−3=20`，只覆盖位置 0～19。先清掉旧的 20、21，槽中变为 `[13,5,9,空,18,空]`。如果本轮仍选 `[5,9,13,20]`，前三行可以沿用，20 要从本轮已更新的 Host 历史搬回。上一次也选过 20，但候选内容可能已经换了。这个教学算例只改变稳定边界，便能让同一组 TopK 的搬运行数从零变成一。
+
 Graph 模式可以通过当前计算流上的 Host callback 执行 LRU，但仍要先得到 TopK，再规划、复制，最后运行 Attention。跨层 `skip_topk` 可以复用描述符并调整基址，省去部分索引准备；这本身不证明搬运已经与其他层计算重叠。
 
 ### Prefill 按层换入完整历史
@@ -110,7 +112,9 @@ TopK 等信息先送到 TP0 的 CPU。C++ planner 检查缓存并写出紧凑计
 
 图中展示的是启用 fused overlap 的 Decode 分支。该分支使用已捕获的图，本轮不含 Prefill。TP0 把“新 KV 写回 Host”和“准备取数计划”放在不同侧流。计划侧流先等 TopK，再传到 CPU 规划，将当前 KV 写入位置传回设备，并在 TP 组内广播计划信息。
 
-计算流拿到计划后，先写入当前 KV，再执行融合算子。TP0 返回前仍要等新 KV 写回 Host 完成。eager 的同步安排不同，不能套用这张图。
+跟一行 query 看两处等待。假设当前 Token 在位置 22，本层选中 `[5,9,13,22]`，设备工作集已有 5、9，缺少历史 13。22 的 KV 刚从设备上的当前输入算出。TP0 的写回侧流等 `current_kv_ready`，开始把 22 的 KV 存入完整 Host 历史。另一条计划侧流等 `plan_inputs_ready`，拿到 TopK 后提交 CPU planner。即使 22 已经写回，CPU 还没给出本轮的槽位和取数计划时，计算流依然无法开算。[写回侧流的触发条件](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1087-L1116) · [收集 TopK、运行 planner、广播](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1420-L1441)
+
+反过来，若先拿到计划而 22 仍在写回，计算流已经可以做什么？它先等计划侧流，用计划给出的槽位把设备上的 22 直接写入 selection，再启动融合算子。于是 5、9 从工作集取，13 从 Host 历史取，22 使用刚写进 selection 的当前 KV。22 无须先走一趟“设备 → Host → 设备”才能参与本层计算。融合算子之后，TP0 的计算流还要等写回侧流才能继续，保证 22 留在 Host 供后续轮次查找。源码用 `wait_stream` 在设备流上建立依赖；它本身没有测量 Python 调用阻塞了多久。这里跟的是纯 Decode 的图分支，eager 的同步安排另有实现。[当前 KV 注入与写回等待](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1538-L1556) · [注入、融合算子与返回顺序](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/attention/sfa_kv_offload.py#L989-L999)
 
 图中的广播只传计划信息，并帮助各 rank 确认数据已可见，不是把完整 KV 在 TP ranks 间做 All-to-All。各 rank 共用 Host KV 视图，但各有自己的设备计算和 selection 缓冲。
 
@@ -149,7 +153,7 @@ Copy-SFA 根据本批每个请求的计划复制行数选择执行分支。所�
 
 只要有一个请求超过 512 行，就先完成请求级 Scatter Copy，等各核同步后再做 SFA。两个分支都在同一个 MIX kernel 内，设备可以直接读取计数并选择分支，无需把计数传回 CPU。稳态时，判断的计数对应去重后的 miss union。 [Copy-SFA 算子实现](https://github.com/vllm-project/vllm-ascend/pull/18490/files)
 
-比较 512 这个阈值时，每个请求单独计数。首次卸载取初填计划的行数，稳态取各路 query 合并去重后的未命中行数。
+比较 512 这个阈值时，每个请求单独计数。假设一个稳态 batch 有两条请求，两边去重后各缺 260 行。总数虽为 520，但 `max(260,260)=260`，仍走取数时直接读缺行的分支。把同样多的缺行换成 `[513,7]`，最大值变成 513，整批先 Scatter Copy、同步，再算 Attention。首次进入卸载时拿来比较的是初填计划行数。例如单请求初填 1024 行，即使当前 query 只选到少数缺行，这一批仍走先复制的分支。这里按两项独立算子的接口推演，未跑整模型。[初填计划](https://github.com/vllm-project/vllm-ascend/pull/18383/files) · [分支选择](https://github.com/vllm-project/vllm-ascend/pull/18490/files)
 
 <!-- DETAILS: C8 行宽与 DRAM 输入类型 -->
 
@@ -205,9 +209,9 @@ HiSparse 允许根据容量决定主 KV 放在哪里。设备空间充足时，�
 
 只有容量策略允许，Coordinator 才对已封存（sealed）且有安全副本的页解除分配引用，这一步叫 unpin，表示块池可以把它分给别的用途。**unpin 不会立刻抹掉内容：只要物理块还没实际复用，旧 KV 仍可读取。** [Coordinator 与页状态](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py)
 
-假设一页已写回 Host，也已经 unpin。下一轮如果仍选中这一页，且设备那块空间还未实际复用，Attention 可以继续读取设备上的 Resident。等块池把它分给其他用途，旧页的驻留记录就要删除。之后再选中这页时，resolver 会继续查 Hot，缺少有效副本时才从 Host 搬回。
+在地址实验室选 HiSparse，固定 `[1,2,6,10,14,17,20,21]` 这八个历史位置。逻辑页 0 已写回 Host，设备物理块 7 已经 unpin。只要块 7 还留着原内容，位置 1、2 就仍能直接读设备行 `7×4+1=29`、`7×4+2=30`。此时总共只有 10、14 需要搬回。
 
-这一清理发生在 `_on_block_reused()` 中，具体由 `_lose_page()` 删除记录。
+把同一轮的起始条件改为“已分给其他用途”。块池重新分配物理块 7 时，`_on_block_reused()` 调用 `_lose_page()` 移除旧的驻留记录，Worker 随后收到驻留变化。TopK 一项没变，Hot 初始仍只有位置 6。再查 1、2 时只能从 Host 搬回，因此本轮要搬 `[1,2,10,14]` 四行。恰巧本例的 Host 源页也是 7，Host 行 29、30 仍可读；同号设备块已经属于别的用途。[Coordinator 的驻留管理](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py)
 
 社区实现会保留末尾仍可能变化的两页 KV（active tail）。回收其余页时，除了检查剩余容量，还要考虑 Hot 需要的空间和请求准入条件。成功分配 Hot 后，才可以解除已封存且已完成写回的 Resident 页的分配引用。 [分配、转换与尾页约束](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py)
 
@@ -228,6 +232,12 @@ PD 交接时，D 先决定收到的完整前缀放在哪里。社区 HiSparse �
 Host 导入没有结束前，Coordinator 记录它仍在进行。只有连接器成功完成，才标记已导入的完整页，并安排末页恢复。Indexer 历史仍由 NIXL 交接到设备组。
 
 这里是社区设计与源码行为。本项目 A5 Mooncake 实验使用普通 FullAttention，只实测了设备到设备交接，不能代替这条 Host 导入路径的验证。 [Host 导入的完成处理](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py#L539-L565) · [Indexer 的 NIXL 去向](https://github.com/vllm-project/vllm/blob/70cb50da/docs/design/hisparse.md#L163-L175) · [PD 分离系统与 KV 生命周期](PD分离系统与KV生命周期.md)
+
+Ascend 的 Mooncake 路线则有另一组已合入的实现。看一个固定的拉取单测：P 使用 DCP2 分片，D 使用 HiSparse 且 PCP、DCP 均为 1。5 个 prompt Token 每页放 2 个，占 3 页。主 KV 的逻辑页 0、2 在 P rank 0，页 1 在 P rank 1；到了 D，要按逻辑顺序写进 Host Source 块 `[9,2,11]`。D 完全未命中时，得找两个 P rank 才能拼齐主 KV。Indexer 在 P 有副本，D 只找其中一份，把三页写入本地 Indexer 块 `[25,21,27]`。[主 KV 与 Indexer 的测试布局](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/tests/ut/kv_offload/mooncake_v2/test_p_dcp_d_hisparse.py#L79-L111)
+
+如果 D 已命中前两页，还差位置 4。现在只向持有逻辑页 2 的 P rank 0 拉取主 KV，写入 D Host 块 11；Indexer 也只补最后一页，保留已命中的内容。这个尾页虽然只有一个有效位置，Host Source 仍要覆盖它，连接器因此在 HiSparse 分支保留最后一个 prompt 位置。单测用内存复制逐字节核对数据、来源数和完成回报。真实部署要求两端块长与 D 的 Host Source 页长相符，采用 MooncakeConnectorV2 的 MemFabric Pull。[逐字节断言](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/tests/ut/kv_offload/mooncake_v2/test_p_dcp_d_hisparse.py#L273-L309) · [已合入的 P-DCP 拉取与尾页处理](https://github.com/vllm-project/vllm-ascend/pull/24103) · [部署条件](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/docs/source/user_guide/feature_guide/hisparse.md#prefill-dcp-with-hisparse-on-decode)
+
+另一种配置在两端开启 `use_layerwise`。D 先公布 Host Source 和设备 Indexer 的目标地址，P 每层就绪后把该层有效行写过去，等待 WRITE 完成才允许复用对应的源槽。D 收到完成通知后才继续。此路径要求 eager Prefill、两端 TP 相同且 PP、PCP、DCP 均为 1。上段允许 P 开 DCP 的条件只属于拉取模式。[逐层推送的合入实现](https://github.com/vllm-project/vllm-ascend/pull/23495) · [两种传输配置的边界](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/docs/source/user_guide/feature_guide/hisparse.md#constraints-and-limitations)
 
 <!-- DETAILS: Host 导入完成的函数 -->
 
@@ -255,7 +265,7 @@ CPU 上的 Coordinator 决定页何时保留、写回和回收；每轮 TopK 到
 
 ### Attention 索引与 gather 计划的张量形状
 
-播放器中的 HiSparse 例子有 23 行历史，每页 4 行。看选中的逻辑位置 10：它不在 Resident，也不在 Hot，需要从 Source 搬回。查 Source 块表得到 Host 第 `8×4+2=34` 行，resolver 为它安排设备第 101 行。
+把播放器切回“已解除分配引用，块里仍有原 KV”。这条请求有 23 行历史，每页 4 行。看选中的逻辑位置 10，它不在 Resident，也不在 Hot，需要从 Source 搬回。查 Source 块表得到 Host 第 `8×4+2=34` 行，resolver 为它安排设备第 101 行。
 
 本轮八个选择中，五个直接读 Resident，一个命中 Hot，只有位置 10、14 两行需要搬回。Attention 仍按原选择顺序读取，不按数据来源重新排序。 [Runtime 的 resolver 参数](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L942-L1012)
 
@@ -286,19 +296,11 @@ follower 复用同一组索引和复制计划，但每层搬的是自己在 Host
 
 社区已合入平台后端接口：`Platform.get_hisparse_backend_cls()` 选择后端，`HiSparseBackend` 提供上述设备相关能力。 [后端抽象源码](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/backend.py) · [平台抽象合入记录](https://github.com/vllm-project/vllm/pull/62592)
 
-文奇的 Ascend 初版适配先保留社区流程，替换设备相关算子。地址查找与搬运仍分开，Attention 仍先调用 `swap_in()` 请求换入数据，再进行计算。打包的 KV 还要转换成 CANN SFA 所需的 latent/RoPE 视图，同时保留原索引顺序和重复项。
+Ascend 主线已经接入这条路径。后端基础 PR 在 Ascend 950 的 ModelRunnerV2 上把设备能力接到社区接口：设备 resolver 先把选中的位置分成 Resident、Hot 和待回填三类，gather 再从映射的 Host 内存读取缺行，写入 Hot，现有 SFA 继续按物理索引读取。套回前面的八个位置，resolver 给出的两对地址是 34→101、22→102。只有 gather 执行完，本层才能用 101 和 102 对应的 KV 做 Attention。该合入点支持 BF16 或原生 E4M3FN C8，并要求按 TP rank 设置私有 Host 池和启用 Host 镜像。[后端基础的合入记录](https://github.com/vllm-project/vllm-ascend/pull/20926) · [该合入点的使用条件](https://github.com/vllm-project/vllm-ascend/blob/4b3bd7ebe510/docs/source/user_guide/feature_guide/hisparse.md#constraints-and-limitations) · [resolver 的输出和 gather 的输入](https://github.com/vllm-project/vllm-ascend/blob/4b3bd7ebe510/vllm_ascend/hisparse/cache_ops.py)
 
-这种接法先复用社区管理和 Host→Device 搬运，便于逐层检查正确性。 [Ascend 适配实现](https://github.com/vllm-project/vllm-ascend/pull/19109)
+后续主线还为 A2/A3 增加了 INT8 C8 路径，使用对应架构的 resolver。其 Main KV 包含 INT8 内容、BF16 RoPE 和 FP32 尺度，Indexer 另用 INT8 内容和 FP16 尺度。950 保留 BF16 或 E4M3FN C8 的选择。对于单实例，还可按请求做 PCP 分片；做下面的跨实例拉取时，HiSparse D 要保持 PCP、DCP 均为 1。设备类型、缓存格式和是否跨实例须一起核对。[后续主线的模型、格式与并行范围](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/docs/source/user_guide/feature_guide/hisparse.md#usage-scenarios)
 
-仍在评审的适配包含 A5 C8 优化配置与兼容性检查，本项目尚未运行该组合。验证时要使用各 PR 指定的 Core 版本、设备和图模式。 [Ascend workspace 和 Host pool](https://github.com/vllm-project/vllm-ascend/blob/b32088ea/vllm_ascend/distributed/kv_transfer/hisparse/backend.py#L18-L74) · [当前适配与限制](https://github.com/vllm-project/vllm-ascend/pull/19109) · [后端基础 PR](https://github.com/vllm-project/vllm-ascend/pull/20926)
-
-<!-- DETAILS: Ascend 工作区、Host pool 与部署限制 -->
-
-所查较新后端由 leader 分配 resolver workspace，follower 从 leader 的 cache ops 取得同一份工作区，因此绑定顺序必须先有 leader。该后端为每个 TP rank 使用独立 Host pool，并关闭共享 Host pool 能力。
-
-另有独立的后端基础 PR，包含实验性部署配置；不能把不同 PR 的能力直接合成一种可用配置。
-
-<!-- /DETAILS -->
+另一个仍在评审的适配保留社区的地址解析、换入和预取顺序，针对 Ascend 处理打包 KV 的视图、工作区和 C8 路径。例如它先绑定生成索引的 leader，再把这一组的 resolver 工作区交给后续层使用。这条 PR 的配置和验证记录应按它自己的提交查看，本项目未实测该组合。[评审中的适配](https://github.com/vllm-project/vllm-ascend/pull/19109) · [该分支的工作区与 Host pool](https://github.com/vllm-project/vllm-ascend/blob/b32088ea/vllm_ascend/distributed/kv_transfer/hisparse/backend.py#L18-L74)
 
 ### 连续前缀边界，为什么不能直接替代 Resident 页表？
 
@@ -339,20 +341,22 @@ A5 的 LI+Manage / Copy-SFA 用一个连续边界区分 Host 历史前缀和设�
 
 ## 实现边界与参考资料
 
-下表供对照代码和部署时查阅。下表的公开状态核查日期为 **2026-11-12**。社区 HiSparse 机制按平台抽象合入点说明，Ascend 适配引用各自的公开 PR 或源码快照。
+下表的合入状态核对到 **2026-12-14**。社区的页生命周期按引入平台抽象时的代码讲解；Ascend 的基础后端、后续跨实例交接和独立算子分别列出。
 
 <!-- DETAILS: 展开实现状态与社区资料 -->
 
 | 材料 | 负责什么 | 公开状态 |
 | --- | --- | --- |
-| [RFC #48203](https://github.com/vllm-project/vllm/issues/48203) | Layerwise Prefill 与 sparse Decode 的总体方案 | 讨论中 |
+| [RFC #48203](https://github.com/vllm-project/vllm/issues/48203) | Layerwise Prefill 与 sparse Decode 的总体方案 | RFC 已关闭，具体实现见下列 PR |
 | [Ascend #13026](https://github.com/vllm-project/vllm-ascend/pull/13026) | Host 主 KV、Device 工作集、CPU LRU 与 SFA 接入 | 已合入 |
 | [Ascend #14957](https://github.com/vllm-project/vllm-ascend/pull/14957) | A3 fused sparse attention overlap 与框架接入 | 已合入 |
 | [Ascend #18383](https://github.com/vllm-project/vllm-ascend/pull/18383) | A5 量化 Lightning Indexer + cache manage | 未合入，独立算子 |
 | [Ascend #18490](https://github.com/vllm-project/vllm-ascend/pull/18490) | A5 C8 miss copy + Sparse Flash Attention | 未合入，独立算子 |
 | [vLLM #62592](https://github.com/vllm-project/vllm/pull/62592) | HiSparse 平台后端接口，供 Ascend 等平台实现设备相关操作 | 已合入 |
 | [Ascend #19109](https://github.com/vllm-project/vllm-ascend/pull/19109) | Ascend HiSparse 后端与 Attention 适配 | 未合入，配对与验证仍在推进 |
-| [Ascend #20926](https://github.com/vllm-project/vllm-ascend/pull/20926) | Ascend HiSparse 后端基础与实验性配置 | 未合入 |
+| [Ascend #20926](https://github.com/vllm-project/vllm-ascend/pull/20926) | Ascend 950 后端、设备 resolver、Host 回填与 SFA 接入 | 已合入 |
+| [Ascend #23495](https://github.com/vllm-project/vllm-ascend/pull/23495) | 卸载 Prefill 按层推送到 HiSparse Decode | 已合入，MemFabric Push |
+| [Ascend #24103](https://github.com/vllm-project/vllm-ascend/pull/24103) | Prefill DCP 与 HiSparse Decode 的主 KV、Indexer 交接 | 已合入，MemFabric Pull |
 | [Ascend RFC #19293](https://github.com/vllm-project/vllm-ascend/issues/19293) | 复用社区管理、接入已有融合算子的后续设计 | 讨论中 |
 
 总体方案包括逐层卸载的 Prefill 和稀疏 Decode。Ascend 初版框架实现了其中的稀疏 Decode，主要用于 PD 分离的 D 节点。A3 的融合实现和社区 HiSparse 各有独立的实现记录。

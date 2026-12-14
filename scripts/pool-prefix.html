@@ -1,0 +1,23 @@
+<section class="pool-walk pool-prefix" id="pool-prefix" aria-labelledby="pool-prefix-title">
+  <h3 id="pool-prefix-title">三块前缀能接上几块？</h3>
+  <p>R2 共 385 个位置。P1 使用单层普通 Attention，每个整块的 K 和 V 合计 32 KiB。沿输入从左往右，先找能复用到哪里，再算哪些块需要从 Store 搬到 P1。</p>
+  <div data-prefix-controls hidden>
+    <fieldset>
+      <legend>这次请求遇到了什么？</legend>
+      <label><input type="radio" name="pool-case" value="tail" checked> 只改末尾阈值</label>
+      <label><input type="radio" name="pool-case" value="edited"> 改写位置 128</label>
+      <label><input type="radio" name="pool-case" value="missing"> 只改阈值，池中块 2 已淘汰</label>
+    </fieldset>
+    <label class="pool-local-choice"><input type="checkbox" data-prefix-local> P1 显存已有块 1</label>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <ol class="pool-prefix-blocks" data-prefix-blocks aria-label="各位置的来源">
+      <li data-origin="store"><b>块 1 · 0～127</b><span>从池中读回</span></li>
+      <li data-origin="store"><b>块 2 · 128～255</b><span>从池中读回</span></li>
+      <li data-origin="store"><b>块 3 · 256～383</b><span>从池中读回</span></li>
+      <li data-origin="compute"><b>阈值 · 384</b><span>P1 新算</span></li>
+    </ol>
+    <p class="pool-prefix-reason" data-prefix-reason>前三块的对象键都匹配，池中都有可读副本。位置 384 的阈值交给 P1 计算。</p>
+    <p class="pool-prefix-result" data-prefix-result>复用 384 个位置，其中显存已有 0 个。GET 3 块（96 KiB），P1 新算 1 个位置。</p>
+  </div>
+</section>

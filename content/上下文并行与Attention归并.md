@@ -2,7 +2,9 @@
 
 一条请求已经有一万多 Token 的历史，现在只想生成下一个 Token。计算这个新位置时，普通全量 Attention 仍要读它已有的历史 KV。能不能加几张卡，让每张卡只存一部分？
 
-先弄清楚分的是什么。张量并行（TP）可以把 Attention 的不同 head 分给不同卡，head 可以先理解成一组独立的注意力计算。只有两组 KV、却有四张卡需要读取时，有些卡会读同一组 KV。上下文并行还可以按 Token 的位置分工。Prefill 侧的 PCP 主要分本轮要处理的输入行。Decode 侧的 DCP 主要分跨轮保存的历史位置。后面用同一条请求看每张卡要怎样接回结果。
+先看这条请求的两个时刻。读提示词时，本轮可能要处理数千行输入，可以让各卡各算一部分行，这叫 Prefill 上下文并行（PCP）。输出下一个 Token 时，本轮可能只有一行输入，但它要看一万多个历史位置。可以把这些位置分开存，各卡为同一个新位置算出局部结果，再把答案合起来，这叫 Decode 上下文并行（DCP）。
+
+还有两种分工也会让卡上看到的张量变小。张量并行（TP）可以分 Attention 的 head，每个 head 是一组注意力计算；当 KV head 数少于卡数，几张卡可能先保留同一组 KV。序列并行（SP）可以分层与层之间临时传递的激活行，让每卡只处理本轮的一部分行。下面先算 TP 到哪一步开始复制 KV，再看 SP、PCP 和 DCP 各自改变了什么。
 
 > 本章以 vLLM-Ascend 的 ModelRunnerV2 和普通 GQA/MQA Attention 为例，另行说明 MLA 的缓存。SP 的层间激活采用 `DeepseekV2DecoderLayer` 的实现。原理图使用文中可复算的算例，设备实测图另有标注。SP 实验在 CPU 上校验通信与 Norm 的数值，在 A5 双卡上比较分片前后的执行。PCP/DCP 实验分别检查算子和 Runner。实验材料列出了对应的源码版本、环境、脚本和结果。[上下文并行实验材料](https://github.com/Tflowers-0129/inference-wiki/tree/main/experiments/context-parallel)
 
@@ -187,7 +189,7 @@ Decode 也不能照搬长 Prefill 的头尾图。普通 PCP-only 路径可轮流
 
 ### 采样前恢复 query 行顺序
 
-rank 0 算出 position 0、1、6、7 的 hidden states，rank 1 算出 2、3、4、5。采样前收集这些行，再按 restore index 还原全局顺序，才能为正确的请求位置取结果。padding 行也要按映射处理。
+rank 0 算出 position 0、1、6、7 的 hidden states，rank 1 算出 2、3、4、5。这条请求恰好结束 Prefill，要从位置 7 的结果预测首个输出。假定没有 padding，把两个 rank 的片段直接接起来，位置依次是 `[0,1,6,7,2,3,4,5]`。这时取第 7 行（从 0 起数）会错读位置 5。把这些行按索引 `[0,1,4,5,6,7,2,3]` 取回，才得到原来的位置 0…7；用于采样的最后一行来自 rank 0。存在 padding 时，Runner 还要用本轮映射处理补齐位置。[PCP 的行归属与采样恢复](https://github.com/vllm-project/vllm/blob/main/vllm/v1/worker/gpu/pcp_manager.py)
 
 PCP 收集的是不同 query 的结果，需要把每一行放回原来对应的 token 位置。DCP 会为同一个 query 得到多份局部 Attention 结果，还要做数值归并。[hidden gather 与采样恢复](https://github.com/vllm-project/vllm/blob/main/vllm/v1/worker/gpu/pcp_manager.py)
 
@@ -215,6 +217,8 @@ DCP 需要先决定一个请求位置由哪个 rank 保存，再计算它在本�
 例如位置 4 由 rank 0 保存，写入物理页 7 的第 2 行，`slot_mapping=7×4+2=30`。rank 1 保存位置 6 时也得到 30，但两卡的缓存地址不同，保存的 Token 也不同。同一请求位置只在负责它的 rank 上得到有效写入索引，另一张卡得到 −1，表示不写入。后面的虚拟块继续通过页表定位。
 
 读取历史时，FIA 需要知道本卡有多少行有效 KV。按上表计算，全局长度为 7 时，rank 0 有位置 0、1、4、5，共 4 行；rank 1 有位置 2、3、6，共 3 行。普通分页 Decode 将各自的长度和页表交给 FIA。页尾剩余容量与有效长度分别处理，不能把已分配但尚未写入的行读进 Attention。[本地长度的计算](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/attention/backends/utils.py#L1115-L1160) · [FIA 消费本地长度与块表](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/context_parallel/attention_cp.py#L341-L371)
+
+把同一条请求再推进两行。先写位置 7，rank 1 填满页 7 的最后一格，自己的 slot 是 31，两张卡各有 4 行。下一个位置 8 已超过这个虚拟块覆盖的 0…7。假设块表第二项是物理页 3，位置 8 归 rank 0，写到 `3×4+0=12`。此时两卡读长分别变为 5、4，全局已有 9 个有效位置。请求位置向前走，物理 slot 从另一张卡的 31 变成这张卡的 12，正是页表允许相邻逻辑块落在不连续物理页上的结果。
 
 <!-- DETAILS: 复算任意长度在各 rank 的分配 -->
 
@@ -320,7 +324,13 @@ Q AllGather 的每 rank 输入为 `4×4×128=2048` 个 BF16 元素。打包时�
 
 ### 历史 KV 与本轮 KV 的归并边界
 
-多 query 的 causal/投机分支还可能把历史 KV 与本轮新增 KV 分开：历史各分片先产生局部贡献，当前 K/V 按相应因果范围计算，随后在约定的归并点加入一次。核查实现包含侧流执行、事件等待与延后 combine。若把复制的本轮 K/V 当成每个历史分片的一份独立贡献反复加进去，这些位置在 softmax 分子和分母中的贡献就会重复计入。[历史与当前 KV 的执行依赖](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/attention/context_parallel/attention_cp.py)
+同一请求如果本轮有两个 query，分别在位置 4 和 5，历史为位置 0…3，哪些局部结果要发去归并？在所查的因果 Decode 分支中，历史 KV 分片保存在各 rank，本轮 K/V 则在 DCP rank 间复制。两个 query 都能看历史位置 0…3，交换的是各历史分片算出的 output 和 LSE。再单算本轮新增的贡献，位置 4 的 query 只能看 4，位置 5 的 query 可以看 4、5，因此两行要按各自的因果范围计算。[历史与当前拆分条件](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/attention/context_parallel/common_cp.py#L65-L81) · [当前分支的因果掩码](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/attention/context_parallel/attention_cp.py#L427-L455)
+
+只跟位置 5 的一个 Q head。沿用前面得到 9.25 的教学例子，两个历史分片合起来的加权分子是 74，分母是 8。设位置 5 对当前两个位置的 score 都是 0，对应的 value 是 2、4。当前这部分分子为 `1×2+1×4=6`，分母为 2，所以完整结果是 `(74+6)/(8+2)=8`。如果让两个历史分片各带一份当前贡献，结果会成为 `(74+6+6)/(8+2+2)=86/12`。虽然复制出的两份 K/V 完全相同，归一化时给位置 4、5 的权重却被多算了一次。
+
+![两条设备流分工处理历史分片和本轮位置，负责该 Q head 的 rank 在历史交换和当前计算都完成后归并一次。](../dist/assets/cp-history-current-join.svg)
+
+在上图的普通 GQA/MQA 实现中，主流收集 Q，先把各历史分片算成局部 output 和 LSE，记录 `history_ready`。侧流等这个事件后，用本 rank 负责的 Q heads 计算当前部分；与此同时，主流可以为历史结果打包、做 AllToAll，设置 `defer_combine=True` 暂缓归并。主流等侧流的 `current_attn_done` 后，才把收到的历史分片与本地当前贡献送进 `fused_dcp_lse_combine`。随 AllToAll 交换的是历史的局部结果；每个 head 的当前贡献已经在负责它的 rank 上，直接加入一次即可。[两条流的事件、交换与最终归并](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/attention/context_parallel/attention_cp.py#L484-L538)
 
 这段是源码机制说明。下文单 query 的算子实验没有覆盖这些投机、多 query 或侧流分支，也不能用它的截图证明所有分支都实现了通算重叠。
 
@@ -346,6 +356,8 @@ PCP 是 worker 布局中的一维，这里共四个 worker。DCP=2 复用这四�
 ### 生产案例 · C8 写错了哪一组缓存槽位？
 
 GLM-5.2 的一次 P/D 分离部署中，P 节点输出正常，D 节点启用稀疏 C8、SFA Prolog V3 和 DCP 后生成乱码。这个 SFA 路径有两套写入位置。各 DCP rank 复制 LightningIndexer 的缓存，要用能覆盖全序列的映射来做 TopK。主 Attention KV 分片保存，要用本 rank 的映射。融合 Prolog 给主 KV 用了 Indexer 的映射，后续 Decode 按主 KV 页表读到了错误的槽位。主线已改为将分片映射作为 Prolog 的 `cache_index`。[DCP 写入错位与已合入修复](https://github.com/vllm-project/vllm-ascend/pull/14536)
+
+借用前面每页 4 行、两卡每 2 行轮换的教学尺寸，把这个错误缩到位置 4。假定两个缓存各自的块表开头都列着页 7、3。Indexer 在每卡保留完整历史，位置 4 是第二页的第一行，两卡都用 `3×4=12`。主 KV 按位置分片，位置 4 还在第一个虚拟块里，rank 0 的有效 slot 是 30，rank 1 应跳过写入。假如把两卡的 12 都传给主 KV，rank 0 下一次依主 KV 块表读 30 时，就读不到刚才应写入的记录。这个小例子只复算两种地址怎样分开，实际 GLM 部署的页大小与块号需从它自己的块表读取。
 
 PCP 收集各 rank 的新 KV 后，写入映射的行数也要随之变化。另一条尚在审查的 PR 记录了 GLM-5.2 W4A8C8 的 P/D 测试。合并后的 KV 有 4096 行，DCP 上下文也有 4096 个槽位，延迟执行的 C8 写入却沿用了本地切片，只拿到 2048 个槽位。该 PR 还指出一个独立的类型问题：PCP 可以给出 INT64 的 Indexer 映射，而设备算子按 INT32 读取。提议分别保留收集后的完整映射，以及只在调用算子时转换参数。遇到这一类错答，先逐 rank 核对主 KV 与 Indexer 各自的行数、槽位数和索引类型，再比对 P/D 两侧的生成结果。[PCP/DCP 的 C8 槽位修复及作者验证](https://github.com/vllm-project/vllm-ascend/pull/16664)
 

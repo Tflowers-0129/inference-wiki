@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 348" width="350" height="348" role="img" aria-labelledby="title desc">
+  <title id="title">两层 KV 如何写成一个可读对象</title>
+  <desc id="desc">P0 写入第一层时查询未命中。等两层都写入并成功提交后，P1 可以命中整个前缀块，按需要逐层读回。</desc>
+  <style>text{font:16px "PingFang SC","Microsoft YaHei",sans-serif;fill:#21384f}.head{font-weight:650}.title{font-size:20px;font-weight:650}.note{font-size:14px;fill:#42576a}</style>
+  <rect width="350" height="348" rx="10" fill="#f8fbfc"/>
+  <text class="title" x="16" y="31">两层写进同一块，何时可读？</text>
+  <path d="M24 74v227" stroke="#7d9da8" stroke-width="2"/>
+  <g fill="#25645d"><circle cx="24" cy="77" r="5"/><circle cx="24" cy="150" r="5"/><circle cx="24" cy="223" r="5"/><circle cx="24" cy="286" r="5"/></g>
+  <text class="head" x="42" y="80">P0 写第 0 层 · 32 KiB</text>
+  <text class="note" x="42" y="105">Store 中只有部分内容，查询未命中。</text>
+  <text class="head" x="42" y="153">P0 写第 1 层 · 再写 32 KiB</text>
+  <text class="note" x="42" y="178">两层都写好，Store 提交整个对象。</text>
+  <text class="head" x="42" y="226">P1 查询，命中一个完整前缀块</text>
+  <text class="note" x="42" y="251">按层取数，第 0 层只读自己的 32 KiB。</text>
+  <text class="head" x="42" y="289">P1 使用第 1 层 KV</text>
+  <text class="note" x="42" y="314">要等本层 KV 到卡，也要等上一层输出。</text>
+</svg>

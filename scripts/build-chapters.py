@@ -106,6 +106,8 @@ def render_markdown(source, key):
     ep_timeline = (ROOT / 'scripts' / 'ep-timeline.html').read_text(encoding='utf-8') if key == 'ep-communication' else ''
     kv_decode_player = (ROOT / 'scripts' / 'kv-decode-player.html').read_text(encoding='utf-8') if key == 'kv-cache-layouts' else ''
     pool_walk = (ROOT / 'scripts' / 'pool-walk.html').read_text(encoding='utf-8') if key == 'kv-pooling' else ''
+    pool_prefix = (ROOT / 'scripts' / 'pool-prefix.html').read_text(encoding='utf-8') if key == 'kv-pooling' else ''
+    dbo_player = (ROOT / 'scripts' / 'dbo-player.html').read_text(encoding='utf-8') if key == 'dbo' else ''
     figure_summary = None
     mobile_figure = None
     if key == 'speculation':
@@ -136,6 +138,10 @@ def render_markdown(source, key):
             flush(); parts.append(kv_decode_player); i += 1; continue
         if line == '<!-- POOL_WALK -->':
             flush(); parts.append(pool_walk); i += 1; continue
+        if line == '<!-- POOL_PREFIX -->':
+            flush(); parts.append(pool_prefix); i += 1; continue
+        if line == '<!-- DBO_PLAYER -->':
+            flush(); parts.append(dbo_player); i += 1; continue
         if line == '<!-- OFFLOAD_LAB -->':
             flush(); parts.append(offload_lab); i += 1; continue
         if line == '<!-- EP_LAB -->':
@@ -279,7 +285,7 @@ def build_chapters():
             next_link = '<a href="sparse-offload.html">继续：稀疏 KV 卸载与 HiSparse →</a>'
             action = '<a class="primary-button" href="#kv-cache-layouts-3">跟一个 Token 找到它的 KV 页 →</a><a class="text-button" href="#kv-cache-layouts-7">按后端查缓存形状 ↓</a>'
         elif key == 'kv-pooling':
-            player_links = '<a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV</a>'
+            player_links = '<a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV</a><a href="#pool-prefix">三块前缀能接上几块？</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("pool-walk.css")}"><script defer src="{asset_url("pool-walk.js")}"></script>'
             next_link = '<a href="quantization.html">继续阅读量化推理 →</a>'
             action = '<a class="primary-button" href="#kv-pooling-1">查看两台机器的共享 KV 池 →</a><a class="text-button" href="#pool-walk">两次 SQL 补全怎样复用前缀 KV ↓</a>'
@@ -289,10 +295,10 @@ def build_chapters():
             next_link = '<a href="dbo.html">继续阅读微批次流水与 DBO →</a>'
             action = '<a class="primary-button" href="#quantization-1">算一次量化点积 →</a><a class="text-button" href="#quantization-2">看线性层如何执行 ↓</a>'
         elif key == 'dbo':
-            player_links = ''
-            extra = ''
+            player_links = '<a href="#dbo-player">两个微批的通信与计算</a>'
+            extra = f'<link rel="stylesheet" href="{asset_url("dbo-player.css")}"><script defer src="{asset_url("dbo-player.js")}"></script>'
             next_link = '<a href="ep-communication.html">回看 EP 通信与计算重叠 →</a>'
-            action = '<a class="primary-button" href="#dbo-1">看一个批次怎样拆开 →</a><a class="text-button" href="#dbo-2">对照计算与通信 ↓</a>'
+            action = '<a class="primary-button" href="#dbo-1">看一个批次怎样拆开 →</a><a class="text-button" href="#dbo-player">逐步比较两批何时完成 ↓</a>'
         else:
             raise ValueError(f'Unknown chapter: {key}')
         chapter_nav = chapter_navigation(key, player_links + local_nav)

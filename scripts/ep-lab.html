@@ -1,11 +1,11 @@
 <section class="ep-lab" id="ep-lab" aria-labelledby="ep-heading">
   <header><span class="ep-eyebrow">教学构造 / 只计发送到目标 rank 的输入激活</span><h4 id="ep-heading">80 次专家任务，需要发出多少份激活？</h4><p>固定四个 rank，每个 rank 十个 token；每个 token 选两个不同的专家。E0/E1 在 rank 0，E2/E3 在 rank 1，依次类推。切换目标专家的分布，观察任务数与跨 rank 副本数为什么不同。</p></header>
-  <div class="ep-controls"><label for="ep-locality">专家位置关系<select id="ep-locality"><option value="paired">同 rank 双专家</option><option value="split">两个目标 rank</option><option value="mixed">混合</option></select></label><p id="ep-scenario"></p></div>
+  <div class="ep-controls"><label for="ep-locality">专家位置关系<select id="ep-locality"><option value="paired">同 rank 双专家</option><option value="split">两个目标 rank</option><option value="mixed">混合</option></select></label><label for="ep-send-rule">定向发送的行<select id="ep-send-rule"><option value="rank">每个目标 rank 一份</option><option value="expert">每个专家任务一份</option></select></label><p id="ep-scenario"></p></div>
   <div class="ep-metrics" id="ep-metrics" aria-live="polite"></div>
   <div class="ep-matrices" id="ep-matrices"></div>
   <p class="ep-ledger" id="ep-ledger"></p>
   <details class="ep-token-detail"><summary>逐 token 核对专家与目标 rank</summary><label for="ep-source">源 rank<select id="ep-source"><option value="0">rank 0 · E0 / E1</option><option value="1">rank 1 · E2 / E3</option><option value="2">rank 2 · E4 / E5</option><option value="3">rank 3 · E6 / E7</option></select></label><div class="ep-table-scroll" id="ep-token-table"></div></details>
-  <p class="ep-note">矩阵每格是一个源 rank 向一个目标 rank 发送的激活份数。对角线表示本地使用，统计远端数据量时跳过这些格子。AllGather 将全部输入分发给每个 rank。定向发送按 token 和目标 rank 去重：如果两个专家位于同一张远端卡，只需向它发送一份激活。真实后端是否采用这种去重，需另查实现。</p>
+  <p class="ep-note">每格记录一个源 rank 送给一个目标 rank 的激活份数。对角线是本地使用，只把对角线外的格子加进远端数据量。两种定向规则使用相同的路由。按目标 rank 去重时，同一行给同一目的地发一份；按专家展开时，每次任务各占一行，对应正文中关闭传输量化的 Ascend AllToAllV 算例。</p>
   <p class="ep-note">BF16、H=4096，每份激活为 4096×2=8192 B（8 KiB）。这里只计源到目标的输入激活数据量，不含路由元数据、量化尺度、协议、padding、ReduceScatter、Combine、集合通信算法和链路跳数；本地专家使用激活时仍需读取设备内存。实际算子和耗时取决于具体实现。</p>
   <noscript>启用 JavaScript 可切换路由。固定同一远端 rank 双专家时，40 个 token 产生 80 次专家任务，按目标 rank 去重需要 40 份远端激活；AllGather 对照需要 120 份。</noscript>
 </section>

@@ -142,3 +142,18 @@ test('快照独立且不可变，不接受不存在的放置', () => {
     assert.throws(() => model.selectPlacement({ step: 0, placement: 'A' }, placement), RangeError);
   }
 });
+
+test('连续前缀截止于第一个缺口，本地命中只减少 GET', () => {
+  for (const [scenario, expectedBlocks] of [['tail', 3], ['edited', 1], ['missing', 1]]) {
+    for (const localFirst of [false, true]) {
+      const plan = model.prefixPlan(scenario, localFirst);
+      assert.equal(plan.reused, expectedBlocks * 128);
+      assert.equal(plan.localTokens + plan.getBlocks * 128, plan.reused);
+      assert.equal(plan.origins[0], localFirst ? 'local' : 'store');
+      assert.equal(plan.origins[2], scenario === 'tail' ? 'store' : 'compute');
+      assert.equal(plan.origins[3], 'compute');
+      assert.equal(plan.origins.filter(origin => origin === 'store').length, plan.getBlocks);
+    }
+  }
+  assert.throws(() => model.prefixPlan('unknown', false), RangeError);
+});

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1080" viewBox="0 0 1120 1080" role="img" aria-labelledby="title desc">
   <title id="title">A3：CPU 先规划，设备融合搬运与计算</title>
-  <desc id="desc">依据 vllm-ascend PR 14957 绘制的教学依赖泳道，非实测 profiling。范围为 A3、use_fused_overlap 开启、图捕获的 decode 分支。TP0 使用独立计划侧流和当前 KV 写回侧流；Host LRU planner 没有消失。TopK 元数据 D2H 后，CPU planner 写共享紧凑计划，当前 KV 写入位置传回设备，并广播计划元数据。计算流等待计划、注入当前 KV 后运行 fused sparse attention；TP0 返回前等待当前 KV 的 D2H 写回完成。图中宽度和横坐标不表示时间或收益。</desc>
+  <desc id="desc">依据 vllm-ascend PR 14957 绘制的教学依赖泳道，非实测 profiling。范围为 A3、use_fused_overlap 开启、图捕获的 decode 分支。TP0 使用独立计划侧流和当前 KV 写回侧流；Host LRU planner 没有消失。TopK 元数据 D2H 后，CPU planner 写共享紧凑计划，当前 KV 写入位置传回设备，并广播计划元数据。计算流等待计划、注入当前 KV 后运行 fused sparse attention；TP0 计算流在后续操作前等待当前 KV 的 D2H 写回完成。图中宽度和横坐标不表示时间或收益。</desc>
   <metadata>Source: https://github.com/vllm-project/vllm-ascend/pull/14957/files ; checked: 2026-11-03 ; pinned provenance is stored outside public assets.</metadata>
   <defs>
     <style>
@@ -60,8 +60,8 @@
     <text class="body center" x="830" y="276">当前 KV</text><text class="small center" x="830" y="301">写入工作集</text>
     <rect class="blue" x="920" y="238" width="160" height="100" rx="5"/>
     <text class="body center" x="1000" y="266">读取缺少行</text><text class="small center" x="1000" y="294">更新工作集</text><text class="body center" x="1000" y="322">执行 SFA</text>
-    <text class="small" x="756" y="354">同一融合算子内</text>
-    <text class="small" x="756" y="379">CPU 仍负责管理</text>
+    <text class="small" x="756" y="354">当前 KV 单独写入</text>
+    <text class="small" x="756" y="379">随后启动融合算子</text>
     <rect x="920" y="364" width="160" height="46" rx="5" fill="url(#wait)" stroke="#b45309" stroke-width="1.7"/>
     <text class="body center" x="1000" y="394">TP0 等写回</text>
     <text class="body center" x="1000" y="449">返回输出</text>
@@ -88,9 +88,9 @@
   </g>
 
   <g id="reading-notes">
-    <text class="heading" x="32" y="936">两个侧流可以分别推进；计算前仍须等计划，返回前仍须等写回。</text>
-    <text class="note" x="32" y="970">① CPU 收到 TopK 后安排缓存；计算流拿到计划后，才写当前 KV 并运行融合算子。</text>
-    <text class="note" x="32" y="1000">② 新 KV 另行写回 Host；TP0 返回前等写完。箭头不表示每轮都实际阻塞。</text>
-    <text class="small" x="32" y="1040">依据 #14957；eager 模式使用同步规划，不能照搬本图。</text>
+    <text class="heading" x="32" y="936">两条侧流分别推进，TP0 计算流在两处检查依赖。</text>
+    <text class="note" x="32" y="970">① CPU 收到 TopK 后安排缓存。计算流拿到计划，再写当前 KV 并运行融合算子。</text>
+    <text class="note" x="32" y="1000">② 新 KV 另行写回 Host。TP0 在融合算子之后排入写回等待，再继续后续计算。</text>
+    <text class="small" x="32" y="1040">依据 #14957。eager 模式使用同步规划。</text>
   </g>
 </svg>

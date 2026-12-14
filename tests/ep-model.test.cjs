@@ -12,6 +12,9 @@ test('Every locality keeps forty inputs, eighty tasks and balanced expert work',
     assert.deepEqual(result.expertTasks, Array(8).fill(10));
     assert.equal(result.assignmentMatrix.flat().reduce((sum, count) => sum + count, 0), 80);
     assert.equal(result.localTasks + result.remoteTasks, 80);
+    assert.equal(result.perExpert.localCopies, result.localTasks);
+    assert.equal(result.perExpert.remoteCopies, result.remoteTasks);
+    assert.equal(result.perExpert.payloadBytes, result.remoteTasks * 8192);
   }
 });
 

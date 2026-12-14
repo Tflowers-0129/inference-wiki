@@ -13,7 +13,7 @@
   const HIDDEN_SIZE = 4096;
   const BYTES_PER_ELEMENT = 2;
   const SCENARIOS = Object.freeze({
-    paired: Object.freeze({label: '同 rank 双专家', description: '每个 token 选择下一个 rank 上的两个专家。目标 rank 收到一份激活，供两个专家使用。'}),
+    paired: Object.freeze({label: '同 rank 双专家', description: '每个 token 选择下一个 rank 上的两个专家。'}),
     split: Object.freeze({label: '两个目标 rank', description: '每个 token 从后续两个 rank 上各选一个专家，每个目标 rank 都需要一份激活。'}),
     mixed: Object.freeze({label: '混合', description: '每个源 rank 的前五个 token 选择本地的两个专家，后五个 token 从后续两个 rank 上各选一个专家。'})
   });
@@ -87,7 +87,7 @@
       tokenCount: tokens.length, assignments, assignmentMatrix, expertTasks,
       rankTasks: Array.from({length: RANKS}, (_, rank) => expertTasks[2 * rank] + expertTasks[2 * rank + 1]),
       localTasks, remoteTasks: assignments - localTasks, bytesPerActivation,
-      allGather: summarize(agMatrix), routed: summarize(routedMatrix)
+      allGather: summarize(agMatrix), routed: summarize(routedMatrix), perExpert: summarize(assignmentMatrix)
     };
   }
 

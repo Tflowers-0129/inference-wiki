@@ -28,3 +28,11 @@ test('duplicate selected rows preserve output order without duplicate DMA', () =
   assert.equal(p.misses.length, 1);
   assert.deepEqual(p.rows.map(r => r.slot), [100, 100]);
 });
+test('reusing the unpinned block removes just its two selected resident rows', () => {
+  const original = m.example('hisparse');
+  const reused = m.example('hisparse', true);
+  assert.deepEqual(reused.topk, original.topk);
+  assert.deepEqual(reused.misses.map(r => r.token), [1, 2, 10, 14]);
+  assert.deepEqual(reused.rows.map(r => r.slot), [101, 102, 100, 103, 104, 9, 36, 37]);
+  assert.deepEqual(reused.rows.slice(0, 2).map(r => r.hostSlot), [29, 30]);
+});

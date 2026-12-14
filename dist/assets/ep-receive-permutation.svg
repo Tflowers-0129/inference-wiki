@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="346" height="420" viewBox="0 0 346 420" role="img" aria-labelledby="title desc">
+  <title id="title">四个专家任务怎样回到 A 和 B？</title>
+  <desc id="desc">两张卡各有一行，A 来自 rank 0，B 来自 rank 1，都选择 rank 1 上的 E2 和 E3。接收顺序 A2、A3、B2、B3 依来源分段。按专家分组后，顺序可以是 A2、B2、A3、B3。撤销这次重排后才能按来源发回结果。</desc>
+  <defs>
+    <style>
+      text {font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;fill:#172b4d}
+      .title {font-size:19px;font-weight:700}.label {font-size:15px;font-weight:600}.hint {font-size:13px;fill:#475569}
+      .a {fill:#e4efff;stroke:#6592c9}.b {fill:#dff2eb;stroke:#65a58e}
+      .wire {fill:none;stroke-width:2;stroke-linecap:round}.blue {stroke:#4879b3}.green {stroke:#307b65}
+      .row {font-size:17px;font-weight:650;text-anchor:middle}.group {font-size:13px;text-anchor:middle}
+    </style>
+    <marker id="blue-arrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0 L4 2.5 L0 5Z" fill="#4879b3"/></marker>
+    <marker id="green-arrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0 L4 2.5 L0 5Z" fill="#307b65"/></marker>
+    <g id="source-rows"><rect class="a" x="23" width="65" height="31" rx="5"/><rect class="a" x="101" width="65" height="31" rx="5"/><rect class="b" x="180" width="65" height="31" rx="5"/><rect class="b" x="258" width="65" height="31" rx="5"/></g>
+  </defs>
+  <rect width="346" height="420" fill="#f8fafc"/>
+  <text class="title" x="16" y="30">四个专家任务怎样回到 A 和 B？</text>
+  <text class="hint" x="16" y="53">教学算例 · 在 rank 1 看接收缓冲</text>
+  <text class="label" x="16" y="85">按来源接收</text>
+  <text class="group" x="94" y="109">来自 rank 0</text><text class="group" x="252" y="109">来自 rank 1</text>
+  <use href="#source-rows" y="117"/>
+  <g class="row"><text x="55" y="139">A2</text><text x="134" y="139">A3</text><text x="212" y="139">B2</text><text x="290" y="139">B3</text></g>
+  <g class="wire"><path class="blue" marker-end="url(#blue-arrow)" d="M55 152V194"/><path class="blue" marker-end="url(#blue-arrow)" d="M134 152L212 194"/><path class="green" marker-end="url(#green-arrow)" d="M290 152V194"/><path class="green" marker-end="url(#green-arrow)" d="M212 152L134 194"/></g>
+  <g transform="translate(0 200)"><rect class="a" x="23" width="65" height="31" rx="5"/><rect class="b" x="101" width="65" height="31" rx="5"/><rect class="a" x="180" width="65" height="31" rx="5"/><rect class="b" x="258" width="65" height="31" rx="5"/></g>
+  <g class="row"><text x="55" y="222">A2</text><text x="134" y="222">B2</text><text x="212" y="222">A3</text><text x="290" y="222">B3</text></g>
+  <path d="M23 236v6h143v-6 M180 236v6h143v-6" fill="none" stroke="#62758a"/>
+  <text class="group" x="94" y="261">E2 计算两行</text><text class="group" x="252" y="261">E3 计算两行</text>
+  <g class="wire"><path class="blue" marker-end="url(#blue-arrow)" d="M55 271V306"/><path class="blue" marker-end="url(#blue-arrow)" d="M212 271L134 306"/><path class="green" marker-end="url(#green-arrow)" d="M290 271V306"/><path class="green" marker-end="url(#green-arrow)" d="M134 271L212 306"/></g>
+  <use href="#source-rows" y="312"/>
+  <g class="row"><text x="55" y="334">A2</text><text x="134" y="334">A3</text><text x="212" y="334">B2</text><text x="290" y="334">B3</text></g>
+  <text class="group" x="94" y="367">结果发回 rank 0</text><text class="group" x="252" y="367">结果留给 rank 1</text>
+  <text class="hint" x="16" y="398">A2 表示 A 交给 E2 的任务，回程携带专家输出。</text>
+</svg>

@@ -50,7 +50,23 @@ P1 读完后，A 段里的副本仍可供其他请求使用。P1 把数据从 A 
 
 两种配置都只保存一个池内副本。实际写入时，即使优先选本机，A 段空间不足也可能让 Store 选中 B 段。副本的位置直接影响 P0 的写入和 P1 的读回。R2 接下来仍由 D1 从 P1 的显存拉取 KV。 [Ascend 设置放置偏好](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L626-L631) · [Master 判断是否优先本机](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/src/master_service.cpp#L5190-L5197) · [首选段分配失败后的尝试](https://github.com/kvcache-ai/Mooncake/blob/35f41d98/mooncake-store/include/allocation_strategy.h#L377-L435)
 
-一条较长的 SQL 可能跨好几页。假设两次输入开头相同的部分有 384 个 token，占三整页，后面仍跟一个不同的 token。P1 从输入开头匹配。如果它的显存中没有前缀，但池中三页都可用，就读回三页，只计算最后一个 token。如果只有前两页可用，就复用 256 个 token，剩下的 129 个需要计算。如果 P1 本地已有可复用的前缀页，对应部分还可以省去从 Store 读回的传输。 [连续前缀与多分片查询](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1132-L1218)
+### 三个前缀块都在池里，为什么可能只命中一个？
+
+把同一条 SQL 的公共上下文加长到 384 个 token，分成三个 128-token 的整块，最后再接一个阈值。按输入顺序把它们叫作**块 1、块 2、块 3**，位置从 0 数起。两条请求仍用同一个模型、同一套分词与缓存配置。先假设 P1 的显存没有本地命中。
+
+只改位置 384 的阈值，前面三块的 token 和历史都相同。把块 1 的键简写成 `h1`，那么块 2 的哈希用 `h1` 和位置 128～255 的 token IDs 生成，块 3 又用块 2 的哈希和位置 256～383 的 IDs 生成。P1 查到三个完整块，可以读回 384 个位置，只算最后 1 个。现在把编辑点移到位置 128，例如把过滤条件里的一个列名换成另一个等长、也只占一个 token 的列名。块 2 的哈希随之改变。哪怕块 3 的文字逐字相同，它前面看到的 SQL 也变了，父哈希随之变化。假设池里只有 R1 的对象，这时 P1 只能沿用块 1，要从位置 128 重新计算 `385 − 128 = 257` 个位置。[完整块哈希的输入](https://github.com/vllm-project/vllm/blob/ba15685a/vllm/v1/core/kv_cache_utils.py#L703-L732)
+
+还可能是内容没变，块却被淘汰了。回到只改末尾阈值的情况，假设 Store 对三把键返回「有、无、有」。普通稠密 Attention 的这条连续前缀查询走到块 2 就停下。块 3 的旧 KV 与当前输入相容，但 P1 没有位置 128～255 的历史，这次查询只能报回 128 个连续位置。按页读回一块，再从缺口开始算 257 个位置。如果前两块都在、只缺最后一块，命中就延伸到 256 个位置，还要算 129 个。这里限定为单卡、一个普通 Attention 缓存组；按边界保存的递归状态另有匹配规则。[连续命中的停止条件](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1251-L1285)
+
+<!-- POOL_PREFIX -->
+
+**试一试。** 三个块在池里都可读，P1 的本地显存已经有块 1，仍然只改最后的阈值。P1 可以略过多少位置的 Prefill？实际要从池里搬多少位置？
+
+<!-- DETAILS: 沿调度器的两个计数核对 -->
+
+整段可复用到位置 383，省去 384 个位置的 Prefill。本地已有 128 个位置，所以池里只需补 `384 − 128 = 256` 个，即块 2 和块 3。在这个成功命中的例子里，调度器的 `LoadSpec` 分别记下 `vllm_cached_tokens=128` 和 `kvpool_cached_tokens=384`，分配后把本次请求的目标页交给连接器。等两块都装好，P1 才能用位置 384 的阈值继续算。此后 D1 仍按自己缺少的范围向 P1 接手请求。[命中长度与分配差额](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L298-L337) · [分配后的本地块号](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L355-L389)
+
+<!-- /DETAILS -->
 
 ## 复用上一次请求的 KV，传递本次请求的 KV
 
@@ -113,13 +129,28 @@ P1 用**对象键**查找副本，无需知道这页 KV 在 P0 的显存里曾�
 
 前面的 64 KiB 按整页统计。模型有多层时，P1 还可以按层把 KV 交给 D1。假设 D1 已经准备好目标页。P1 写好第 1 层可发送的 KV 后就可以提交传输，继续算后面的层。这样有机会缩短最后一层算完后的交接等待。Ascend 主干已有实验性的 Mooncake V2 逐层推送，D 等本次交接所需的发送端完成后才报告就绪。若前缀副本在 A 段，P1 从 A 读前缀仍走 rH2D。[Ascend 已合入的逐层推送 PR](https://github.com/vllm-project/vllm-ascend/pull/20940) · [两端的完成条件](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L65-L126)
 
-**池化本身也可以逐层。** 此时分层的是共享 DRAM 段与 P 的显存之间的存取。例如 P1 算当前层时预取下一层的 KV，当前层开算前仍要等自己的数据就绪。社区 RFC 进一步提出让加载、PD 交接、消费确认和块回收按相同粒度配合，以便更早腾出工作页。具体回收哪一侧的资源仍是 RFC 的开放问题。截至 2026 年 11 月 18 日，上游逐层直写 PR 仍在评审。另有一份 Ascend 草案让 P 发布到 DRAM 池、D 从池取回，复用同一批对象来做 PD 交接。[池化逐层读写](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L43-L82) · [含现状图与规划图的 RFC](https://github.com/vllm-project/vllm/issues/61787) · [上游逐层直写 PR](https://github.com/vllm-project/vllm/pull/62504) · [经 DRAM 池交接的草案](https://github.com/vllm-project/vllm-ascend/pull/21000)
+**池化本身也可以逐层。** 现在只看 P0 写入共享 DRAM、P1 读回前缀这一段。给 SQL 例子添上第二层普通 Attention。固定一个缓存组、一个流水线阶段、一个存储 rank，两层各有 32 KiB 的前缀 KV。逐层 Store 路径给这个完整块建一个对象，按各层自己的字节范围写入。P0 写完第 0 层的 32 KiB，另一层还没写，P1 此时查这个对象会怎样？只有等两层写入并成功提交，这个 64 KiB 的块才会作为可复用的命中返回。实际偏移来自各层缓存布局。[对象组织与完整提交](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L43-L84)
+
+<!-- MOBILE_FIGURE: ![逐层写入与提交的先后关系，窄屏版](../dist/assets/pool-layer-commit-mobile.svg) -->
+![同一前缀块的两层先后写入。左侧 P0 生产 KV，中间的 Store 在整个对象提交后才向查询方报告命中。右侧 P1 按层读回，每层 Attention 等待本层 KV 到卡。箭头表示依赖，行距不表示用时。](../dist/assets/pool-layer-commit.svg)
+
+命中以后，P1 可以分两次把数据取进显存。第 0 层的 Attention 只需等第 0 层的 32 KiB 就绪。若预取深度允许提前提交下一层，第 0 层计算时，第 1 层的读回就有机会推进。到了第 1 层，既要有上一层产出的隐藏状态，也要有本层读回的 KV。两件事里较晚完成的那件决定何时能开算。把这一例子扩大到 3 个块、2 个存储 rank 和 2 层时，按块和 rank 建对象是 `3 × 2 = 6` 个对象；每层单独建对象则是 `3 × 2 × 2 = 12` 个。两种计数下要保存的 KV 内容一样多。[预取深度与本层等待](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L57-L84)
+
+若要把数据直接写到 D 的目标页，上游 vLLM 的 `MooncakeConnector` 有独立的逐层路径。P 和 D 都选 `transfer_mode="layerwise"`，D 提供目标缓冲后，P 可以趁后面的层还在计算时发出已就绪的块。D 仍要等所需传输全部完成。这个实现于 2026 年 12 月合入，合入点要求直接使用该连接器。播放器里将池化与请求级拉取组合起来的 `MultiConnector` 配置不能直接套在这里。社区 RFC 讨论的消费确认与更细粒度回收仍需分别核对实现。[上游合入记录](https://github.com/vllm-project/vllm/pull/65613) · [配置、就绪与组合限制](https://github.com/vllm-project/vllm/blob/b54c779b/docs/features/mooncake_connector_usage.md#L43-L91) · [社区 RFC](https://github.com/vllm-project/vllm/issues/61787)
+
+### 如果交接也经过共享池，D 还要取那个只有一个 token 的尾页吗？
+
+Ascend 在 2026 年 12 月合入了实验性的 `LayerwisePoolConnector`。选用这条路径时，P 把完整块及交接所需的尾部数据发布到池中。Proxy 把请求的交接标识、协议与长度传给 D；D 按内容和布局找到自己需要的对象，从池中恢复。这个实现要显式启用，使用 MemCache 后端，两端需匹配缓存布局和 Store 分片配置。它让 P1 和 D1 可以复用池里的完整块，改变了播放器中“D1 从 P1 显存直接拉两页”的数据路径。[连接器的实现与条件](https://github.com/vllm-project/vllm-ascend/blob/6f33a7ea/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L143-L192) · [合入记录](https://github.com/vllm-project/vllm-ascend/pull/21000)
+
+沿普通 Attention 块的接收代码复算一次。仍用 128 个位置一页、D 本地没有前缀的教学条件。R2 长 129，D 要留最后一个输入在本地重新计算，因此接收范围先到 `129 − 1 = 128` 个位置。位置 0～127 恰好填满一页。位置 128 的阈值单独开了下一页，D 这次可以跳过只含它的尾对象，恢复整页前缀后再为阈值分配本地页并计算。若输入长 130，接收范围变为 129，位置 128 的 KV 已落进第二页。D 这次就需要读尾对象，之后才有历史可用于重算位置 129。只差一个输入，所需对象就从「完整块」变成「完整块加尾块」。这段是按代码走读；这个快照中，用来保护交接对象的软固定接口还没有向底层发出实际请求。如果池空间紧张，对象可能在 D 取走前被淘汰，导致这次交接失败。[D 端接收范围与尾对象分支](https://github.com/vllm-project/vllm-ascend/blob/6f33a7ea/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L35-L118) · [对象发布和淘汰限制](https://github.com/vllm-project/vllm-ascend/blob/6f33a7ea/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L73-L99)
 
 <!-- DETAILS: 经过 Decode 机主机内存的两跳交接 -->
 
 选用 `MooncakeD2RHConnectorV1` 时，D 的 Worker 可以先把 P 的 KV 拉入 D 机器注册的 Host 暂存区，再从这台机器的 DRAM 载入本卡 HBM。对应到前面的部署，数据依次经过 **P 机 B 上的 P1 显存 → Decode 机的主机暂存区 → 同一台 Decode 机上的 D1 显存**。第一跳从 P1 看是 D2rH，第二跳从 D1 看是同机 H2D。暂存区由 D 的 Worker 注册，服务于本次交接。若 D 的主机内存中已有有效副本，对应块就可省去第一跳，已有本地 HBM 前缀也可减少第二跳。首跳完成后可通知 P 释放源页。所有依赖的 H2D 结束后，D 才解除 Host 页引用。[两跳与两级命中](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L161-L189) · [官方验证的硬件与模型](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/tutorials/features/pd_disaggregation_mooncake_multi_node.md#L969-L983)
 
 ![独立的 PD 两跳配置。图中的 P 机对应运行 P1 的机器 B。第一跳写入 Decode 机的主机暂存区，第二跳从暂存区读入 D1 的显存。](../dist/assets/kv-pool-d2rh-staging.svg)
+
+回到单层的 129-token 请求。假设 D 的 DRAM 已留有第一块有效前缀，第二块缺失，D1 的 HBM 还是空的。在本例的整页传输条件下，第一跳从 P 只补第二块（32 KiB）。到了第二跳，D1 仍要把两块都搬进自己的 HBM（64 KiB）。两跳的完成信号各管一端，首跳读完允许 P 释放源页，D1 要到第二跳结束才有可供 Attention 使用的两页。若只看一次跨机 READ 的字节量，就会漏掉 D 本机的 64 KiB 与这段等待。[D2RH 两级命中与页保留条件](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L161-L189)
 
 <!-- /DETAILS -->
 

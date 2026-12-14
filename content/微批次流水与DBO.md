@@ -12,11 +12,33 @@
 
 本例特意把纯 Decode 门槛调为 4（`--dbo-decode-token-threshold 4`）。该快照的默认值是 32。所有 rank 都允许拆批后，Runner 用组内最小的实际 token 数检查门槛，达到门槛就可以拆。两个 rank 都有四行，因此无须在 rank 之间补行。若一个 rank 只有三行，即使两边合计七行，本轮仍过不了门槛。[门槛默认值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/parallel.py#L257-L271) · [大于等于门槛的条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L140-L148) · [DP 组内协调](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L99-L138)
 
+四行的门槛怎样落到启动参数上？在已安装 DeepEP 的上游 GPU 环境中，这个 eager 教学配置需要同时指定 `--data-parallel-size 2 --enable-expert-parallel --enable-dbo --all2all-backend deepep_low_latency --dbo-decode-token-threshold 4 --enforce-eager`。这里只列与本例有关的服务参数。组内各 rank 先交换实际行数和是否允许拆批的标志。假如其中一个 rank 自行拆成两批、另一个仍然只分发一次，各 rank 的专家通信次数就配不上。因此这项决定要在第一次 Dispatch 之前由全组协调。[上游运行条件](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L30-L42) · [V2 的 DP 协调](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L65-L85)
+
+<!-- DETAILS: 如果两卡分别有 4 行和 8 行，第二批还怎么配对？ -->
+
+仍看这条 eager 路径。较小的 rank 恰好达到门槛 4，协调后的宽度取两卡最大值 8，各 rank 都在第 4 行之后切开。8 行的 rank 两批各有 4 行真实输入。4 行的 rank 第一批有 4 行真实输入，第二批的 4 个位置全是填充。V2 会为这份切片保留一个请求条目，其有效 query 数是 0，让它以 dummy 形式参加这一轮。采样仍只选原定的有效行。若较小的 rank 减到 3 行，组内最小值就先卡在门槛，根本走不到补齐这一步。[协调后的宽度与 eager 描述符](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L99-L150) · [全填充切片如何保持有效形状](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L46-L71)
+
+<!-- /DETAILS -->
+
 ![四个请求各有一行。前两行和后两行分别进入两批前向，按微批编号拼回四行后再采样。](../dist/assets/dbo-microbatches.svg)
 
 四个请求的 query 起点连同结束位置是 `[0,1,2,3,4]`。Runner 在第 2 行之前切开。微批 0 取全批的行区间 `[0,2)`，微批 1 取 `[2,4)`。后者用原来的起止数组片段 `[2,3,4]` 减去 2，本批的 query 边界便成为 `[0,1,2]`。所以两批都有“本批第 0 行”，一行属于 R0，另一行属于 R2。R2 在自己序列里的 token 位置沿用原 `positions`，只在微批缓冲区中排到了第 0 行。[按 token 切片](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L176-L206) · [请求映射与位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L163-L191) · [query 起点换算](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L202-L216)
 
 Attention 还要知道去哪里读写历史。块表按请求取行，因此微批 1 得到 R2、R3 的块表。`slot_mappings` 按 token 取列，因此它同时得到这两个新 token 原定的 KV 写入位置。Runner 用切出的块表、写入位置和本批序列长度构建 Attention 元数据。这里每请求恰有一行。碰到一次调度多个 token 的 Prefill，切点还可能落在同一请求内部，此时两批各取属于自己的 query 行，前半批的可见序列长度也要截到切点。[每批 Attention 的入参](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L343-L385) · [跨过切点的请求](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L219-L238)
+
+### 一条请求跨过切点，两批会看到相同长度的历史吗？
+
+把纯 Decode 换成一轮含 Prefill 的教学批次。把含 Prefill 的门槛也调到 6。设两卡各有 6 行且都允许拆批，这个 rank 的 A、P、B 分别有 1、4、1 行，无填充。A 和 B 分别处理一个 Decode 位置。P 已有 100 个位置的 KV，本轮要写位置 100～103。全批 query 边界是 `[0,1,5,6]`，在第 3 行之前切开，正好落在 P 内部。[门槛按批次类型选择](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L140-L148) · [按累计行数求请求切片](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L176-L206)
+
+| 本批得到什么 | 微批 0，原行 [0,3) | 微批 1，原行 [3,6) |
+| --- | --- | --- |
+| 请求及本批 query | A 的 1 行，P 的前 2 行 | P 的后 2 行，B 的 1 行 |
+| 本批 query 起止数组 | [0,1,3] | [0,2,3] |
+| P 的原始位置 | 100、101 | 102、103 |
+| P 在本批末尾的有效序列长度 | 104 − 2 = 102 | 104 |
+| 若每页 4 个位置，P 的第 25 号逻辑页映射到物理页 9 | 写槽 36、37 | 写槽 38、39 |
+
+以微批 1 的第 0 行为例。它属于 P，原位置是 102。逻辑页号为 `102÷4` 向下取整得到 25，页内偏移为 2，故写入槽 `9×4+2=38`。这一批只新增 P 的两个 query，仍要看得到之前的历史，包含本层前一微批刚写的 100、101。源码只从序列长度中扣掉**本批末尾之后**的行。Attention 再按因果关系限制每个 query 能读到的位置，例如 102 这一行最远读到自身。若直接把 P 的可见长度写成 2，先前的历史也会丢掉。[V2 的 query 边界与序列长度截断](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L202-L238) · [微批的 KV 地址切片](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L353-L385)
 
 ## 一批在通信时，另一批能做什么？
 
@@ -32,7 +54,13 @@ DeepEP 发起分发后，返回接收回调和本次分发的句柄。MoE 内核
 
 图截取上游设计里相邻的两段。第一段开始前，微批 1 已经收到专家输入，所以微批 0 发起 Dispatch 后，设备能接着算微批 1 的专家 MLP。第二段开始前，微批 0 也收到了输入。此时微批 1 发起 Combine，计算侧可接着做微批 1 的共享专家以及微批 0 的专家 MLP。图中可以换批的那一刻，取决于另一批是否已有可执行的工作。[设计中的计算与通信顺序](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L14-L27)
 
-接收回调在约定的交接处运行。微批 0 恢复后取到本批的专家输入，才能计算专家 MLP。随后 Combine 把专家输出送回原 token 所在的 rank，按路由权重归并。两批同时有通信在途时，DeepEP 按微批编号保存 Dispatch 句柄，Combine 取回本批的句柄。因此即使两批选择了同一个专家，R0 的专家结果仍会回到 R0。Combine 也提供接收回调，给另一批的专家计算留下可重叠的区间。[回调归属](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatching.py#L184-L188) · [Combine 的句柄、路由与权重](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L382-L406) · [Combine 交接点](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/modular_kernel.py#L1390-L1422)
+接收回调在约定的交接处运行。微批 0 恢复后取到本批的专家输入，才能计算专家 MLP。随后 Combine 把专家输出送回原 token 所在的 rank，按路由权重归并。Combine 也提供接收回调，给另一批的专家计算留下可重叠的区间。[回调归属](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatching.py#L184-L188) · [Combine 的句柄、路由与权重](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L382-L406) · [Combine 交接点](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/modular_kernel.py#L1390-L1422)
+
+### 同一个专家收到两批输入，结果会回到哪一行？
+
+回到最初四个 Decode 请求。设本层有四位专家，E0、E1 在卡 A，E2、E3 在卡 B。固定这个源 rank 的路由，R0 选 E0/E2，R1 选 E0/E3，R2 选 E0/E2，R3 选 E1/E2。若不切批，四位专家从这四条请求分别接到 [3,1,3,1] 行。Dispatch 拆成两次后，来自微批 0 的计数是 [2,0,1,1]，来自微批 1 的计数是 [1,1,2,0]。逐列相加仍是原来的八次专家任务。这里仅数该源 rank 的贡献。实际专家还可能收到另一 rank 的行，底层内核也可能填充工作区。
+
+只看 R2 的一个输出分量。假设 E0 算出 2，E2 算出 6，路由权重分别是 0.25 和 0.75。在权重留给 Combine 处理的分支，这个分量应是 `0.25×2 + 0.75×6 = 5`。R0 也用了 E0/E2，却属于微批 0。低延迟分发把返回句柄存在 `handles[a2a_idx]`，其中索引是当前微批号。微批 1 的 Combine 取出自己的句柄，连同本批的专家 ID 和权重把结果写回本批输出。因此 5 会出现在这一层微批 1 的第 0 行。后续层继续变换这行的值；等模型前向拼回两批，R2 的最终隐藏状态才回到全批第 2 行。[分发返回的句柄](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L286-L322) · [回收本批句柄和权重](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L377-L406)
 
 Combine 解决的是**一层之内**专家结果回到哪一行。到整个模型前向结束，Runner 还有一次按行拼接。它按微批编号保存输出，等两条线程结束，先取微批 0 的两行，再取微批 1 的两行。这样得到的 hidden states 仍按 R0、R1、R2、R3 排列。采样沿用全批的 `logits_indices`，每个原请求取回本轮应采样的行。[按微批编号合并](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L498-L527) · [按行拼接](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L263-L279) · [合并后的采样输入](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L89-L101)
 
@@ -48,9 +76,11 @@ Combine 解决的是**一层之内**专家结果回到哪一行。到整个模�
 
 拆成微批后，这四行仍由各自选中的专家处理，但一次专家矩阵乘能一起处理的行数可能减少，每层还要分别为两个微批发起通信。另一批的计算如果在接收完成前就已做完，剩下的通信仍在本轮的关键路径上。比较两种配置时，可以先问两个问题。开 DBO 后，每次专家矩阵乘处理多少行？从第一批开始前向到两批输出都可采样，整个区间缩短了多少？[每微批的专家通信](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L395-L425)
 
-### 同样四行，重叠 7 格，整轮为什么只少 5 格？
+### 同样四行，重叠 7 格，专家段为什么只少 5 格？
 
-先算一层的教学例子。固定 R0–R3 的路由。设只有一条计算轨道和一条通信轨道，同一轨道上串行，两条轨道独立可并行。只数专家段，假设四行整批走 Dispatch 8 格、专家 GEMM 12 格、Combine 6 格。拆批后，每批的 Dispatch 4 格、Combine 3 格，但小 GEMM 每批要 7 格。表里的区间从 0 数，给出一种满足依赖的排法。
+先算一层的教学例子。固定 R0–R3 的路由。设只有一条计算轨道和一条通信轨道，同一轨道上串行，两条轨道独立可并行。只数专家段，假设四行整批走 Dispatch 8 格、专家 GEMM 12 格、Combine 6 格。拆批后，每批的 Dispatch 4 格、Combine 3 格，但小 GEMM 每批要 7 格。下表和播放器沿同一种满足依赖的排法走。每条轨道上的进度从第 0 格数起。
+
+<!-- DBO_PLAYER -->
 
 | 排法 | 通信轨道（Dispatch；Combine） | 计算轨道 | 两批全就绪 |
 | --- | --- | --- | --- |

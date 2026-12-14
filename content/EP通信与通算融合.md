@@ -64,6 +64,14 @@ AllToAll 类路径先按专家所在的 rank 整理输入，只发给需要它�
 
 <!-- /DETAILS -->
 
+把接收缓冲缩到可以逐行看的大小。另取两个 rank，每个 rank 只有一条输入，分别叫 A、B。rank 0 放 E0、E1，rank 1 放 E2、E3。这一轮 A 和 B 都选中了 E2、E3。沿上述 AllToAllV 路线，每个源的 `input_splits` 都是 `[0,2]`。rank 1 的 `output_splits=[2,2]`，它收到来自 rank 0 的两行，也把自己送给本地专家的两行放在接收缓冲中。因此四行里只有 A 的两行跨卡。
+
+![rank 1 对 A、B 的四个专家任务先按专家分组，算完再恢复为按来源分段；中间两行在图中交换了位置。](../dist/assets/ep-receive-permutation.svg)
+
+图中 A2 是“A 的激活交给 E2”这一次任务。按来源排列时，一行 A2 后面紧跟 A3；grouped GEMM 却需要连续的 E2 输入与连续的 E3 输入，所以一种合法的分组排列是 `[A2,B2 | A3,B3]`，`group_list=[2,2]`。这里的两个 2 数的是每个专家收到多少行。上面的 `output_splits=[2,2]` 恰好数字相同，数的是每个来源送来多少行。若 B 改选 E2、E0，rank 1 改为从 A、B 各收 2、1 行，本地 E2、E3 的任务数则变成 2、1；若 B 改选 E3、E0，收的行数仍为 2、1，两位专家的任务数会变成 1、2。[生成两类计数的两个求和轴](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L643-L686)
+
+继续取原来的四行，只看输出向量的一个分量。假设按专家算出的数是 `[A2=10,B2=4 | A3=2,B3=8]`。Combine 先用接收端保留的索引恢复为 `[10,2 | 4,8]`，再把前两行还给 rank 0，后两行留给 rank 1。设 A 的路由权重是 `[0.75,0.25]`，它的这个分量等于 `0.75×10+0.25×2=8`；B 用 `[0.25,0.75]` 得到 7。跳过第一次逆重排，rank 0 会错把 B 的 4 当成 A 的第二项，得到 8.5，尽管两边收到的张量形状完全正确。[接收端的逆重排与反向通信](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L586-L605) · [源端按路由权重恢复原行](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L727-L749)
+
 ## 同样八十次专家任务，为什么通信量不同？
 
 把八个专家固定为 `rank 0: E0/E1`、`rank 1: E2/E3`，依次类推。每个源 rank 有十个 token。下面三组构造始终有四十个 token、八十次专家任务，而且每个 rank 都承担二十次任务：
@@ -95,6 +103,8 @@ AllGather 对照：       120 × 8 KiB = 960 KiB
 
 <!-- EP_LAB -->
 
+保留「同 rank 双专家」，把定向发送从「每个目标 rank 一份」切到「每个专家任务一份」。专家任务仍为 80，矩阵中每个源发往下一张卡的数量从 10 变为 20，四个源合计从 320 KiB 变为 640 KiB。再选「两个目标 rank」，两种规则都会发 640 KiB，因为同一行的两位专家已经分在不同的卡上。
+
 这里统计的是送达远端的输入激活，不含路由信息、量化尺度、补齐行、协议、结果回传，也没有重复计算中转链路上的搬运。本地计算仍要读取设备内存。因此 `960/320=3` 只表示本例中这一项数据量的比例，不是三倍加速。
 
 Ascend AllToAllV 按专家任务展开行，同一远端 rank 上的双专家各有一行。沿用 BF16、`H=4096`，关闭传输量化，这组路由的 Dispatch 激活量应按 `40×2×8 KiB = 640 KiB` 推导。若专家输出也为 BF16、宽度仍为 4096，源端在归并前还会接回同等大小的结果。这个数对应传输描述的行数，实测链路流量还需计入计数收集与通信实现。[Dispatch 与 Combine 的实际调用](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L522-L605)
@@ -107,6 +117,8 @@ Ascend AllToAllV 按专家任务展开行，同一远端 rank 上的双专家各
 
 对一个专家，设收到 `n_e` 次有效专家任务，FFN 的矩阵乘可以按这个行数组织。较大的 `n_e` 有机会摊薄权重读取和提交成本；很小的 `n_e` 则更容易暴露启动、路由和通信延迟。这是分析形状的起点，实际效率还受量化、分组 GEMM、对齐和设备实现影响。
 
+回到每 rank 十行、全组 40 行的算例。假定 80 次任务均分给八位专家，E2 收到的矩阵有 10 行。若四个 rank 各只剩一条单 token Decode 请求，同一层共有 `4×1×2=8` 次任务；若仍恰好均分，E2 这次只处理 1 行。E2 的权重形状相同，每次调用能一起用这份权重的行数却差了十倍。实际 Router 也可能把这八次任务集中到少数专家，因此解读一次 grouped GEMM 要读本轮的各专家计数，单看全组总行数推不出 E2 有几行。
+
 Decode 一轮包含多次较短调用时，提交、就绪通知和中间处理可能成为显著开销，适合在相同形状下比较不同融合范围的完整执行路径。Prefill 也可能从融合和分块流水获益，大输入还要检查传输吞吐、接收缓冲和大矩阵计算能否匹配。
 
 AllGather 和定向交换也会随形状改变成本。输入多时，要检查全量聚合带来的副本和缓冲压力；输入少时，要检查计数交换、重排、小消息与同步是否占据主要时间。EP 规模和 top-k 又决定一行可能需要到达多少个 rank，节点内与跨节点链路也不能混作同一带宽。
@@ -116,6 +128,14 @@ Prefill 或 Decode 这个名称本身不能决定通信方法。有些 Ascend �
 ## Ascend 通信算子的选择条件
 
 框架会结合硬件、EP 规模、量化格式和本轮输入量选择通信方法。容量以内可能使用 MC2，超过容量后则可能转向 AllGather 或 AllToAll；可用的融合路径还可能优先选中。具体分支随硬件变化，不能只按 Prefill、Decode 分类。
+
+给三个选择函数同一组教学输入：普通 MoE Target，开启 EP，关闭 LoRA 和两条全链融合路径。TP、PP、PCP 都为 1，16 个 DP rank 组成 EP16；128 位专家平均放置，每张卡 8 位，top-k=2。假设运行时算出的 MC2 容量为 32，传给选择函数的本轮 token 计数先取 32，再只改为 33。这里的 32 是用来检查边界的假设值；上机时要从实际运行配置和日志读容量。[硬件和策略对应关系](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/device/hardware_profile.py#L288-L350) · [共同入口与三个选择函数](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ascend_forward_context.py#L312-L437)
+
+- **A2。** 每卡 8 位专家满足最多 24 位的条件，16 个 rank 也达到最少 16 的条件。32 行恰好在容量内，选 MC2；第 33 行使最后一个条件失效，走 AllGather。若仍是 32 行却只有 8 个 EP rank，即使每卡 16 位专家满足上限，也会因为组太小走 AllGather。
+- **A3。** 先检查融合候选。本例已关闭融合，于是 32 行走 MC2，33 行超过容量后走 AllToAll。若实际配置启用且通过 CANN MegaMoE 检查，选择器在比较普通 MC2 容量之前就已经返回融合分支。
+- **A5。** 本例 32 行在容量内，跨 DP 的并行规模 16 大于 1，选 MC2。到了 33 行，选择器继续比较并行规模和每行所选专家数。这里 `16>2`，选 AllToAll；若另测一个规模为 2、top-k 也为 2 的超容量输入，相等时会走 AllGather。
+
+传入的 33 可以是跨 DP 协调后的最大行数。每行选几个专家与传入多少行是两个口径。例如最大只有 17 行时，按 top-2 算出的 34 次任务已超过 32，但选择器比较的是 17，这一轮仍在容量内。[传入跨 DP 最大 token 数](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ascend_forward_context.py#L159-L167)
 
 <!-- DETAILS: 源码对照：共同入口与 A2、A3、A5 的选择分支 -->
 
@@ -326,7 +346,11 @@ A5 还有一条已合入主线的路径。满足设备、权重布局和激活�
 
 融合算子要分别给每 rank 的原始输入行和 Dispatch 后的接收行预留容量。接收行数由所有源 rank 的路由决定，可能远大于本地输入量。全局任务总数相同时，热门专家仍可能让所在 rank 收到更多数据。
 
-当前 CANN 路径的对称缓冲按一致的输入容量建立，另有接收容量设置。`mega_moe_max_tokens` 限制的是接收行数，不能把它当成本地原始输入上限。输入超过已分配容量时，调用方会报错；选择函数优先选中融合分支，也不保证超量后自动切回 AllToAll。[对称缓冲与输入容量检查](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/ops/fused_moe/moe_comm_method.py)
+在所查 CANN 路径中，各 rank 按一致的本地输入容量建立对称缓冲，另设接收容量。这里要分清两种超量。所引输入检查会比较本地实际输入与 `max_num_tokens_per_rank`，超出直接报错。下面讨论的 `mega_moe_max_tokens` 限制的是 Dispatch 后的接收行数。选择函数优先选中融合分支，也不保证超量后自动切回 AllToAll。[本地输入超量的检查](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/moe_comm_method.py#L473-L486)
+
+用四个 rank、每 rank 两位专家说明这两个上限。假定每个源 rank 的配置最多发起 10 行，每行选两位不同专家。如果本轮每个 rank 都发满 10 行，而且 40 行全部选 E2、E3，rank 1 的两位专家合计要处理 `4×10×2=80` 行。另三个 rank 各收到零行专家任务，仍须参与集体通信。换成均衡路由，每个 rank 只收到 20 行，但服务启动时预留的输入容量相同。
+
+所查算子适配按 `每源输入上限 × EP 组大小 × min(top-k, 每 rank 专家数)` 推导安全接收上限，本例是 80。最后取较小值，是因为一行最多选 top-k 位专家，也最多命中同一目的 rank 上的全部专家。该快照中，`mega_moe_max_tokens=0` 把自动计算交给算子；若显式设为 32，均衡路由可容下，刚才的集中路由却超出 48 行。适配层日志提示这种接收超量可能造成精度下降。排查时要同时留存启动时解析出的两种容量、本轮按目的 rank 的行数及固定输入的输出校验。[安全上限、显式值与接收超量告警](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/ops/fused_moe/moe_comm_method.py#L395-L452)
 
 最后查通信拓扑与实际瓶颈。节点内链路、跨节点 RoCE、通信域规模，以及通信任务与矩阵计算竞争的设备资源，都会影响可以覆盖多少时间。若链路持续是最长的一段，提升计算吞吐甚至可能让通信尾部更明显。融合能否缩短整轮，需要在相同模型、精度、路由和拓扑下对照，不能从算子名字推断。
 

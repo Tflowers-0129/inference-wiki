@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="300" viewBox="0 0 350 300" role="img" aria-labelledby="title desc">
+  <title id="title">两行激活与两个通道的尺度</title>
+  <desc id="desc">每格上方是整数点积，下方是乘回该行和该列尺度后的实数。A行结果为0.475、−1.526。B行结果为6.20、−12.94。</desc>
+  <style>
+    text { fill:#19324b;font:15px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;text-anchor:middle }
+    .head { font-size:17px;font-weight:650 } .sub { font-size:14px }
+    .value { font-size:19px;font-weight:700;fill:#06585a }
+    .rule { stroke:#a9c1cd;fill:none }
+  </style>
+  <rect width="350" height="300" fill="#f9fbfd" rx="12"/>
+  <text x="175" y="28" class="head">沿行取激活尺度，沿列取权重尺度</text>
+  <rect x="98" y="46" width="118" height="63" rx="6" fill="#e4f3ee"/>
+  <rect x="222" y="46" width="118" height="63" rx="6" fill="#e4f3ee"/>
+  <text x="157" y="71" class="head">W0</text><text x="157" y="94">× 0.005</text>
+  <text x="281" y="71" class="head">W1</text><text x="281" y="94">× 0.010</text>
+  <rect x="10" y="115" width="82" height="65" rx="6" fill="#e3effc"/>
+  <rect x="10" y="186" width="82" height="65" rx="6" fill="#e3effc"/>
+  <text x="51" y="141" class="head">A</text><text x="51" y="166">× 0.01</text>
+  <text x="51" y="212" class="head">B</text><text x="51" y="237">× 0.10</text>
+  <path d="M98 115H340V251H98Z M219 115V251 M98 183H340" class="rule"/>
+  <text x="157" y="139">9 500</text><text x="157" y="165" class="value">0.475</text>
+  <text x="281" y="139">−15 260</text><text x="281" y="165" class="value">−1.526</text>
+  <text x="157" y="210">12 400</text><text x="157" y="236" class="value">6.20</text>
+  <text x="281" y="210">−12 940</text><text x="281" y="236" class="value">−12.94</text>
+  <text x="175" y="279" class="sub">每格上行是整数点积，下行是恢复尺度的输出</text>
+</svg>

@@ -47,11 +47,19 @@ Scheduler 管理每条请求算到了哪里，以及它使用哪些物理页。�
 
 ![启动时建立页池；每轮先分配页、准备页表和写入位置，再读写 KV；请求结束后解除引用，相关操作完成后才能复用页。](../dist/assets/kv-v2-lifecycle.svg)
 
-新请求先查前缀缓存：如果已有相同前缀的 KV，就取得这些页的引用，只计算剩余输入。所有相关缓存组必须能从同一个位置继续；即使 Prompt 全部命中，为生成 logits 仍要重算末尾输入，所以可复用长度最多到 `request.num_tokens−1`，还要满足页对齐要求。
+新请求先查前缀缓存。如果已有相同前缀的 KV，就取得这些页的引用，只计算剩余输入。所有相关缓存组必须能从同一个位置继续。即使 Prompt 全部相同，为生成 logits 仍要重算末尾输入，所以可复用长度最多到 `request.num_tokens−1`。查询结果还要按当前配置的匹配粒度向下取整，支持细粒度匹配的缓存组可以命中到一页中间。[前缀查询上限](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L264-L315) · [普通 Attention 的整页与页内查找](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L766-L828)
 
 确定可复用部分后，管理器释放已经不再需要的历史页，检查剩余容量，再引用命中页、追加新页。空间不够就无法安排这次计算。投机解码可能额外预留候选 Token 的空间，预留空间里并不一定已有有效 KV。源码中的查询和分配入口分别是 `get_computed_blocks()` 和 `allocate_slots()`。 [前缀查询](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L278-L325) · [追加与有效范围](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L550-L618)
 
-已有请求保留仍需要的页，跨过页边界时才追加页号。新请求第一次进入 Worker 时收到完整页表；已有请求通常只收到新增页号。需要清零新页，或复制共享页后再修改其中的数据（copy-on-write）时，也由调度结果指定。
+已有请求保留仍需要的页，跨过页边界时才追加页号。新请求第一次进入 Worker 时收到完整页表，已有请求通常只收到新增页号。调度结果还可以要求 Worker 清零新页，或先把共享页复制到私有页再写。后一种处理叫写时复制（copy-on-write）。
+
+为什么命中了 KV，还要多分一页？假设单卡普通 Attention 每页放 4 个 Token，前缀匹配粒度为 2，无投机。请求 R、S 各有 7 个输入，前 6 个相同，最后一个分别为 x、y。R 已经算完输入，页表为 `[7,2]`，前缀缓存已登记长度 6 处的边界。S 来时最多能复用 `7−1=6` 个位置。它取得完整的页 7，还命中页 2 开头的两个位置。余下的 y 要写在第二页的偏移 2，那正是 R 存 x 的地方。[页内命中的登记条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L849-L884)
+
+![两条请求前六个位置相同。S 保留共享的整页 7，把命中半页的源页 2 复制到私有页 9，再写自己的第七个位置。](../dist/assets/kv-prefix-copy-on-write.svg)
+
+管理器因此额外申请页 9，把 S 页表的第二项从 2 换成 9，给 Worker 的复制指令是 `src_block_id=2, dst_block_id=9`。在这条 GPU ModelRunnerV2 路径上，Worker 先按需清零新页，再执行整块复制，然后才做前向。即使源页里的 x 也随块复制到了页 9，本次命中长度仍是 6。S 用 y 计算自己的 KV，写到 `9×4+2=38`，R 的 x 仍在 `2×4+2=10`。复制执行完前，源页和目标页都需要额外保留引用。[页表改向与引用保留](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L454-L475) · [复制指令和释放时点](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L1474-L1483) · [Worker 的执行顺序](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1257-L1270)
+
+同样两条请求，只把匹配粒度改成一整页，长度 6 向下取整就只命中 4。S 继续共享页 7，在自己的第二页重新计算位置 4、5、6。这条路径少了一次旧页复制，多算了两个输入位置。究竟哪种方式省时间，还取决于实际块大小和要复制的各层数据量。
 
 V2 先通过 `add_requests()` 或 `update_requests()` 按请求 ID 更新状态和页号，`req_id_to_index` 记录请求在状态数组中的下标。本轮请求顺序可以改变，准备输入时再按本批顺序构造 `idx_mapping`，用它找到各请求保存的状态。这些下标与 KV 页内偏移无关。 [V2 请求更新](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1181-L1267) · [按本批顺序构造映射](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1289-L1303)
 
