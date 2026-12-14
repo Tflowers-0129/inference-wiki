@@ -11,6 +11,8 @@
 - 想知道多张卡怎样分工，可以看 [请求与专家放置](https://tflowers-0129.github.io/inference-wiki/load-balancing.html)、[专家输入的往返](https://tflowers-0129.github.io/inference-wiki/ep-communication.html)和 [上下文怎样分片与归并](https://tflowers-0129.github.io/inference-wiki/context-parallel.html)。
 - 想估算算子成本，可以先[手算一次量化点积](https://tflowers-0129.github.io/inference-wiki/quantization.html)，再看[两批 MoE 工作怎样重叠](https://tflowers-0129.github.io/inference-wiki/dbo.html)。
 
+- 想从单卡读到整套服务，可以先看[一层怎样分到两张卡、两个阶段](https://tflowers-0129.github.io/inference-wiki/tp-pp.html)，再算[显存能留几页、每秒多少请求达标](https://tflowers-0129.github.io/inference-wiki/serving-capacity.html)。到请求返回时，沿[从 logits 到文本](https://tflowers-0129.github.io/inference-wiki/sampling-output.html)跟一次采样和停止。
+
 网页不依赖前端框架、外部字体或脚本。克隆仓库后即可在本地预览；运行时只需要 Python 3。模型测试另需 Node.js 18 或更新版本。
 
 <details>
@@ -20,7 +22,7 @@
 
 《从一轮调度到一次前向》从输入组织、算子与访存追到 metadata 同步和跨轮异步调度。《投机解码与流式指标》继续追踪候选验证、KV 有效范围和客户端收到的内容事件。章首播放器固定以提议三个、接受前两个为例，沿八个步骤展示起点、逐个提议、四行验证、提交回退与下一轮输入。状态面板随网页宽度排版，可切换完整 SVG 泳道，并配合静态完整流程图和工作坊 profiling 原图阅读。正文用同一位置的 Draft 和 Target 分布算首次拒绝与校正采样，再追到有效计数和下一 Token。实验室另比较逐 Token、成组与代理缓冲三种发送场景。网页不展示具体引擎发行编号。
 
-十四章共用左侧篇章导航，进入后默认展开当前章的目录，点击章标题可折叠；手机通过顶栏菜单打开相同导航。
+十七章共用左侧篇章导航，进入后默认展开当前章的目录，点击章标题可折叠；手机通过顶栏菜单打开相同导航。
 
 《从一轮调度到一次前向》沿 ModelRunnerV2 的输入准备、千级 Prefill 分块、KV 分页寻址、Attention、采样和下一轮输入展开。图解分别说明输入与 KV 写入位置、层内数据流、拒绝后的状态更新、Attention 计算分块、CPU／设备生成 tiling 计划的区别，以及跨轮状态更新。正文从 tiling 如何划分计算工作讲起，再说明设备长度、计划生成与多模型迁移的关系；历史输入准备微实验保留在实验档案中，不作为 V2 调用链的证据。
 
@@ -123,6 +125,8 @@ python3 scripts/serve.py --port 4174
 - `dist/kv-decode-model.js`、`dist/kv-decode-app.js`、`dist/kv-decode.css` 维护 KV 寻址播放器，面板源为 `scripts/kv-decode-player.html`。
 - `dist/offload-model.js`、`dist/offload-app.js`、`dist/offload.css`：TopK 缓存和地址教学模型；`scripts/offload-lab.html` 为面板源片段。
 - `dist/pool-walk.js`、`dist/pool-walk.css` 配合 `scripts/pool-walk.html` 和 `scripts/pool-prefix.html` 演示 SQL 请求的 KV 交接与连续前缀查找。
+- `content/张量并行与流水线并行.md`、`content/显存预算与服务容量.md`、`content/从logits到流式文本.md` 分别维护整层并行、服务容量与采样输出。
+- `scripts/pool-routing.html`、`dist/pool-routing.js` 和 `dist/pool-routing.css` 维护排队、远端取回、冷算三种路径的对照。
 - `dist/dbo-player.js`、`dist/dbo-player.css` 和 `scripts/dbo-player.html` 维护整批与微批的对照泳道。
 - `scripts/build-chapters.py`：用标准库渲染首页之外的受控 Markdown；修改正文后运行同步命令即可更新网页。
 - `dist/spec-model.js`、`dist/spec-app.js`、`dist/spec.css`：投机验证与流式指标实验室。
@@ -146,9 +150,9 @@ python3 scripts/sync-content.py
 
 EP 静态泳道与交互模拟共用模型。修改 `dist/ep-timeline-model.js` 后，先运行 `node scripts/render-ep-profile.cjs` 重建 `dist/assets/ep-overlap-swimlanes.svg`，再同步正文；普通正文编辑不需要这一步。
 
-脚本默认读取本仓库的 `content/`，生成 `dist/source.md`、`dist/execution.md`、`dist/model-layers.md`、`dist/speculation.md`、`dist/graph-mode.md`、`dist/load-balancing.md`、`dist/ep-communication.md`、`dist/context-parallel.md`、`dist/pd-disaggregation.md`、`dist/kv-cache-layouts.md`、`dist/sparse-offload.md`、`dist/kv-pooling.md`、`dist/quantization.md`、`dist/dbo.md` 和 `dist/technical-wiki-source.zip`，供页面上的下载链接使用。这些下载生成文件由 `.gitignore` 排除，部署前会重新生成。压缩包正文引用 `figures/`，解压后可直接连图阅读。也可使用 `--manuscript /绝对路径/文稿.md`，图源仍需保存在本仓库 `dist/assets/`。
+脚本默认读取本仓库的 `content/`，生成 `dist/source.md`、`dist/execution.md`、`dist/model-layers.md`、`dist/speculation.md`、`dist/graph-mode.md`、`dist/load-balancing.md`、`dist/ep-communication.md`、`dist/context-parallel.md`、`dist/pd-disaggregation.md`、`dist/kv-cache-layouts.md`、`dist/sparse-offload.md`、`dist/kv-pooling.md`、`dist/quantization.md`、`dist/dbo.md`、`dist/tp-pp.md`、`dist/serving-capacity.md`、`dist/sampling-output.md` 和 `dist/technical-wiki-source.zip`，供页面上的下载链接使用。这些下载生成文件由 `.gitignore` 排除，部署前会重新生成。压缩包正文引用 `figures/`，解压后可直接连图阅读。也可使用 `--manuscript /绝对路径/文稿.md`，图源仍需保存在本仓库 `dist/assets/`。
 
-同步脚本会用对应的 Markdown 重建 `execution.html`、`model-layers.html`、`speculation.html`、`graph-mode.html`、`load-balancing.html`、`ep-communication.html`、`context-parallel.html`、`pd-disaggregation.html`、`kv-cache-layouts.html`、`sparse-offload.html`、`kv-pooling.html`、`quantization.html` 与 `dbo.html`。这些生成网页随仓库提交便于直接浏览，应修改 Markdown 和模板后重建；原有 `index.html` 仍按手工图文维护。渲染支持本文使用的段落、标题、平面列表、表格、代码块和 SVG / PNG 图片，不是任意 Markdown 的通用转换器。涉及模型假设时也需检查播放器。
+同步脚本会用对应的 Markdown 重建 `execution.html`、`model-layers.html`、`speculation.html`、`graph-mode.html`、`load-balancing.html`、`ep-communication.html`、`context-parallel.html`、`pd-disaggregation.html`、`kv-cache-layouts.html`、`sparse-offload.html`、`kv-pooling.html`、`quantization.html`、`dbo.html`、`tp-pp.html`、`serving-capacity.html` 与 `sampling-output.html`。这些生成网页随仓库提交便于直接浏览，应修改 Markdown 和模板后重建；原有 `index.html` 仍按手工图文维护。渲染支持本文使用的段落、标题、平面列表、表格、代码块和 SVG / PNG 图片，不是任意 Markdown 的通用转换器。涉及模型假设时也需检查播放器。
 
 ## 检查与测试
 
@@ -158,7 +162,7 @@ python3 scripts/check-site.py
 node --test tests/*.test.cjs
 ```
 
-模型测试覆盖 token 记账、每轮预算与序列上限，PD 交接中的 KV 就绪、传输、源引用保留和释放时序，以及 DPLB 评分/等待请求估计和 EPLB 同容量任务守恒、热度漂移，另覆盖稀疏 KV 逻辑/物理映射、LRU 保护与失效、离散驻留和重复选择去重，以及 EP 路由的任务守恒、目标 rank 去重、本地与远端副本和逻辑 payload，另检查 MC2 / Fused-MC2 的事件依赖、角色串行、局部融合与跨 rank 消费条件。站点检查覆盖十四篇网页的资源、跨页锚点、播放器引用、十四篇下载正文和图文源包，检查教学调用链统一使用 ModelRunnerV2，核对 PNG 头部、包内图片与来源清单字节一致性，并防止具体引擎发行号与提交标识混入公开图文。
+模型测试覆盖 token 记账、每轮预算与序列上限，PD 交接中的 KV 就绪、传输、源引用保留和释放时序，以及 DPLB 评分/等待请求估计和 EPLB 同容量任务守恒、热度漂移，另覆盖稀疏 KV 逻辑/物理映射、LRU 保护与失效、离散驻留和重复选择去重，以及 EP 路由的任务守恒、目标 rank 去重、本地与远端副本和逻辑 payload，另检查 MC2 / Fused-MC2 的事件依赖、角色串行、局部融合与跨 rank 消费条件。流式客户端的回环检查可单独运行 `python3 -m unittest discover -s experiments/dbo-service`，覆盖空文本带 ID、同事件多个输出和中途断流。站点检查覆盖十七篇网页的资源、跨页锚点、播放器引用、十七篇下载正文和图文源包，检查教学调用链统一使用 ModelRunnerV2，核对 PNG 头部、包内图片与来源清单字节一致性，并防止具体引擎发行号与提交标识混入公开图文。
 
 ## GitHub Pages
 

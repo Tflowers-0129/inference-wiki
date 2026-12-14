@@ -353,6 +353,17 @@ PCP 是 worker 布局中的一维，这里共四个 worker。DCP=2 复用这四�
 
 负载均衡的 EP 算例限定无 PCP，因此专家组按 DP×TP 计算。所查 MoE 实现的 EP 组还包含 PCP 维。启用 PCP 时，评估 Attention 收益也要重算专家通信的参与者和成本。[负载均衡的 EP 算例](负载均衡与专家并行.md)
 
+### 两机四卡，历史分片的交换要不要过网？
+
+换回普通 GQA，关闭 PCP，取 TP4、DCP2、16 个 Q heads、2 个 KV heads。rank 0、1 读 KV head 0，组成第一对；rank 2、3 读 KV head 1，组成第二对。让四条请求各 Decode 一行，head dim=128。每个 rank 有四个本地 Q heads，同组另一个 rank 要拿到这四个 head，才能用自己持有的历史作 Attention。沿前述 BF16 打包路径，一个 rank 送给同伴的 Q 有 `4×4×128×2=4096 B`。局部结果回到 head 所有者时，发给同伴的一个段是 1040 个 INT32 word，即 4160 B；发给自己的那一段留在本 rank。每个 rank 送给同伴的两项合计 8256 B。[DCP 组构造](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/parallel_state.py#L2213-L2252) · [打包、交换与接收视图](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/ops/triton/dcp/sfa_dcp_exchange.py#L155-L201)
+
+| 两台机器的放置 | DCP 同伴的物理位置 | 四个 rank 合计送到另一台机器的逻辑数据 |
+| --- | --- | --- |
+| 甲放 0、1，乙放 2、3 | 两对都在各自机器内 | 本例两次 DCP 通信共 0 B 跨机 |
+| 甲放 0、2，乙放 1、3 | 0↔1、2↔3 都跨机 | Q 为 `4×4096=16384 B`，局部结果为 `4×4160=16640 B`，共 33024 B |
+
+两种放置下，每个 rank 持有的历史位置和本地 FIA 计算相同。第二种改变的是两对 DCP 同伴之间的物理路径。这里按四个发送方把双向数据各计一次，只有 Q 收集和 output/LSE 交换；本层 TP 输出投影的归约另有自己的通信组。这个两机四卡例子按张量形状推导，后面 A5 的双卡记录只覆盖原有采样环境。[TP 输出投影怎样归约](张量并行与流水线并行.md)
+
 ### 生产案例 · C8 写错了哪一组缓存槽位？
 
 GLM-5.2 的一次 P/D 分离部署中，P 节点输出正常，D 节点启用稀疏 C8、SFA Prolog V3 和 DCP 后生成乱码。这个 SFA 路径有两套写入位置。各 DCP rank 复制 LightningIndexer 的缓存，要用能覆盖全序列的映射来做 TopK。主 Attention KV 分片保存，要用本 rank 的映射。融合 Prolog 给主 KV 用了 Indexer 的映射，后续 Decode 按主 KV 页表读到了错误的槽位。主线已改为将分片映射作为 Prolog 的 `cache_index`。[DCP 写入错位与已合入修复](https://github.com/vllm-project/vllm-ascend/pull/14536)

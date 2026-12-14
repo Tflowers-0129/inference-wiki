@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="360" viewBox="0 0 350 360" role="img" aria-labelledby="t d">
+  <title id="t">停止串 END 跨了两轮</title>
+  <desc id="d">第 1 轮收到 ID 11380，解码为 OK，两个字符都保留，本轮未发字。第 2 轮收到 ID 36，拼成 OKE，保留 KE，发出 O。最后收到 ID 8575，拼成 OKEND，匹配停止串后只保留 OK，补发 K。</desc>
+  <style>
+    text{font:15px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;fill:#18354e}
+    .head{font-size:17px;font-weight:650}.aside{fill:#435e70;font-size:14px}
+    .buffer{fill:#854902;font-weight:650}.sent{fill:#09604e;font-weight:650}.num{font-size:16px;font-weight:650}
+  </style>
+  <rect width="350" height="360" fill="#f7fafc" rx="9"/>
+  <text x="15" y="28" class="head">停止串跨了两轮，何时能发字？</text>
+  <text x="15" y="52" class="aside">运行中保留末尾 2 字符，结束后解除保留。</text>
+  <path d="M30 85 V298" stroke="#7996a8" stroke-width="2"/>
+  <g>
+    <rect x="15" y="72" width="32" height="27" rx="6" fill="#dcebf9"/><text x="31" y="91" text-anchor="middle" class="num">1</text>
+    <text x="58" y="91" class="head">11380 → OK</text>
+    <text x="58" y="117">累计 OK</text><text x="58" y="141" class="buffer">保留 OK</text><text x="181" y="141" class="sent">发出「」</text>
+  </g>
+  <path d="M56 156 H334" stroke="#c8d8e2"/>
+  <g>
+    <rect x="15" y="169" width="32" height="27" rx="6" fill="#dcebf9"/><text x="31" y="188" text-anchor="middle" class="num">2</text>
+    <text x="58" y="188" class="head">36 → E</text>
+    <text x="58" y="214">累计 OKE</text><text x="58" y="238" class="buffer">保留 KE</text><text x="181" y="238" class="sent">发出「O」</text>
+  </g>
+  <path d="M56 253 H334" stroke="#c8d8e2"/>
+  <g>
+    <rect x="15" y="266" width="32" height="27" rx="6" fill="#dcebf9"/><text x="31" y="285" text-anchor="middle" class="num">3</text>
+    <text x="58" y="285" class="head">8575 → ND</text>
+    <text x="58" y="311">OKEND 匹配 END，截到 OK</text><text x="58" y="335" class="buffer">已结束</text><text x="181" y="335" class="sent">补发「K」</text>
+  </g>
+</svg>

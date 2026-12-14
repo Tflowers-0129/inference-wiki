@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="346" height="461" viewBox="0 0 346 461" role="img" aria-labelledby="title desc">
+  <title id="title">两个 TP rank 怎样合出一行？</title>
+  <desc id="desc">同一行 x=[1,2] 的四个中间通道分成两组。rank 0 用前两通道生成局部激活 c、2c，rank 1 用后两通道生成 3c、4c。两卡 down 部分和为 [c,2c] 和 [−c,7c]，将相同坐标相加后都得到 [0,9c]。</desc>
+  <defs>
+    <style>text{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;fill:#172b4d}.title{font-weight:700;font-size:20px}.body{font-size:15px}.small{font-size:13px;fill:#40546b}.center{text-anchor:middle}.label{font-size:15px;font-weight:650}.wire{fill:none;stroke:#516a80;stroke-width:1.8;marker-end:url(#arrow)}</style>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L6 3.5L0 7Z" fill="#516a80"/></marker>
+  </defs>
+  <rect width="346" height="461" fill="#f8fafc"/>
+  <text x="15" y="29" class="title">两个 TP rank 怎样合出一行？</text>
+  <text x="15" y="53" class="small">教学算例 · c = SiLU(1) ≈ 0.73106</text>
+  <rect x="89" y="70" width="168" height="40" rx="6" fill="#e8edf5" stroke="#94a3b8"/>
+  <text x="173" y="96" class="body center">同一行 x = [1, 2]</text>
+  <path class="wire" d="M173 110v15H88v17"/><path class="wire" d="M173 125h85v17"/>
+  <rect x="13" y="147" width="150" height="138" rx="6" fill="#e8f1ff" stroke="#719fcf"/>
+  <rect x="183" y="147" width="150" height="138" rx="6" fill="#e2f3ed" stroke="#70a48d"/>
+  <g class="center"><text x="88" y="171" class="label">rank 0 · 通道 0、1</text><text x="258" y="171" class="label">rank 1 · 通道 2、3</text>
+  <text x="88" y="197" class="body">up = [1, 2]</text><text x="258" y="197" class="body">up = [3, 4]</text>
+  <text x="88" y="220" class="body">激活 [c, 2c]</text><text x="258" y="220" class="body">激活 [3c, 4c]</text>
+  <path d="M22 234h132m38 0h132" fill="none" stroke="#afc2cf"/>
+  <text x="88" y="256" class="small">本地 down 部分和</text><text x="258" y="256" class="small">本地 down 部分和</text>
+  <text x="88" y="277" class="label">[c, 2c]</text><text x="258" y="277" class="label">[−c, 7c]</text></g>
+  <path class="wire" d="M88 285v29"/><path class="wire" d="M258 285v29"/>
+  <rect x="28" y="319" width="290" height="73" rx="6" fill="#fff1d9" stroke="#c69c52"/>
+  <text x="173" y="346" class="label center">AllReduce · 按输出坐标求和</text>
+  <text x="173" y="372" class="body center">[c − c, 2c + 7c] = [0, 9c]</text>
+  <path class="wire" d="M88 392v20"/><path class="wire" d="M258 392v20"/>
+  <text x="88" y="436" class="label center">rank 0 得 [0, 9c]</text><text x="258" y="436" class="label center">rank 1 得 [0, 9c]</text>
+</svg>

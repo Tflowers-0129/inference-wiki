@@ -177,3 +177,15 @@ Ascend 在 2026 年 12 月合入了实验性的 `LayerwisePoolConnector`。选�
 再做一个两组都开共享池的对照。R2 固定到机器 B 的 P1，P1 显存都从该前缀未命中开始。负载开始前确认对象可读，且它在两组分别只由 A 或 B 的 Store 段提供。这样两组的 R2 都 GET 32 KiB、只新算 1 个输入位置，也都还有 P1→D1 的 64 KiB 交接。变量是 GET 来源：A 的 DRAM 要跨机到 B 的目标显存，B 的 DRAM 则在本机送入目标显存。若还要把 R1 的 PUT 算进整套流程，单独标出写入开始和对象变可读的时点。对象摆在 B 时，跨机工作可能从 R2 的 GET 换到了 R1 的 PUT。
 
 以非逐层异步读为例，在 R2 的 P1 上用请求 ID、对象键与目标页配对 `batch_get_into_multi_buffers` 进入和返回、`get_finished()` 报回接收完成、请求继续调度以及第一个消费这些页的 Attention。GET 返回变早但 P1 准入没变，优先查队列和调度边界。P1 首次前向变早但客户端首输出没变，再量 D1 的交接就绪和可运行时点。客户端 TTFT 与 P1 各阶段间隔分别在各自时钟上算，跨机绝对时间比较需要校准。两组放置的字节账可按本例复算，哪段等待实际缩短仍需取同条件记录。[GET 与返回码](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L749-L778) · [异步非逐层的接收完成集合](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L917-L929)
+
+### 本地已经命中，但要排队，R2 还值得等吗？
+
+刚才固定 R2 去 P1，现在让同一条 SQL 补全有三种去向。仍用 129 个输入 Token、每页 128 个位置的普通 Attention。P0 显存有完整的前缀页，只用算末尾的阈值。P1 显存没命中，但在远端 Store 找到了同一块，需要取回 32 KiB，再算阈值。第三个实例 P2 作为冷算对照，显存没有这块，且本次关闭 Store 读取，因此会把 129 个位置全算一遍。三路使用相同模型，各自单独处理 R2，最后都把这次请求交给同一台 D1。[本地与额外外部命中长度](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L247-L325) · [把池中对象读进本地缓冲](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L748-L767)
+
+假设对这一条请求，P 端排队、读回和前向依次进行。命中后消费前缀并计算末尾用 1 ms，P2 从头算用 16 ms。P1 排队固定 4 ms，P2 到达即开算。为比较 P 端选路，把每条路线的 P→D 交接、D 首轮计算采样和返回合在一起固定为 6 ms。下图从客户端发出 R2 算到首个输出，不另计相同的入口开销；所有毫秒数用于手算，尚未在该部署上测量。
+
+<!-- POOL_ROUTING -->
+
+先保持 P0 排队 18 ms。P0 共用 `18+1+6=25 ms`。P1 若用 8 ms 取回，合计 `4+8+1+6=19 ms`，比 P2 的 `16+6=22 ms` 早 3 ms。把 GET 增至 11 ms，P1 与 P2 同为 22 ms；增至 12 ms，两者的先后就调过来了。这三次 P1 都复用同样的 128 个位置，差别落在等这份 KV 可读的时间上。
+
+再把 P0 排队改成 15 ms，P0 也是 22 ms，GET 恰为 11 ms 时三路同时到达。一般地，设本地排队为 `q`，远端 GET 为 `g`，三路总时间依次为 `q+7`、`g+11`、`22` ms。本地与远端打平的条件是 `q=g+4`，两者是否也快过 P2，还要和 22 比。真实路由需要知道 R2 在哪个实例能复用多长前缀、队列要排多久、读回何时结束；原来四个 DP rank 的内置评分只读取其中一部分信息。[负载均衡与专家并行](负载均衡与专家并行.md)

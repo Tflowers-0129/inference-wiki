@@ -96,5 +96,17 @@
     return {scenario, tokens, ...countDispatch(tokens)};
   }
 
-  return {RANKS, TOKENS_PER_RANK, TOP_K, HIDDEN_SIZE, BYTES_PER_ELEMENT, SCENARIOS, buildTokens, countDispatch, compare};
+  function crossNodeCopies(dispatch, layout) {
+    const nodes = {adjacent: [0, 0, 1, 1], interleaved: [0, 1, 0, 1]}[layout];
+    if (!Array.isArray(nodes)) throw new RangeError('Unknown node layout');
+    let crossNode = 0;
+    for (const [source, row] of dispatch.matrix.entries()) {
+      for (const [destination, copies] of row.entries()) {
+        if (nodes[source] !== nodes[destination]) crossNode += copies;
+      }
+    }
+    return crossNode;
+  }
+
+  return {RANKS, TOKENS_PER_RANK, TOP_K, HIDDEN_SIZE, BYTES_PER_ELEMENT, SCENARIOS, buildTokens, countDispatch, compare, crossNodeCopies};
 });

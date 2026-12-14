@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="346" height="427" viewBox="0 0 346 427" role="img" aria-labelledby="title desc">
+  <title id="title">两项中间状态怎样穿过 PP 边界？</title>
+  <desc id="desc">四行、隐藏宽度 3584、BF16。第一段的 rank 0、1 都持有两项完整的 28 KiB 张量。每条 PP 组只传每项的一半，共 28 KiB；第二段 rank 2、3 分别得到对应的半份，再在 TP 组内分别收集，恢复每项 28 KiB。</desc>
+  <defs>
+    <style>text{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;fill:#172b4d}.title{font-size:19px;font-weight:700}.line{font-size:15px;font-weight:600}.note{font-size:13px;fill:#475569}.center{text-anchor:middle}.wire{fill:none;stroke:#416887;stroke-width:1.7;marker-end:url(#tip)}</style>
+    <marker id="tip" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse"><path d="M0 0L5 3L0 6Z" fill="#416887"/></marker>
+  </defs>
+  <rect width="346" height="427" fill="#f8fafc"/>
+  <text class="title" x="14" y="29">两项中间状态怎样穿过 PP 边界？</text>
+  <text class="note" x="14" y="53">GPU 张量字典分片路径 · 4 行 × 3584，BF16</text>
+  <text class="line" x="14" y="85">第一段 TP 组 · 处理层 0…13</text>
+  <rect x="14" y="98" width="151" height="55" rx="6" fill="#e5effc" stroke="#759dc7"/><rect x="181" y="98" width="151" height="55" rx="6" fill="#e5effc" stroke="#759dc7"/>
+  <g class="center"><text class="line" x="89" y="122">rank 0</text><text class="line" x="256" y="122">rank 1</text>
+  <text class="note" x="89" y="143">两项各 28 KiB</text><text class="note" x="256" y="143">两项各 28 KiB</text></g>
+  <path class="wire" d="M36 154v81"/><path class="wire" d="M203 154v81"/>
+  <text class="line" x="47" y="181">0 → 2</text><text class="line" x="214" y="181">1 → 3</text>
+  <text class="note" x="47" y="204">各传前半份</text><text class="note" x="214" y="204">各传后半份</text>
+  <text class="note" x="47" y="224">14 + 14 KiB</text><text class="note" x="214" y="224">14 + 14 KiB</text>
+  <rect x="14" y="244" width="151" height="52" rx="6" fill="#e1f1e9" stroke="#6e9d85"/><rect x="181" y="244" width="151" height="52" rx="6" fill="#e1f1e9" stroke="#6e9d85"/>
+  <g class="center"><text class="line" x="89" y="267">rank 2</text><text class="line" x="256" y="267">rank 3</text>
+  <text class="note" x="89" y="286">收到两项的前半份</text><text class="note" x="256" y="286">收到两项的后半份</text></g>
+  <path d="M89 297v18m167-18v18" stroke="#416887"/><path d="M91 315h163" class="wire" marker-start="url(#tip)"/>
+  <text class="line center" x="173" y="340">第二段 TP 组分别 AllGather</text>
+  <text class="note center" x="173" y="362">每卡恢复 hidden_states 和 residual</text>
+  <text class="note center" x="173" y="383">每项 [4,3584]，再运行层 14…27</text>
+  <text class="note center" x="173" y="411">只计张量的有效字节，省略元数据。</text>
+</svg>

@@ -6,12 +6,14 @@
   if (!M || !lab) return;
   const locality = byId('ep-locality');
   const sendRule = byId('ep-send-rule');
+  const nodeLayout = byId('ep-node-layout');
   const source = byId('ep-source');
   function payload(bytes) { return `${bytes / 1024} KiB`; }
   function matrixTable(title, data, label) {
+    const crossNode = M.crossNodeCopies(data, nodeLayout.value);
     const head = Array.from({length: M.RANKS}, (_, rank) => `<th scope="col">目标 ${rank}</th>`).join('');
     const rows = data.matrix.map((row, rank) => `<tr><th scope="row">源 ${rank}</th>${row.map((value, destination) => `<td${rank === destination ? ' class="ep-local"' : ''}>${value}</td>`).join('')}</tr>`).join('');
-    return `<section class="ep-matrix"><h5>${title}</h5><div class="ep-table-scroll"><table aria-label="${label}"><thead><tr><th scope="col">激活份数</th>${head}</tr></thead><tbody>${rows}</tbody></table></div><p><strong>${data.remoteCopies}</strong> 份远端激活 · <strong>${payload(data.payloadBytes)}</strong><br>对角线本地使用 ${data.localCopies} 份</p></section>`;
+    return `<section class="ep-matrix"><h5>${title}</h5><div class="ep-table-scroll"><table aria-label="${label}"><thead><tr><th scope="col">激活份数</th>${head}</tr></thead><tbody>${rows}</tbody></table></div><p><strong>${data.remoteCopies}</strong> 份远端激活 · <strong>${payload(data.payloadBytes)}</strong><br>同机其他卡 ${data.remoteCopies - crossNode} 份，跨机 ${crossNode} 份（${payload(crossNode * M.HIDDEN_SIZE * M.BYTES_PER_ELEMENT)}）<br>对角线本地使用 ${data.localCopies} 份</p></section>`;
   }
   function render() {
     const result = M.compare(locality.value);
@@ -38,6 +40,7 @@
   }
   locality.addEventListener('change', render);
   sendRule.addEventListener('change', render);
+  nodeLayout.addEventListener('change', render);
   source.addEventListener('change', render);
   render();
 })();

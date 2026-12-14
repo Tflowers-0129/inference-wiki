@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="480" viewBox="0 0 340 480" role="img" aria-labelledby="t d">
+<title id="t">同样的 64 个位置需要多少 KV 页</title><desc id="d">A 和 B 各写 32 个位置用四页。改成 33 和 31，A 的一页只填一个位置，B 的最后一页填十五个，一共五页。</desc>
+<defs><pattern id="cells" width="12" height="20" patternUnits="userSpaceOnUse" x="96"><path d="M0 0v20" stroke="#64778b" stroke-width="1"/></pattern></defs>
+<rect width="340" height="480" rx="12" fill="#f6f9fc"/>
+<g font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" fill="#162d44">
+<text x="16" y="36" font-size="20" font-weight="700">每页 16 个位置，各写各的尾页</text>
+<text x="16" y="64" font-size="15">颜色表示已写入，留白表示页内空位。</text>
+<text x="16" y="98" font-size="19" font-weight="650">32 + 32　占 4 页</text>
+<text x="16" y="128" font-size="15">A 第 1 页</text><rect x="96" y="112" width="192" height="20" fill="#fff"/><rect x="96" y="112" width="192" height="20" fill="#98c5f2"/><rect x="96" y="112" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="128" font-size="15">16</text>
+<text x="16" y="158" font-size="15">A 第 2 页</text><rect x="96" y="142" width="192" height="20" fill="#fff"/><rect x="96" y="142" width="192" height="20" fill="#98c5f2"/><rect x="96" y="142" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="158" font-size="15">16</text>
+<text x="16" y="188" font-size="15">B 第 1 页</text><rect x="96" y="172" width="192" height="20" fill="#fff"/><rect x="96" y="172" width="192" height="20" fill="#81cfc0"/><rect x="96" y="172" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="188" font-size="15">16</text>
+<text x="16" y="218" font-size="15">B 第 2 页</text><rect x="96" y="202" width="192" height="20" fill="#fff"/><rect x="96" y="202" width="192" height="20" fill="#81cfc0"/><rect x="96" y="202" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="218" font-size="15">16</text>
+<text x="16" y="281" font-size="19" font-weight="650">33 + 31　占 5 页</text>
+<text x="16" y="311" font-size="15">A 第 1 页</text><rect x="96" y="295" width="192" height="20" fill="#fff"/><rect x="96" y="295" width="192" height="20" fill="#98c5f2"/><rect x="96" y="295" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="311" font-size="15">16</text>
+<text x="16" y="341" font-size="15">A 第 2 页</text><rect x="96" y="325" width="192" height="20" fill="#fff"/><rect x="96" y="325" width="192" height="20" fill="#98c5f2"/><rect x="96" y="325" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="341" font-size="15">16</text>
+<text x="16" y="371" font-size="15">A 第 3 页</text><rect x="96" y="355" width="192" height="20" fill="#fff"/><rect x="96" y="355" width="12" height="20" fill="#98c5f2"/><rect x="96" y="355" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="371" font-size="15">1</text>
+<text x="16" y="401" font-size="15">B 第 1 页</text><rect x="96" y="385" width="192" height="20" fill="#fff"/><rect x="96" y="385" width="192" height="20" fill="#81cfc0"/><rect x="96" y="385" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="401" font-size="15">16</text>
+<text x="16" y="431" font-size="15">B 第 2 页</text><rect x="96" y="415" width="192" height="20" fill="#fff"/><rect x="96" y="415" width="180" height="20" fill="#81cfc0"/><rect x="96" y="415" width="192" height="20" fill="url(#cells)" stroke="#64778b"/><text x="300" y="431" font-size="15">15</text>
+<text x="16" y="462" font-size="15">即使只多写一个位置，页也要整页申请。</text></g></svg>

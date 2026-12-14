@@ -86,3 +86,13 @@ test('Invalid routes cannot silently enter the accounting', () => {
   assert.throws(() => M.countDispatch([{id: 'a', sourceRank: 0, experts: [0, 1]}, {id: 'a', sourceRank: 0, experts: [2, 3]}]), RangeError);
   assert.throws(() => M.countDispatch([], 0), RangeError);
 });
+
+test('the same ring routes cross two or four node boundaries depending on rank placement', () => {
+  const result = M.compare('paired');
+  assert.equal(M.crossNodeCopies(result.routed, 'adjacent'), 20);
+  assert.equal(M.crossNodeCopies(result.routed, 'interleaved'), 40);
+  assert.equal(M.crossNodeCopies(result.perExpert, 'adjacent'), 40);
+  assert.equal(M.crossNodeCopies(result.perExpert, 'interleaved'), 80);
+  assert.equal(M.crossNodeCopies(result.allGather, 'adjacent'), 80);
+  assert.equal(M.crossNodeCopies(result.allGather, 'interleaved'), 80);
+});

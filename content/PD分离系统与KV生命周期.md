@@ -280,6 +280,15 @@ P 端的释放条件取决于连接器。拉取式保留源页、等待读取通
 
 Scheduler 根据策略决定终止还是重新计算。本次 A5 实验使用默认的 `fail`。 [拉取失败的记录条件](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L619-L649) · [Worker 的失败回报](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2791-L2826) · [引擎默认策略](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/kv_transfer.py#L88-L91)
 
+如果把加载失败策略设为 `recompute`，D 要从头算吗？把教学请求加长到 385 个输入位置，仍用普通单缓存组、每页 128 个位置，关闭投机。D 已为预计加载的 385 个位置记账，页表为 `[7,2,9,4]`，前三页各覆盖 128 个位置，最后一页只覆盖位置 384。假设该轮只在等待异步加载，未安排模型 Token，重试也没有其他本地前缀可用。[按无效块截断进度](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3275-L3323)
+
+| Worker 交给调度器的无效物理块号 | 沿请求页表遇到的第一个无效块 | 能保留的连续前缀 | D 还要计算的输入 |
+| --- | --- | --- | --- |
+| 只报告块 2 | 页表下标 1，覆盖位置 128～255 | `1×128=128` 个位置 | 128～384，共 `385−128=257` 个 |
+| 报告本任务的全部块 7、2、9、4 | 页表下标 0，从位置 0 开始 | 0 个位置 | 0～384，共 385 个 |
+
+第一种情况即使块 9、4 已经写入，也越不过中间缺少的 128～255。Scheduler 把 `num_computed_tokens` 退到 128；等本地接收任务收尾后保留有效前缀，再按本地预算分轮补算。第二种情况没有可保留的前缀，收尾时先归还该请求先前分配的页，再重试。两行表格比较的是 Scheduler **收到什么**。在本章拉取连接器的单组分支里，只要一次传输任务抛错，Worker 会把该任务涉及的本地块号全部加入无效集合；一次包含四页的失败任务就会走第二行。多组缓存的块号可能重名，该实现改报失败请求 ID，在等待接收且允许重算时，调度器把整条请求的进度归零。这些分支来自源码走读。[任务的错误上报范围](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L638-L649) · [接收结束后处理有效前缀](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3132-L3153) · [请求级错误与重试](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3341-L3394)
+
 如果 D 在分配前拒绝请求，例如 prompt 加最大输出长度超过服务上限，连接器会安排空接收任务。Worker 不读 KV，但仍发 DONE，避免 P 一直保留源页。
 
 这样看同一条请求，P 收到 DONE 可以对应三种经过。正常加载时，D 的两个 rank 都读到了各自的 head。若假设 D rank 1 拉取页 `[5,4]` 时抛错，普通单缓存组分支会把本次任务的目标块号加入 `invalid_block_ids`，随后仍通知 P 可以收尾。若 D 在分配前就拒绝它，接收任务连目标块号都没有，实际搬运量为零。P 收到的通知都在回答“还要继续从我这里读吗”。要回答“可以开始 Decode 吗”，还须在 D 对照 Worker 完成集合、错误记录和请求状态。后两种是按源码改变条件的走读，前面的 129-token 实测走的是成功分支。[失败目标块的登记](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L638-L649) · [接收任务的异常与收尾](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L734-L787) · [拒绝时构造空接收](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2051-L2066)

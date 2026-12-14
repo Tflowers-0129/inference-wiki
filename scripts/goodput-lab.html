@@ -1,0 +1,8 @@
+<div class="slo-lab" id="goodput-lab" aria-labelledby="goodput-label">
+  <h3 id="goodput-label">改变一个上限，哪条请求能过？</h3>
+  <div class="slo-controls" data-slo-controls hidden>
+    <label>首字上限 <select data-slo-ttft><option value="100">100 ms</option><option value="120">120 ms</option></select></label>
+    <label>后续每 token 上限 <select data-slo-tpot><option value="30">30 ms</option><option value="40">40 ms</option></select></label>
+  </div>
+  <p data-slo-result role="status">100 ms / 30 ms 下，A 达标。4 条到达，1 条同时达标，占 25%。</p>
+</div>

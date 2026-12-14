@@ -24,6 +24,9 @@ PAGE_MANUSCRIPTS = {
     'kv-pooling.html': 'KV池化与跨机PD.md',
     'quantization.html': '量化推理与算子执行.md',
     'dbo.html': '微批次流水与DBO.md',
+    'tp-pp.html': '张量并行与流水线并行.md',
+    'serving-capacity.html': '显存预算与服务容量.md',
+    'sampling-output.html': '从logits到流式文本.md',
 }
 SOURCE_MANIFEST = 'profile-sources.json'
 

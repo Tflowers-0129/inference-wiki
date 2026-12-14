@@ -37,3 +37,6 @@ node_modules/
 /dist/kv-pooling.md
 /dist/quantization.md
 /dist/dbo.md
+/dist/tp-pp.md
+/dist/serving-capacity.md
+/dist/sampling-output.md

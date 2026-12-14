@@ -28,6 +28,9 @@ DOWNLOADS = {
     'KV池化与跨机PD.md': 'kv-pooling.md',
     '量化推理与算子执行.md': 'quantization.md',
     '微批次流水与DBO.md': 'dbo.md',
+    '张量并行与流水线并行.md': 'tp-pp.md',
+    '显存预算与服务容量.md': 'serving-capacity.md',
+    '从logits到流式文本.md': 'sampling-output.md',
 }
 
 
@@ -80,7 +83,7 @@ def main():
     for path, page in pages.items():
         if LEGACY_RUNNER.search(path.read_text(encoding="utf-8")):
             errors.append(f"{path.name} 教学调用链应使用 ModelRunnerV2")
-        expected_order = ['index', 'execution', 'model-layers', 'speculation', 'graph-mode', 'load-balancing', 'ep-communication', 'context-parallel', 'pd-disaggregation', 'kv-cache-layouts', 'sparse-offload', 'kv-pooling', 'quantization', 'dbo']
+        expected_order = ['index', 'execution', 'model-layers', 'speculation', 'graph-mode', 'load-balancing', 'ep-communication', 'context-parallel', 'pd-disaggregation', 'kv-cache-layouts', 'sparse-offload', 'kv-pooling', 'quantization', 'dbo', 'tp-pp', 'serving-capacity', 'sampling-output']
         if page.chapter_order != expected_order:
             errors.append(f'{path.name} 学习篇章顺序不一致，预期为 {", ".join(expected_order)}')
         if page.expanded_chapters != [path.stem]:
@@ -97,7 +100,7 @@ def main():
             for identifier in re.findall(r"(?:\$|byId)\(['\"]([^'\"]+)['\"]\)",js.read_text(encoding='utf-8')):
                 if identifier not in page.ids:
                     errors.append(f'{path.name} 的 {script} 引用缺失 DOM：{identifier}')
-    for filename, anchors in {'index.html':['scheduler','pdPlayer'],'speculation.html':['spec-player','spec-stream'],'load-balancing.html':['dplb-lab','eplb-lab'],'sparse-offload.html':['offload-lab'],'kv-cache-layouts.html':['kv-decode-player'],'kv-pooling.html':['pool-walk','pool-prefix'],'dbo.html':['dbo-player'],'ep-communication.html':['ep-lab','ep-timeline']}.items():
+    for filename, anchors in {'index.html':['scheduler','pdPlayer'],'speculation.html':['spec-player','spec-stream'],'load-balancing.html':['dplb-lab','eplb-lab'],'sparse-offload.html':['offload-lab'],'kv-cache-layouts.html':['kv-decode-player'],'kv-pooling.html':['pool-walk','pool-prefix','pool-routing'],'dbo.html':['dbo-player'],'serving-capacity.html':['goodput-lab'],'ep-communication.html':['ep-lab','ep-timeline']}.items():
         page = pages.get((DIST/filename).resolve())
         if not page or any(anchor not in page.ids for anchor in anchors):
             errors.append(f'{filename} 缺少播放器入口')

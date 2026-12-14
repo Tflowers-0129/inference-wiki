@@ -27,6 +27,9 @@ CHAPTERS = [
     ('kv-pooling', 'KV池化与跨机PD.md', 'KV 池化：单机混部与跨机 PD', 'KV 池化<br><span>单机混部与跨机 PD</span>'),
     ('quantization', '量化推理与算子执行.md', '量化推理：位宽、尺度与算子执行', '量化推理<br><span>位宽、尺度与算子执行</span>'),
     ('dbo', '微批次流水与DBO.md', '微批次流水：两批 MoE 工作怎样重叠', '微批次流水<br><span>两批 MoE 工作怎样重叠</span>'),
+    ('tp-pp', '张量并行与流水线并行.md', '张量并行与流水线并行', '张量并行与流水线并行<br><span>一条请求怎样走过多张卡</span>'),
+    ('serving-capacity', '显存预算与服务容量.md', '显存预算与服务容量', '显存预算与服务容量<br><span>从 KV 页数算到达标请求数</span>'),
+    ('sampling-output', '从logits到流式文本.md', '从 logits 到流式文本', '从 logits 到流式文本<br><span>一行分数怎样变成客户端文字</span>'),
 ]
 LINKS = {name: key + '.html' for key, name, *_ in CHAPTERS}
 LINKS['LLM推理调度与执行.md'] = 'index.html'
@@ -140,6 +143,12 @@ def render_markdown(source, key):
             flush(); parts.append(pool_walk); i += 1; continue
         if line == '<!-- POOL_PREFIX -->':
             flush(); parts.append(pool_prefix); i += 1; continue
+        if line in ('<!-- POOL_ROUTING -->', '<!-- GOODPUT_LAB -->'):
+            filename = 'pool-routing.html' if line == '<!-- POOL_ROUTING -->' else 'goodput-lab.html'
+            flush()
+            parts.append((ROOT / 'scripts' / filename).read_text(encoding='utf-8'))
+            i += 1
+            continue
         if line == '<!-- DBO_PLAYER -->':
             flush(); parts.append(dbo_player); i += 1; continue
         if line == '<!-- OFFLOAD_LAB -->':
@@ -285,8 +294,8 @@ def build_chapters():
             next_link = '<a href="sparse-offload.html">继续：稀疏 KV 卸载与 HiSparse →</a>'
             action = '<a class="primary-button" href="#kv-cache-layouts-3">跟一个 Token 找到它的 KV 页 →</a><a class="text-button" href="#kv-cache-layouts-7">按后端查缓存形状 ↓</a>'
         elif key == 'kv-pooling':
-            player_links = '<a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV</a><a href="#pool-prefix">三块前缀能接上几块？</a>'
-            extra = f'<link rel="stylesheet" href="{asset_url("pool-walk.css")}"><script defer src="{asset_url("pool-walk.js")}"></script>'
+            player_links = '<a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV</a><a href="#pool-prefix">三块前缀能接上几块？</a><a href="#pool-routing">排队、远端取回或重算</a>'
+            extra = f'<link rel="stylesheet" href="{asset_url("pool-walk.css")}"><script defer src="{asset_url("pool-walk.js")}"></script><link rel="stylesheet" href="{asset_url("pool-routing.css")}"><script defer src="{asset_url("pool-routing.js")}"></script>'
             next_link = '<a href="quantization.html">继续阅读量化推理 →</a>'
             action = '<a class="primary-button" href="#kv-pooling-1">查看两台机器的共享 KV 池 →</a><a class="text-button" href="#pool-walk">两次 SQL 补全怎样复用前缀 KV ↓</a>'
         elif key == 'quantization':
@@ -297,8 +306,20 @@ def build_chapters():
         elif key == 'dbo':
             player_links = '<a href="#dbo-player">两个微批的通信与计算</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("dbo-player.css")}"><script defer src="{asset_url("dbo-player.js")}"></script>'
-            next_link = '<a href="ep-communication.html">回看 EP 通信与计算重叠 →</a>'
+            next_link = '<a href="tp-pp.html">继续读一条请求怎样走过多张卡 →</a>'
             action = '<a class="primary-button" href="#dbo-1">看一个批次怎样拆开 →</a><a class="text-button" href="#dbo-player">逐步比较两批何时完成 ↓</a>'
+        elif key in ('tp-pp', 'serving-capacity', 'sampling-output'):
+            player_links = extra = ''
+            if key == 'serving-capacity':
+                extra = f'<link rel="stylesheet" href="{asset_url("goodput-lab.css")}"><script defer src="{asset_url("goodput-lab.js")}"></script>'
+                player_links = '<a href="#goodput-lab">调整服务目标</a>'
+            first_action, following, next_label = {
+                'tp-pp': ('跟一行激活走过两张卡', 'serving-capacity.html', '算显存预算与达标请求数'),
+                'serving-capacity': ('从一张卡的 KV 预算算起', 'sampling-output.html', '看分数怎样变成文字'),
+                'sampling-output': ('从一次采样开始', 'speculation.html#spec-stream', '看成组输出怎样改变客户端间隔'),
+            }[key]
+            action = f'<a class="primary-button" href="#{headings[0][0]}">{first_action} →</a>'
+            next_link = f'<a href="{following}">{next_label} →</a>'
         else:
             raise ValueError(f'Unknown chapter: {key}')
         chapter_nav = chapter_navigation(key, player_links + local_nav)

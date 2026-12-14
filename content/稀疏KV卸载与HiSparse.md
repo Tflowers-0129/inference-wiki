@@ -215,9 +215,17 @@ HiSparse 允许根据容量决定主 KV 放在哪里。设备空间充足时，�
 
 社区实现会保留末尾仍可能变化的两页 KV（active tail）。回收其余页时，除了检查剩余容量，还要考虑 Hot 需要的空间和请求准入条件。成功分配 Hot 后，才可以解除已封存且已完成写回的 Resident 页的分配引用。 [分配、转换与尾页约束](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py)
 
-<!-- DETAILS: 回收阈值与驻留变化的源码接口 -->
+为什么还剩空闲块就要准备 Hot？沿一个已进入服务、还没有 Hot 的请求跟两轮。假设只有一个 Resident 组和一个 Hot 组，设备共享池有 100 个物理块，给这条请求建 Hot 需要 6 块。按所查 Coordinator 的公式，转换水位是 `max(6,100//10)=10` 块。每条请求还有自己的准入窗口，也就是调度器准入时为它预计要同时占用的 Resident 块数，假设本例上限为 8。这样即使池里还有空间，长 Prefill 也不会一直占住超出窗口的历史页。[水位从哪里来](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py#L154-L169) · [各请求的窗口判断](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py#L327-L344)
 
-本章引用的实现使用 `watermark=max(hot_cost, num_blocks//10)`，同时考虑 admission window。常量和条件应随实际运行版本核对。
+| 本轮检查时池中空闲块 | 请求已占的 Resident 块 | `update_residency()` 的决定 |
+| --- | --- | --- |
+| 10 | 6 | 正好等于水位，也尚未用满 8 块。本轮继续保留 Resident，无需申请 Hot |
+| 9 | 6 | 低于水位，调用 `require_hot()` 标记下一次分配需要 Hot |
+| 12 | 8 | 池里仍高于水位，但请求已用满窗口，同样标记需要 Hot |
+
+接着看第二行。标记写入时，空闲数仍是 9。假定下一次调度能满足本次分配，本轮新增位置也能放在已有尾页里，其他请求都没改变池中占用。块池给 Hot 分 6 块后，空闲数先变成 `9−6=3`。此时这条请求已有可接收 Host 缺行的地方。若六个 Resident 页中，前四页都已封存、完成写回，且仅由这条请求持有分配引用，Coordinator 就可以逐页 unpin；最后两页仍属 active tail。空闲队列于是有 `3+4=7` 块，那四页中的内容要等实际复用才失去驻留。若某页尚在写回，就还不能把它计入这四块。[这一轮发出 Hot 请求](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py#L409-L437) · [下一轮分配 Hot](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/core/single_type_kv_cache_manager.py#L2395-L2428) · [Hot 入账](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/core/single_type_kv_cache_manager.py#L2452-L2467) · [已写回页与末两页的条件](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py#L346-L377) · [归还到空闲队列的条件](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/core/block_pool.py#L748-L767)
+
+<!-- DETAILS: 驻留变化怎样交给 Worker -->
 
 哪些页仍在设备上，称为 residency。它的变化和普通块表追加分开传递：`take_residency_updates()` 取出 `SparseKVResidencyUpdate(pages, block_ids)`，原块表仍只追加，不重写已有条目。早期 RFC 的字段表不能直接当作这一实现的接口。 [Residency 更新结构](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/types.py)
 

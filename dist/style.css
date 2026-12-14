@@ -40,3 +40,8 @@
 #pd .mechanism-block h3{margin-top:0}#pd .mechanism-block code{overflow-wrap:anywhere}#pd .source-code{max-width:100%;overflow-x:auto;font-size:13px}#pd .comparison-table th,#pd .comparison-table td{min-width:120px;vertical-align:top}#pd .comparison-table td:first-child{min-width:220px}
 
 #pd .comparison-table td:first-child{white-space:normal;min-width:180px;max-width:300px}
+
+@media (max-width: 480px) {
+  #scheduler .inline-source, #kv .inline-source { display: inline; white-space: normal; overflow-wrap: anywhere; }
+  #schedule-output-example :not(pre) > code { white-space: normal; overflow-wrap: anywhere; }
+}

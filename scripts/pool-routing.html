@@ -1,0 +1,39 @@
+<section id="pool-routing" class="pool-routing" aria-labelledby="pool-routing-title">
+  <h3 id="pool-routing-title">同一条 SQL 走哪条路先返回？</h3>
+  <p>R2 共 129 个输入位置，前 128 个组成一个可复用的整块。三条路径各自从 R2 到达时开始计时，都由 D1 返回首个输出。以下时间均为教学假设。</p>
+  <div class="route-controls" data-route-controls hidden>
+    <label for="route-local-wait"><span>P0 本地排队 <output for="route-local-wait" data-route-local-output>18 ms</output></span>
+      <input id="route-local-wait" type="range" min="0" max="24" step="1" value="18">
+    </label>
+    <label for="route-remote-get"><span>P1 跨机 GET <output for="route-remote-get" data-route-get-output>8 ms</output></span>
+      <input id="route-remote-get" type="range" min="0" max="24" step="1" value="8">
+    </label>
+    <div class="route-presets" role="group" aria-label="选择对照条件">
+      <button type="button" data-route-preset="default">恢复初始时间</button>
+      <button type="button" data-route-preset="tie">查看三路同时到达</button>
+    </div>
+  </div>
+  <div class="route-legend" aria-label="各段用时">
+    <span class="route-queue">P 端排队</span><span class="route-get">跨机 GET</span>
+    <span class="route-compute">P 端前向</span><span class="route-decode">交接至 D 首输出</span>
+  </div>
+  <div class="route-scale" aria-hidden="true"><span>0</span><span>35 ms</span></div>
+  <ol class="route-list">
+    <li data-route-row="local" style="--queue:18;--read:0;--compute:1;--decode:6;--remaining:10">
+      <div class="route-heading"><b>P0 · 等本地命中</b><span data-route-total>25 ms</span></div>
+      <div class="route-track" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p data-route-math>排队 18 + GET 0 + 前向 1 + 交接及 D 6 = 25 ms</p>
+    </li>
+    <li data-route-row="remote" style="--queue:4;--read:8;--compute:1;--decode:6;--remaining:16">
+      <div class="route-heading"><b>P1 · 取远端前缀</b><span data-route-total>19 ms</span></div>
+      <div class="route-track" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p data-route-math>排队 4 + GET 8 + 前向 1 + 交接及 D 6 = 19 ms</p>
+    </li>
+    <li data-route-row="cold" style="--queue:0;--read:0;--compute:16;--decode:6;--remaining:13">
+      <div class="route-heading"><b>P2 · 空闲，整段重算</b><span data-route-total>22 ms</span></div>
+      <div class="route-track" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p data-route-math>排队 0 + GET 0 + 前向 16 + 交接及 D 6 = 22 ms</p>
+    </li>
+  </ol>
+  <p class="route-result" data-route-result aria-live="polite" aria-atomic="true">P1 最先返回，首个输出在第 19 ms 到达，比下一条路径早 3 ms。</p>
+</section>

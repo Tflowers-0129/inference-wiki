@@ -89,6 +89,21 @@ Combine 解决的是**一层之内**专家结果回到哪一行。到整个模�
 
 拆批后，`[4,8)` 的分发和 `[11,14)` 的回传各有一段被计算覆盖，合计 7 格。GEMM 加起来却多花 `7+7−12=2` 格，所以专家段缩短 5 格。头上的 4 格和尾部的 3 格依然暴露在关键路径上。如果小 GEMM 要 10 格，两批计算改为 `[4,14)` 和 `[14,24)`，最后一批到第 27 格才就绪。此时同样有重叠，整个专家段反而长 1 格。这个例子只验证依赖与算术。完整 DeepEP 执行顺序及整轮是否更快，需要把 Attention、共享专家、Host 交接和通信资源争用一并放回实际 Trace。
 
-设备验证要让关闭和开启 DBO 的两组使用同一权重、后端、请求序列、并发和图配置。先核对输出及逐请求归属，在关闭 profiler 时重复测量吞吐、TTFT 和逐 token 间隔。再对同条件下的一轮采集所有相关 rank 的 Host、计算、通信和同步事件，按微批配对 Dispatch、专家计算与 Combine，核对通信和计算重叠后整轮还有多少等待。跨 rank 对齐需要校准时钟。若只有独立起点，只能比较各 rank 本地的事件与依赖。[项目实操流程](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/README.md#特性前后对照的固定流程)
+设备验证要让关闭和开启 DBO 的两组使用同一权重、后端、请求序列、并发和图配置。先核对输出及逐请求归属，在关闭 profiler 时重复测量吞吐、TTFT 和相邻可见文本事件的间隔。再对同条件下的一轮采集所有相关 rank 的 Host、计算、通信和同步事件，按微批配对 Dispatch、专家计算与 Combine，核对通信和计算重叠后整轮还有多少等待。跨 rank 对齐需要校准时钟。若只有独立起点，只能比较各 rank 本地的事件与依赖。[项目实操流程](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/README.md#特性前后对照的固定流程)
 
 以上调用链取自上游 GPU ModelRunnerV2。2026-11-18 核查的 vLLM-Ascend 快照会提示忽略 `enable_dbo` 并把它重置为 False，默认 V2 模型状态也要求 `ubatch_idx == 0`。图中的四行用于复算切分与归并，本章尚无这组 GPU 配置的前后 Trace 和服务指标。[Ascend 平台配置](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/platform.py#L1083-L1087) · [Ascend 的 V2 模型状态](https://github.com/vllm-project/vllm-ascend/blob/92b6354a/vllm_ascend/worker/v2/model_states/default.py#L432-L441)
+
+<a id="dbo-client" data-section></a>
+## R2 的专家结果回来，客户端还要等什么？
+
+接着看微批 1 的 R2。即使这一层里它那个分量已经算出了 5，R2 还要经过后续层。最后一层完成后，整批隐藏状态按原请求顺序归位。采样器取 R2 对应的行，生成它的下一个 token ID；输出处理器把 ID 解码成可发送的文本，服务才会写出这次增量。若这是 R2 已经输出了十几个 token 后的一轮，它影响的是输出中途的间隔。R2 的首字早已到达，不能拿这一轮解释它的 TTFT。[两微批结束与归位](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L498-L527) · [从分数到文本增量](从logits到流式文本.md)
+
+假设要在真实采样里认出这一轮。先在两侧对齐请求 ID、输出位置和层，再查 OFF 是否整批分发、ON 是否真的切出两份。服务端的批次会随排队与执行速度改变，同一组外部请求在两次运行中也可能落到不同的 step。客户端可以逐请求比较，设备端应挑出路由、行数和上下文可比的轮次；如果某一组根本没有相同形状，只能分别描述设备观测。参与 rank 的时钟尚未对齐时，把两卡分面画，各自使用本地时间。
+
+| 要回答的问题 | 从哪里开始，到哪里结束 | 需要留下什么 |
+| --- | --- | --- |
+| 一层专家段有没有缩短 | 该层首个相关 Dispatch → 本层最后一份所需 Combine 就绪 | 各 rank 的原始事件、微批、专家输入行数、计算／通信轨道与依赖 |
+| 这一轮有无提早交付 | Runner 开始本轮 → 对应输出已可交给下游 | 还原 Attention、后续层、跨流等待、结果归位及采样的边界 |
+| 用户有没有更早读到 | 同一客户端的发送 → 第一个文本事件；之后跟到最后一个文本事件 | 请求 ID、原始 token ID 数、各次文本到达、错误或超时、整场吞吐 |
+
+项目提供一个两套配置共用的流式客户端。它用相同到达序列发送固定的 greedy 请求，逐条核对输出 ID 与文本。客户端逐个记录 SSE 输出事件的接收时间、文本增量和 token ID。若一条事件同时带三个 ID，这三个 ID 在客户端只有一个到达时刻；要知道设备分别何时完成，仍要追踪服务端的请求映射和 Trace。在无 profiler 的重复测量中比较整场吞吐和客户端时延，再用单独采集的 Trace 解释变化。可直接从实验目录取启动命令、采样边界和比较方法。目前这组 GPU 实验仍缺少两侧的正确性输出、无 profiler 性能样本及同条件多 rank Trace，7 格教学重叠不能折算成服务加速比。[DBO 服务对照与客户端](https://github.com/Tflowers-0129/inference-wiki/tree/main/experiments/dbo-service) · [服务指标与达标请求数](../dist/serving-capacity.html#goodput)

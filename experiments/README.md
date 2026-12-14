@@ -22,6 +22,8 @@
 | [DP 的 A5 图探针](parallel-graph/results/a5-npu-20261118.json) | 固定协议 AST＋真实 HCCL/NPUGraph，标量专家教学 payload | 8 次捕获及零输入回放、10 条 rank-case、16 次输出检查；无性能或整模型结论 |
 | [SP 与 MC2 图回放前后对照](profiling-ab/README.md) | SP 的两种 HCCL/Norm 路径；同一 MC2 链 eager/replay，分别采两 rank | SP 400 个、MC2 480 个无 profiler 样本，12 份 Trace；带告警条件及回放 flow 缺口分别说明 |
 
+GPU 上 DBO 的[服务对照方法与流式客户端](dbo-service/README.md)给出两套启动方式、相同请求的回放与多 rank 采样步骤。该项仍待取得两侧 GPU 服务输出和 Trace。
+
 ## 特性前后对照的固定流程
 
 以后用机器验证优化特性时，按下列顺序执行并在实验记录中逐项交付。正确性、性能测量和 profiling 各自回答不同的问题：结果是否仍然正确、整体是否改善、执行过程为什么变化。只有一张开启特性后的截图，不能完成前后对照。

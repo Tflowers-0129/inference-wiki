@@ -26,6 +26,9 @@ CHAPTER_DOWNLOADS = {
     'KV池化与跨机PD.md': 'kv-pooling.md',
     '量化推理与算子执行.md': 'quantization.md',
     '微批次流水与DBO.md': 'dbo.md',
+    '张量并行与流水线并行.md': 'tp-pp.md',
+    '显存预算与服务容量.md': 'serving-capacity.md',
+    '从logits到流式文本.md': 'sampling-output.md',
 }
 
 
@@ -64,6 +67,7 @@ def sync_content(manuscript=DEFAULT_MANUSCRIPT):
 - 想追 KV 的去向，从[缓存页的读写](KV缓存布局与递归状态.md)开始，再看 [P/D 交接](PD分离系统与KV生命周期.md)、[前缀复用](KV池化与跨机PD.md)或[稀疏 KV 的取回](稀疏KV卸载与HiSparse.md)。
 - 想知道引擎怎样重复提交前向，读[图模式与异步执行](图模式与异步执行.md)，对照 Target、Draft、采样与跨流等待。
 - 想弄懂多卡分工，可以看[请求与专家放置](负载均衡与专家并行.md)、[专家输入怎样往返](EP通信与通算融合.md)和[上下文怎样分片与归并](上下文并行与Attention归并.md)。
+- 想把一条生成请求放到多张卡上，跟着[张量并行与流水线并行](张量并行与流水线并行.md)走一次。部署时可再算[显存预算与达标请求数](显存预算与服务容量.md)，输出时可追[从 logits 到客户端文字](从logits到流式文本.md)。
 - 想估算算子成本，可以先[手算量化点积](量化推理与算子执行.md)，再看[两批工作怎样重叠](微批次流水与DBO.md)。
 
 解压时保留 `figures/` 目录。

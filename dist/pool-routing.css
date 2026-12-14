@@ -1,0 +1,62 @@
+.pool-routing {
+  margin: 28px 0;
+  padding: clamp(14px, 3vw, 26px);
+  color: #20334a;
+  background: #f6fafc;
+  border: 1px solid #bed3df;
+  border-radius: 12px;
+  scroll-margin-top: 84px;
+}
+.pool-routing h3 { margin: 0 0 8px; }
+.pool-routing .route-controls:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin: 18px 0;
+}
+.pool-routing .route-controls label { display: grid; gap: 6px; font-size: 14px; }
+.pool-routing .route-controls label span { display: flex; justify-content: space-between; align-items: baseline; }
+.pool-routing .route-controls output { color: #145282; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pool-routing input[type="range"] { width: 100%; margin: 0; accent-color: #167488; }
+.pool-routing .route-presets { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1/-1; }
+.pool-routing button {
+  padding: 6px 11px;
+  border: 1px solid #b5c9d7;
+  border-radius: 6px;
+  background: #fff;
+  color: #28465b;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pool-routing :is(input,button):focus-visible { outline: 3px solid #3a7ca8; outline-offset: 2px; }
+.pool-routing .route-legend { display: flex; flex-wrap: wrap; gap: 6px 15px; margin: 18px 0 8px; font-size: 13px; }
+.pool-routing .route-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 5px;
+  border-radius: 2px;
+  background: var(--segment);
+}
+.pool-routing .route-queue { --segment: #c87532; }
+.pool-routing .route-get { --segment: #247c9a; }
+.pool-routing .route-compute { --segment: #36836d; }
+.pool-routing .route-decode { --segment: #5e66a3; }
+.pool-routing .route-scale { display: flex; justify-content: space-between; padding-bottom: 2px; border-bottom: 1px solid #aabcc9; color: #506277; font-size: 12px; }
+.pool-routing .route-list { list-style: none; padding: 0; margin: 0; }
+.pool-routing .route-list > li { margin: 12px 0; padding: 0; }
+.pool-routing .route-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.pool-routing .route-heading span { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 650; }
+.pool-routing .route-track { display: flex; margin: 5px 0; height: 15px; border-radius: 3px; background: #e5edf2; overflow: hidden; }
+.pool-routing .route-track i:nth-child(1) { flex: var(--queue) 1 0; background: #c87532; }
+.pool-routing .route-track i:nth-child(2) { flex: var(--read) 1 0; background: #247c9a; }
+.pool-routing .route-track i:nth-child(3) { flex: var(--compute) 1 0; background: #36836d; }
+.pool-routing .route-track i:nth-child(4) { flex: var(--decode) 1 0; background: #5e66a3; }
+.pool-routing .route-track::after { content: ""; flex: var(--remaining) 1 0; }
+.pool-routing .route-list p { margin: 3px 0; font-size: 13px; color: #4b5e72; line-height: 1.6; }
+.pool-routing .route-result { margin: 16px 0 0; padding: 10px 12px; border-left: 3px solid #217a80; background: #e5f1ef; color: #164f55; }
+@media (max-width: 560px) {
+  .pool-routing .route-controls:not([hidden]) { grid-template-columns: 1fr; }
+}
