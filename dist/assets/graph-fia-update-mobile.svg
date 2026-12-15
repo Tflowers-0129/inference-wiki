@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="372" height="672" viewBox="0 0 372 672" role="img" aria-labelledby="title desc">
+  <title id="title">先回放，再更新，FIA 为什么能拿到长度 16？</title>
+  <desc id="desc">上方列出 Host 调用顺序。下方两条设备流从上到下读。更新流只等回放前已提交的工作。更新完成后，当前流里等待该事件的 FIA 才能读取长度 16。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 6 3 0 6Z" fill="#506986"/></marker>
+    <style>
+      text{font:17px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#203550}
+      .title{font-size:22px;font-weight:700}
+      .label{font-size:18px;font-weight:650}
+      .detail{font-size:16px;fill:#425a72}
+      .mono{font:15px ui-monospace,"SFMono-Regular",Consolas,monospace;fill:#344f6b}
+      .center{text-anchor:middle}
+      .arrow{fill:none;stroke:#506986;stroke-width:2;marker-end:url(#arrow)}
+      .host{fill:#f3f6fa;stroke:#ced9e6}
+      .compute{fill:#edf4ff;stroke:#809dbe}
+      .update{fill:#eaf6f0;stroke:#7fa99a}
+      .wait{fill:#fff4e2;stroke:#ad956c}
+    </style>
+  </defs>
+  <rect width="372" height="672" fill="#fff"/>
+  <text x="14" y="31" class="title">先提交回放，FIA 怎样读到 16？</text>
+  <g id="host-order">
+    <rect x="14" y="50" width="344" height="178" class="host" rx="9"/>
+    <text x="28" y="78" class="label">Host 调用顺序</text>
+    <text x="28" y="111">1　取本轮参数</text>
+    <text x="28" y="143">2　安排等待</text>
+    <text x="28" y="175">3　提交回放</text>
+    <text x="28" y="207">4　提交更新</text>
+    <text x="187" y="111" class="mono">resolve_tasks()</text>
+    <text x="187" y="143" class="mono">wait_stream()</text>
+    <text x="187" y="175" class="mono">run_fullgraph()</text>
+    <text x="187" y="207" class="mono">graph.update()</text>
+  </g>
+  <g id="current-stream" class="center">
+    <text x="90" y="267" class="label">当前流</text>
+    <rect x="14" y="283" width="152" height="65" rx="8" class="compute"/>
+    <text x="90" y="310" class="label">已有工作完成</text>
+    <text x="90" y="333" class="detail">回放前已提交</text>
+    <rect x="14" y="376" width="152" height="65" rx="8" class="compute"/>
+    <text x="90" y="403" class="label">开始回放</text>
+    <text x="90" y="426" class="detail">图内前序计算</text>
+    <rect x="14" y="469" width="152" height="65" rx="8" class="wait"/>
+    <text x="90" y="496" class="label">等本层事件</text>
+    <text x="90" y="519" class="mono">event.wait()</text>
+    <rect x="14" y="562" width="152" height="65" rx="8" class="compute"/>
+    <text x="90" y="589" class="label">FIA 执行</text>
+    <text x="90" y="612" class="detail">使用 KV 长度 [16]</text>
+    <path d="M90 348v25" class="arrow"/>
+    <path d="M90 441v25" class="arrow"/>
+    <path d="M90 534v25" class="arrow"/>
+  </g>
+  <g id="update-stream" class="center">
+    <text x="282" y="267" class="label">更新流</text>
+    <rect x="206" y="283" width="152" height="65" rx="8" class="wait"/>
+    <text x="282" y="310" class="label">可以继续</text>
+    <text x="282" y="333" class="detail">不等回放结束</text>
+    <rect x="206" y="376" width="152" height="65" rx="8" class="update"/>
+    <text x="282" y="403" class="label">更新 FIA 参数</text>
+    <text x="282" y="426" class="detail">写入本轮的 [16]</text>
+    <rect x="206" y="469" width="152" height="65" rx="8" class="update"/>
+    <text x="282" y="496" class="label">记录事件</text>
+    <text x="282" y="519" class="mono">event.record()</text>
+    <path d="M282 348v25" class="arrow"/>
+    <path d="M282 441v25" class="arrow"/>
+    <path d="M166 316h37" class="arrow"/>
+    <path d="M206 502h-37" class="arrow"/>
+  </g>
+  <text x="186" y="655" class="center detail">设备流从上到下读。箭头只表示依赖。</text>
+</svg>

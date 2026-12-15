@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="428" viewBox="0 0 348 428" role="img" aria-labelledby="title desc">
+<title id="title">五个块表条目，四个物理块</title>
+<desc id="desc">A 有 33 个位置，B 有 31 个位置。它们共享首块 7。A 结束后块 8 和 9 可回收，块 7 还要留给 B。</desc>
+<defs><marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5.4" refY="3"><path d="M0 0L6 3L0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="428" rx="10" fill="#f5f9fc"/>
+<g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#17354e">
+<text x="16" y="32" font-size="19" font-weight="690" text-anchor="start">两条请求只共用第一个块</text>
+<text x="16" y="59" font-size="14" font-weight="450" text-anchor="start">一块放 16 个位置。箭头从块表指向物理块。</text>
+<text x="16" y="93" font-size="16" font-weight="650" text-anchor="start">A  ·  33 个位置</text>
+<rect x="16" y="106" width="142" height="42" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="87" y="133" font-size="17" font-weight="640" text-anchor="middle">[ 7, 8, 9 ]</text>
+<text x="190" y="93" font-size="16" font-weight="650" text-anchor="start">B  ·  31 个位置</text>
+<rect x="190" y="106" width="142" height="42" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="261" y="133" font-size="17" font-weight="640" text-anchor="middle">[ 7, 10 ]</text>
+<path d="M47 148V200" stroke="#386175" fill="none" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M132 148V171 H152V200" stroke="#386175" fill="none" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M217 148V171 H196V200" stroke="#386175" fill="none" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M298 148V200" stroke="#386175" fill="none" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="12" y="204" width="91" height="58" rx="5" fill="#ffecd3" stroke="#68889b"/>
+<text x="57.5" y="228" font-size="15" font-weight="660" text-anchor="middle">块 8、9</text>
+<text x="57.5" y="251" font-size="14" font-weight="510" text-anchor="middle">A 独用</text>
+<rect x="110" y="204" width="128" height="58" rx="5" fill="#dcebf9" stroke="#68889b"/>
+<text x="174.0" y="228" font-size="15" font-weight="660" text-anchor="middle">块 7</text>
+<text x="174.0" y="251" font-size="14" font-weight="510" text-anchor="middle">A、B 共享</text>
+<rect x="245" y="204" width="91" height="58" rx="5" fill="#d9eee8" stroke="#68889b"/>
+<text x="290.5" y="228" font-size="15" font-weight="660" text-anchor="middle">块 10</text>
+<text x="290.5" y="251" font-size="14" font-weight="510" text-anchor="middle">B 独用</text>
+<text x="16" y="289" font-size="14" font-weight="450" text-anchor="start">共享页之外，A 还写 17 个位置，B 写 15 个。</text>
+<rect x="15" y="308" width="318" height="100" rx="5" fill="#d9eee8" stroke="#68889b"/>
+<text x="30" y="334" font-size="16" font-weight="670" text-anchor="start">A 结束后</text>
+<text x="30" y="361" font-size="15" font-weight="500" text-anchor="start">块 8、9 回到空闲队列。</text>
+<text x="30" y="388" font-size="15" font-weight="500" text-anchor="start">块 7 仍留给 B，引用数从 2 减到 1。</text>
+</g></svg>

@@ -1,0 +1,24 @@
+<section class="lesson-steps pool-clock" id="pool-timeline" aria-labelledby="pool-timeline-title">
+  <h3 id="pool-timeline-title">P 在算第 0 层，池子能同时做什么？</h3>
+  <p>固定两层、每页 128 个位置。先看 R2 读回前缀，再切到 R1 写入。每一格是教学时间，轨道按职责分组。浅色部分预告后续步骤。</p>
+  <div data-step-controls hidden>
+    <div class="pool-transfer-settings">
+      <label>池后端<select name="backend"><option value="mooncake">Mooncake</option><option value="memcache">MemCache</option></select></label>
+      <label>前缀的存取方式<select name="mode"><option value="layer">逐层，预取一层</option><option value="bulk">非逐层，同步整块读</option></select></label>
+      <label>跟哪一次补全<select name="round"><option value="warm">R2 · P1 命中，读 128 个位置</option><option value="cold">R1 · P0 冷算，写 128 个位置</option></select></label>
+      <label>每 32 KiB 池传输用时<select name="speed"><option value="fast">1 格</option><option value="slow">3 格，慢于一层计算</option></select></label>
+    </div>
+    <p class="pc-method" data-plan-label></p>
+    <div class="pc-chart" data-pool-chart></div>
+    <p class="pc-key">蓝色为计算，青绿为池读写，紫色为 PD 直连，橙色斜纹为等待。查、备、交、发分别指查询、准备、交接、发布。提表示 MemCache 末层提前提交。</p>
+    <div class="lesson-controls" role="group" aria-label="逐格控制池化时序">
+      <button type="button" data-step-prev>上一格</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一格</button>
+      <output data-time-position></output>
+    </div>
+    <label class="pc-scrub">定位到时间边界<input type="range" min="0" step="1" value="0" data-step-seek></label>
+    <div class="pc-status" data-pool-state></div>
+    <div data-readout role="status" aria-atomic="true"></div>
+    <p data-pool-conclusion></p>
+  </div>
+  <noscript><p>R2 整块读取时，P1 等两层都到齐。逐层读取时，第 0 层先算；如果第 1 层读取用 3 格，第 0 层计算用 2 格，P1 还要等 1 格。下面的时序图可直接对照。</p></noscript>
+</section>

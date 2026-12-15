@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 348 504" width="348" height="504" role="img" aria-labelledby="title desc">
+<title id="title">R2 读回 64 KiB，P1 要等多久？</title>
+<desc id="desc">同一教学刻度。整块读时 P1 从 2 等到 8。逐层读时第 0 层在 5 开算，到 7 还要等一格。两条路线都在前向完成后交接，两页到齐后 D1 重算最后一个输入。</desc>
+<style>text{font:12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;fill:#203d53}.title{font-size:14px;font-weight:700}.tick{font-size:11px;fill:#466076}.cue{fill:#894709;font-weight:600}.lane{font-weight:550}.compute{fill:#c8e0fb;stroke:#6794be}.copy{fill:#b9e8de;stroke:#53a294}.wait{fill:url(#hatch);stroke:#d8974e}.pd{fill:#e2d9fa;stroke:#9d8ace}.control{fill:#e7edf1;stroke:#869dad}</style>
+<defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#ffedcf"/><path d="M0 7 7 0" stroke="#f4d7aa" stroke-width="3"/></pattern></defs>
+<rect width="348" height="504" rx="9" fill="#f5f9fc"/>
+<g transform="translate(0 3)">
+<text class="title" x="9" y="20" text-anchor="start">整块读 · 第 0 层先等 6 格</text>
+<path d="M61 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="61" y="39" text-anchor="middle">0</text>
+<path d="M78 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M95 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="95" y="39" text-anchor="middle">2</text>
+<path d="M112 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M129 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="129" y="39" text-anchor="middle">4</text>
+<path d="M146 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M163 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="163" y="39" text-anchor="middle">6</text>
+<path d="M180 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M197 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="197" y="39" text-anchor="middle">8</text>
+<path d="M214 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M231 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="231" y="39" text-anchor="middle">10</text>
+<path d="M248 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M265 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="265" y="39" text-anchor="middle">12</text>
+<path d="M282 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M299 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="299" y="39" text-anchor="middle">14</text>
+<path d="M316 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M333 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="333" y="39" text-anchor="middle">16</text>
+<text class="lane" x="53" y="61" text-anchor="end">控制</text>
+<text class="lane" x="53" y="87" text-anchor="end">P1 算</text>
+<text class="lane" x="53" y="113" text-anchor="end">池→P1</text>
+<text class="lane" x="53" y="139" text-anchor="end">P1→D1</text>
+<text class="lane" x="53" y="165" text-anchor="end">D1 算</text>
+<rect x="61.5" y="46" width="16" height="21" rx="3" class="control"/>
+<text class="" x="69.5" y="61" text-anchor="middle">查</text>
+<rect x="78.5" y="46" width="16" height="21" rx="3" class="control"/>
+<text class="" x="86.5" y="61" text-anchor="middle">备</text>
+<rect x="265.5" y="46" width="16" height="21" rx="3" class="control"/>
+<text class="" x="273.5" y="61" text-anchor="middle">交</text>
+<rect x="95.5" y="72" width="101" height="21" rx="3" class="wait"/>
+<text class="" x="146.0" y="87" text-anchor="middle">等两层</text>
+<rect x="197.5" y="72" width="33" height="21" rx="3" class="compute"/>
+<text class="" x="214.0" y="87" text-anchor="middle">算 0</text>
+<rect x="231.5" y="72" width="33" height="21" rx="3" class="compute"/>
+<text class="" x="248.0" y="87" text-anchor="middle">算 1</text>
+<rect x="95.5" y="98" width="101" height="21" rx="3" class="copy"/>
+<text class="" x="146.0" y="113" text-anchor="middle">读整块</text>
+<rect x="282.5" y="124" width="33" height="21" rx="3" class="pd"/>
+<text class="" x="299.0" y="139" text-anchor="middle">拉页</text>
+<rect x="316.5" y="150" width="16" height="21" rx="3" class="compute"/>
+<text class="" x="324.5" y="165" text-anchor="middle">算</text>
+<text class="cue" x="10" y="194" text-anchor="start">8 时两层的旧 KV 到齐，12 时 P1 完成前向。</text>
+<text class="" x="10" y="214" text-anchor="start">15 时 D1 收齐两页，可以重算末输入。</text>
+</g>
+<path d="M10 230h328" stroke="#bfcfdb"/>
+<g transform="translate(0 236)">
+<text class="title" x="9" y="20" text-anchor="start">逐层读 · 先等 3 格，算完第 0 层再等 1 格</text>
+<path d="M61 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="61" y="39" text-anchor="middle">0</text>
+<path d="M78 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M95 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="95" y="39" text-anchor="middle">2</text>
+<path d="M112 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M129 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="129" y="39" text-anchor="middle">4</text>
+<path d="M146 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M163 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="163" y="39" text-anchor="middle">6</text>
+<path d="M180 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M197 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="197" y="39" text-anchor="middle">8</text>
+<path d="M214 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M231 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="231" y="39" text-anchor="middle">10</text>
+<path d="M248 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M265 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="265" y="39" text-anchor="middle">12</text>
+<path d="M282 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M299 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="299" y="39" text-anchor="middle">14</text>
+<path d="M316 45v128" stroke="#ccdce8" stroke-width="0.55"/>
+<path d="M333 45v128" stroke="#ccdce8" stroke-width="1"/>
+<text class="tick" x="333" y="39" text-anchor="middle">16</text>
+<text class="lane" x="53" y="61" text-anchor="end">控制</text>
+<text class="lane" x="53" y="87" text-anchor="end">P1 算</text>
+<text class="lane" x="53" y="113" text-anchor="end">池→P1</text>
+<text class="lane" x="53" y="139" text-anchor="end">P1→D1</text>
+<text class="lane" x="53" y="165" text-anchor="end">D1 算</text>
+<rect x="61.5" y="46" width="16" height="21" rx="3" class="control"/>
+<text class="" x="69.5" y="61" text-anchor="middle">查</text>
+<rect x="78.5" y="46" width="16" height="21" rx="3" class="control"/>
+<text class="" x="86.5" y="61" text-anchor="middle">备</text>
+<rect x="231.5" y="46" width="16" height="21" rx="3" class="control"/>
+<text class="" x="239.5" y="61" text-anchor="middle">交</text>
+<rect x="95.5" y="72" width="50" height="21" rx="3" class="wait"/>
+<text class="" x="120.5" y="87" text-anchor="middle">等 0</text>
+<rect x="146.5" y="72" width="33" height="21" rx="3" class="compute"/>
+<text class="" x="163.0" y="87" text-anchor="middle">算 0</text>
+<rect x="180.5" y="72" width="16" height="21" rx="3" class="wait"/>
+<text class="" x="188.5" y="87" text-anchor="middle">等</text>
+<rect x="197.5" y="72" width="33" height="21" rx="3" class="compute"/>
+<text class="" x="214.0" y="87" text-anchor="middle">算 1</text>
+<rect x="95.5" y="98" width="50" height="21" rx="3" class="copy"/>
+<text class="" x="120.5" y="113" text-anchor="middle">读 0</text>
+<rect x="146.5" y="98" width="50" height="21" rx="3" class="copy"/>
+<text class="" x="171.5" y="113" text-anchor="middle">读 1</text>
+<path d="M180 68v29m0 24v5" stroke="#a7510e" stroke-width="1.5" stroke-dasharray="3 2"/>
+<rect x="248.5" y="124" width="33" height="21" rx="3" class="pd"/>
+<text class="" x="265.0" y="139" text-anchor="middle">拉页</text>
+<rect x="282.5" y="150" width="16" height="21" rx="3" class="compute"/>
+<text class="" x="290.5" y="165" text-anchor="middle">算</text>
+<text class="cue" x="10" y="194" text-anchor="start">7 时第 0 层已算完，8 时第 1 层的旧 KV 才到。</text>
+<text class="" x="10" y="214" text-anchor="start">13 时 D1 收齐两页，可以重算末输入。</text>
+</g>
+<text class="" x="10" y="475" text-anchor="start">查前缀 → 备页与读取信息 → P1 计算 → 交给 D1。</text>
+<text class="tick" x="10" y="493" text-anchor="start">两图共用教学刻度，每次池读取 32 KiB 用 3 格。</text>
+</svg>

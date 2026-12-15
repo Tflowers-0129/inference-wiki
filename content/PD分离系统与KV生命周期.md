@@ -2,6 +2,10 @@
 
 一篇长输入由 P 读完，回答却交给 D 写。D 怎样接上 P 刚做完的计算？P 要把这条请求的 KV 交过去，D 先腾出地方接收，再用自己的页号找到这些历史。把输入处理（Prefill）和后续生成（Decode）交给不同实例，就叫 PD 分离。
 
+为什么不直接把输入文本转给 D？假设第 129 个 Token 出现在一句话的句末。为了接着写，D 的每一层 Attention 都要查询前文。它用当前的 Q（查询向量）跟历史的 K（键）打分，再按分数给 V（值）分配权重，合成这层需要的信息。D 只有文本、又没有命中本地缓存时，还得从头跑模型才能得到各层的 K、V。交接这些已经算过的向量，就能省下大部分重复计算。
+
+跟请求时要同时看两条路。入口服务 Proxy 转发请求和页号等信息，告诉两端**去哪里找、往哪里放**。每端的调度器（Scheduler）分配页，实际执行计算的 Worker 再通过传输引擎搬向量。下面把同一端合作的多个 Worker 按组内编号称作 rank。以拉取实验为例，P 和 D 各有两个 rank，各自只保存一半 KV heads，所以 D 端两个 rank 都要拿齐自己那一份。
+
 拉取式先让 P 算完，再由 D 申请空间并读取。逐层推送先让 D 申请空间，P 每算好一层就可以发送。下面从一条 129-Token 请求看起，先找它在两端各用了哪两页，再从 A5 实验里查传输了多少字节、源端何时调用页释放函数。读到 D 已经拿到页号时，可以停一下，看看接收任务究竟交给了谁。[跟一份接收任务到 Worker](#pd-recv-plan) · [切换交接成功与失败](#pd-recovery)
 
 > A5 实验用 `MooncakeConnectorV1` 拉取，用 `MooncakeLayerwiseConnector` 逐层推送，两者均运行在 ModelRunnerV2 上。逐层推送一节还走读 `MooncakeConnectorV2` 选中的 `MooncakePushConnector`。固定源码、Mooncake 二进制来源、脚本和结果见实验材料。 [实验材料](https://github.com/Tflowers-0129/inference-wiki/tree/main/experiments/pd-disaggregation)
@@ -98,11 +102,13 @@ proxy 把交接信息送到 D，不表示 KV 已经到达。D 可以先按预计
 
 ### D 先占空间，再进入接收等待
 
-D 调度器先问连接器 `get_num_new_matched_tokens()`，得到预计加载量和是否异步的标记，再申请目标页。沿这次 129 个位置、D 本地零命中的拉取往下看，分配完成时连接器的 `update_state_after_alloc()` 将 D 的 `[5,4]` 存进按请求 ID 索引的待接收表，并把这条请求的 `do_remote_prefill` 关掉，避免下一轮重复触发。同一侧的 `build_connector_meta()` 把这组本地块号、预计加载量以及带有 P 源块 `[1,2]` 的交接参数装入发给 Worker 的消息，随后清空待接收表。[登记目标块、打包并清空](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1985-L2027)
+D 调度器先问连接器 `get_num_new_matched_tokens()`，得到预计加载量和是否异步的标记，再申请目标页。沿这次 129 个位置、D 本地零命中的拉取往下看，分配完成时连接器的 `update_state_after_alloc()` 将 D 的 `[5,4]` 存进按请求 ID 索引的待接收表 `_reqs_need_recv`，并把这条请求的 `do_remote_prefill` 关掉，避免下一轮重复触发。[登记目标块](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1985-L2002)
 
-清空表时，两页的 KV 到 D 了吗？还不能据此开算。这次清空只说明调度器已经把工作交出去。D Worker 的 `start_load_kv()` 再拆出这一 rank 对应的源端点和两边的页号，将它们交给接收线程。线程读完后，完成记录通过后续轮询返回；两端传多少字节、D 何时能重回调度队列，都要沿这份任务继续看。[Worker 给接收线程的字段](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L4015-L4038)
+就在这个调度轮次里，`load_kv_async=True` 让调度器先把请求标为 `WAITING_FOR_REMOTE_KVS`。此时 `num_computed_tokens` 已经可以是 129，Worker 甚至还没拿到任务。这个数记下预计能接上的位置数，等待状态挡住了这条请求的前向。调度器还可以安排别的请求。[分配后的异步等待分支](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L1284-L1347)
 
-请求随后进入 `WAITING_FOR_REMOTE_KVS`，等待远端 KV。此时 `num_computed_tokens` 可以已经计入预计加载量，但它表示调度进度，不表示数据已经写完。只有 Worker 回报完成后，请求才能恢复正常计算。 [D 的匹配/分配接口](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py) · [外部 KV 分配与等待状态](https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/sched/scheduler.py)
+到构造本轮调度输出时，`_build_kv_connector_meta()` 才调用连接器的 `build_connector_meta()`，把本地块号、预计加载量以及带有 P 源块 `[1,2]` 的交接参数装入发给 Worker 的消息，随后清空待接收表。[调度器构造消息](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L1524-L1561) · [连接器打包并清表](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2003-L2027)
+
+清空表时，两页的 KV 到 D 了吗？还不能据此开算。D Worker 的 `start_load_kv()` 再拆出这一 rank 对应的源端点和两边的页号，将它们交给接收线程。线程读完后，完成记录通过后续轮询返回。两端传多少字节、D 何时能重回调度队列，都要沿这份任务继续看。[Worker 给接收线程的字段](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L4015-L4038)
 
 ### D 怎样把两张页表变成 8 条 READ 描述符？
 
@@ -169,9 +175,9 @@ D rank 0 的一个 K 页有 32 KiB。P rank 0、1 的 K 页各有 16 KiB，READ 
 
 proxy 交给 D 的是原请求和 `kv_transfer_params`。P 采样的 Token 没有追加到 D 的 prompt 中，P 生成的文本也没有发给客户端。元数据中的 `last_token_id` 是否使用，要看后续调用。
 
-本章普通 FullAttention 路径中，D 收到完整 prompt KV 后会退回一个位置，用 prompt 的最后一个 Token 再做一次前向，根据得到的 logits 采样。客户端看到的第一个输出 Token 就来自 D 的这次采样。
+有了最后一个位置的 K、V，能直接选下一个 Token 吗？还缺一步。即使在最后一层，写完 K、V 也还要用 Q 做 Attention，算完这一层后续的运算，才能拿到交给输出头的隐藏状态。输出头再给词表里的每个候选打分，得到 logits。这次交接给了 D 各层的 K、V，却没交给它这行 logits。因此 D 保留前 128 个位置的历史，把位置 128 的原始输入再算一遍。
 
-对应源码是 `_update_waiting_for_remote_kv`：当 `num_computed_tokens == num_tokens` 时，计算进度回退一位。 [Proxy 的交接处理](https://github.com/vllm-project/vllm-ascend/blob/main/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py) · [末 Token 重算](https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/sched/scheduler.py)
+看 D 调度器下一次检查这条请求时走的 `_handle_blocked_waiting_request()`。只要请求 ID 还没进 `finished_recving_kv_req_ids`，本轮就跳过这条请求。收到成功回报后，它调用 `_update_waiting_for_remote_kv()`。在本章普通 FullAttention、未被抢占的路径里，`num_computed_tokens == num_tokens` 才触发减一，然后请求恢复成 `WAITING`。若只接上前 128 个位置，原本就还剩一个输入待算，无需再退一位。需要重放滑动窗口的模型另有分支。[Proxy 的交接处理](https://github.com/vllm-project/vllm-ascend/blob/main/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py) · [检查完成集合、重算和恢复调度](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3155-L3190)
 
 129-token 实测中，D 从 `WAITING_FOR_REMOTE_KVS` 回到 `WAITING` 时，计算进度从 129 退到 128。下一轮，D 以 prompt 位置 128 的 Token 为输入，将该位置的 KV 写到页号 4、页内偏移 0。页号 4 是 D 页表的第二项，对应的写入位置为 `slot_mapping = 4×128+0 = 512`。前 128 个位置的历史从页 5 读取。
 
@@ -247,9 +253,15 @@ D 的 Scheduler 在 `WAITING_FOR_REMOTE_KVS` 等待请求级的接收完成记�
 
 ### D 都要等齐，Push 省下的是哪段时间？
 
-只算 P 的前向和 KV 搬运，假设前向用 100 ms、搬运用 40 ms，目标页立即分配，其他开销相同。Pull 要在 100 ms 后才开始搬运，D 在 140 ms 时收齐。Push 如果能让 30 ms 的搬运与 P 计算重叠，P 算完时只剩 10 ms 要搬，D 在 110 ms 时收齐。这个算例中的 30 ms 是首 Token 之前少等的传输时间。客户端 TTFT 还包括排队、D 的前向、采样和返回。
+用一条两层的请求算一遍。假设 P 前向用 100 ms，前后两层各算 50 ms。两层 KV 各搬 20 ms，共用一条传输通道。目标页一申请就能拿到，暂时忽略控制消息、排队和其他开销。把 P 开算记为 0 ms。Push 分别在 30 ms 和 90 ms 发出两层数据。每次发出时都满足三个条件，该层 KV 已写完、发送任务已提交、通道也可用。
 
-D 提前留页也有代价。按同一算例，Pull 的目标页在开算前占用 `140 − 100 = 40 ms`，Push 则占用 `110 − 0 = 110 ms`。当 D 的页池紧张时，其他请求可能因为这段额外占用而排队。P 侧也可能有写入积压。V2 的层回调遇到同一 D 实例有未完成的 WRITE 时可以先攒下已就绪的层，再在后续回调或轮末提交。要看省了多少，需测实际重叠和开算前仍在等待的尾部。 [轮中提交条件](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_worker.py#L714-L746)
+![两层教学算例。Pull 在 P 结束后传两层，140 ms 收齐。Push 在第 30、90 ms 开始传输，分别与计算重叠 20、10 ms，110 ms 收齐。](../dist/assets/pd-pull-push-overlap.svg)
+
+假设 Pull 的一批读取也按层顺序搬运。100 ms 开始读，第一层读到 120 ms，第二层读到 140 ms。Push 的第一层在 30～50 ms 传完，20 ms 全落在 P 的前向内。第二层在 90～110 ms 传，只有前 10 ms 与 P 重叠。即便第一层早就到了，D 也要等到 110 ms。两次交接总共都搬了 40 ms，D 收齐的时刻相差 `140−110=30 ms`。
+
+如果第二层直到 100 ms 才记录就绪事件呢？前一层仍能提前传，但第二层要传到 120 ms，D 收齐的时刻只比 Pull 提前 20 ms。对照 Trace 时，要同时找 KV 写入事件、后台线程真正发起传输的时间，以及最后一份完成回报。客户端 TTFT 还包括排队、D 的前向、采样和返回。
+
+D 提前留页也有代价。回到图里两层分别在 30、90 ms 发出的情况，Pull 的目标页在开算前占用 `140 − 100 = 40 ms`，Push 则占用 `110 − 0 = 110 ms`。当 D 的页池紧张时，其他请求可能因为这段额外占用而排队。P 侧也可能有写入积压。V2 的层回调遇到同一 D 实例有未完成的 WRITE 时可以先攒下已就绪的层，再在后续回调或轮末提交。要看省了多少，需测实际重叠和开算前仍在等待的尾部。 [轮中提交条件](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_worker.py#L714-L746)
 
 后半章的 A5 记录可以查每层 WRITE、跨 rank 字节量和完成顺序。要比较 TTFT，需要在同一模型、并行拓扑、输入和并发下重跑 Pull 与 Push，单独采集无 profiler 的重复 TTFT，再用同条件 Trace 对齐目标页分配、P 前向、最后一次传输和 D 开算。现有两组 A5 的 KV head 数与 DCP 配置不同，30 ms 只来自上面的教学假设。 [实测配置和原始记录](https://github.com/Tflowers-0129/inference-wiki/tree/main/experiments/pd-disaggregation)
 

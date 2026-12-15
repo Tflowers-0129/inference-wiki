@@ -6,7 +6,7 @@
 
 跟着第二次请求走一遍时，留意两个读 KV 的人。先是读入新请求的 P1 从池里找以前算过的前缀，再是负责生成的 D1 向 P1 取同一次请求的完整输入 KV。两次读取需要的数据范围不同。[在两次请求间切换，跟着 KV 找地址](#pool-walk) · [查到多少，何时能读](#pool-object-publication)
 
-准备实际部署时，可以直接看[Mooncake 的 P、D 与代理](#pool-deployment)或[MemCache 的容量提供者](#pool-memcache)。想追一页 KV 的去向，可以从[三条传输路线](#pool-paths)、[逐跳播放器](#pool-transfer)、[从模型配置算字节](#pool-bytes)或[DualPath 的实现状态](#pool-dualpath)进入。
+想看同一层的读写和计算怎样重叠，先试[四种池化时序播放器](#pool-timeline)，再对照[按层等待与源码](#pool-four-routes)。如果 D 也读池，切到[池内交接播放器](#pool-handoff-clock)看哪一片还没到。准备实际部署时，可以直接看[Mooncake 的 P、D 与代理](#pool-deployment)或[MemCache 的容量提供者](#pool-memcache)。想追一页 KV 的去向，可以从[三条传输路线](#pool-paths)、[逐跳播放器](#pool-transfer)、[从模型配置算字节](#pool-bytes)或[DualPath 的实现状态](#pool-dualpath)进入。
 
 ## 两个 Prefill 实例共用一个 KV 池
 
@@ -144,11 +144,210 @@ P1 用**对象键**查找副本，无需知道这页 KV 在 P0 的显存里曾�
 
 <!-- /DETAILS -->
 
+<a id="pool-four-routes" data-section></a>
+## 同一份前缀，换后端或改成逐层读写，谁还在等？
+
+假设我们有两层普通 Attention，编号为 0、1。把两次 SQL 补全各暂停一次。第一次暂停在 **P0 已算完第 0 层**。它能否一边算第 1 层，一边把第 0 层的公共前缀写进池？第二次暂停在 **P1 只取回第 0 层**。它能否马上拿这层的历史来算新阈值 `500`？这两个问题分别对应写池和读池。
+
+先把本章单层的 32 KiB 乘以两层。R1 冷算 129 个输入，只有前 128 个位置组成可复用的完整块，所以 P0 **写池 64 KiB**。等这个对象可读，R2 落在本地显存冷的 P1，P1 **读池 64 KiB**，再算一个新位置。D0、D1 各自显存都冷，按本章整页交接约定，每次都要拿到 2 层 × 2 页 × 32 KiB＝**128 KiB**。这就是图上池子只传一块、D 却要接两页的原因。只算 R2 的前缀读取和交接，共搬 192 KiB，具体有多少跨机还取决于副本位置。
+
+这里同时接了两个子连接器。P 端的 `AscendStoreConnector` 管前缀存取。两端的 Ascend `MooncakeConnectorV1` 管本次请求的直接交接，D 发起 READ。D 的 Store 查询与生成块保存都关着。因此，**换前缀后端时，先看 P 与池之间变了什么**。若让本次请求也经池交接，后面还有一条有不同等待条件的路线。[双连接器与角色](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L275-L314) · [D 也经池接收时的时序](#pool-pd-critical)
+
+### 怎么在播放器里复现一次等待？
+
+先选 R2、逐层和每次 32 KiB 用 1 格。边界 0～1 查前缀，1～2 准备目标页和本次读取所需的信息。2～3 读第 0 层。接着第 0 层计算用 2 格，下一层读取只用 1 格。把时间拉到 4，第 1 层的旧 KV 已到，P1 还要等第 0 层交出计算结果。把传输改成每次 3 格再走一遍，这次先到的是计算结果。看橙色的「等 1」出现在哪里。
+
+<!-- POOL_TIMELINE -->
+
+每格只用来演算先后。查找、准备和交接控制各取 1 格，每层计算 2 格，PD 直连固定 2 格，D 只画第一段计算。每 32 KiB 池传输用 1 格或 3 格，两层整块用时取两份之和。逐层写完另画一格发布，整块写把发布计入调用。图中「已写入」只累计已完成的片段，整块调用在返回前不会先加半块。后台线程能否及时运行、传输是否争用同一链路，都要在设备上测量。
+
+![在相同的两层计算与传输假设下，整块 GET 把六格读取放在第一层之前。逐层 GET 让第 1 层读取与第 0 层计算交叠两格，仍有一格需要等。D 的直接交接在 P 的前向及交接信息就绪后开始。](../dist/assets/pool-get-timeline.svg)
+
+慢读时可直接沿刻度复算。整块读从边界 2 到 8，两层依次算到 10、12。逐层读先到 5，第 0 层计算到 7，第 1 层旧 KV 要到 8 才到齐，所以后者从 8 算到 10。两条路都读了 64 KiB。**第 1 层开算时刻＝第 0 层计算结束和第 1 层读完两者中较晚的那个。** 逐层这条路的等待为 `max(0, 8−7)＝1` 格。这里把预取开始放在本层计算窗口的起点。若它更晚才获得资源，能遮住的传输就会更少。
+
+换到 R1 慢写。第 0 层在边界 4 交出源数据。逐层发送线程从 4 写到 7，P0 在 4～6 算第 1 层。第 1 层虽在 6 算完，同一发送线程还在忙，第二次写从 7 开始，到 10 结束，11 才发布。与此同时，P0 已经能交出本次直连需要的源页，D0 在本例的边界 9 就收齐了。此时另一个 P 若抢先查池，还不能把在写的块算作命中。**D 已收齐、前缀可复用、P 源页可再次分配，分别看各自的完成条件。**
+
+### 四种配置究竟改了哪条调用？
+
+下面使用同一份 vLLM-Ascend 开发提交 `c8c0106b` 的普通前缀路径，配合上游 vLLM `459c48f0` 的 V2 接口读代码。固定单个缓存组、单 rank、独立的各层 KV 页、纯 DRAM、完整块、eager 前向，关闭草稿模型和跨层复用。R1、R2 在每种配置下分别从头执行。不要把一个后端写出的地址交给另一个后端。表中只列 P 端 `AscendStoreConnector.kv_connector_extra_config` 的差异，保留部署小节的连接器角色、`lookup_rpc_port` 和对应服务配置。
+
+| P 端设置 | R1 怎样写入，何时可复用 | R2 怎样读回，P1 的第一次等待在哪里 |
+| --- | --- | --- |
+| `backend="mooncake"`，`use_layerwise=false` | 前向后发送线程用 `batch_put_from_multi_buffers` 交付两层。按整对象成功结果确认写入。 | 通过 rank 0 的查询服务查键，按目标地址调用 `batch_get_into_multi_buffers`。本例等 64 KiB 整体成功。 |
+| `backend="memcache"`，`use_layerwise=false` | 同样先产出两层，用 `batch_put_from_layers` 从本地写向全局池。 | 用 `batch_get_into_layers` 把各层地址一次交给 SDK。名字里有 layers，本例仍等整次调用。 |
+| `backend="mooncake"`，`use_layerwise=true` | 给块开写会话，按层写范围。最后一层成功后提交这个键。 | 开读会话，第 0 层的范围完成即可用它，下一层按预取窗口发出。 |
+| `backend="memcache"`，`use_layerwise=true` | 先分配池里的地址，每层按地址复制。收齐计划中的写入后报告写成功。 | 先取得读租约和地址，再分层 `batch_copy`。第 0 层等待自己的加载事件，收尾还要释放读保护。 |
+
+非逐层的两组都显式取 `load_async=false`。逐层的两组让 `layerwise_prefetch_layers=1`，普通 MemCache 例子保持 `use_scheduler_lookup=false`。P 端换成逐层时，将下面的字段放入原来的 Store 子项。若后端选 MemCache，换掉其中的 `backend`，并按 [MemCache 部署](#pool-memcache)启动相应服务。这里沿用普通池化分支，省略 `store_tp_size`。源码看到该字段会选择另一套共享布局与传输实现。D 的 Store 子项继续使用 `use_layerwise=false`。[调度器与 Worker 的选择分支](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L77-L105) · [预取层数与布局](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L336-L376) · [两端配置约束](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L21-L49)
+
+```json
+{
+  "kv_connector": "AscendStoreConnector",
+  "kv_role": "kv_producer",
+  "kv_connector_extra_config": {
+    "backend": "mooncake",
+    "lookup_rpc_port": "0",
+    "enable_lookup": true,
+    "use_layerwise": true,
+    "layerwise_prefetch_layers": 1
+  }
+}
+```
+
+### 非逐层读写，函数叫 wait_for_save，谁真的在等？
+
+R2 到达时，调度器先求出本地已算长度，再问池子能接上多少。非逐层的查询经本机 IPC 到 rank 0 的查询服务。它把命中长度交回调度器。等 P1 为 R2 分配好显存页，执行侧才有接收地址。下面的箭头按调用和数据交接的方向读，跨进程、跨线程处分别换行。[查询客户端与服务线程](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/lookup_key.py#L113-L147) · [服务端处理查询](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/lookup_key.py#L203-L258) · [分配后设置 can_load](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L442-L479)
+
+```text
+P1 Scheduler    get_num_new_matched_tokens → _lookup_external_hit_tokens → client.lookup
+查询服务         process_request → pool_worker.lookup_scheduler → 返回连续命中长度
+P1 Worker       ActiveKVConnector.pre_forward → bind_connector_metadata
+                → _start_load_kv → AscendStoreConnector.start_load_kv
+                → KVPoolWorker.start_load_kv → prepare_value → m_store.get
+Mooncake        MooncakeBackend.get → batch_get_into_multi_buffers
+MemCache        MemcacheBackend.get → batch_get_into_layers(COPY_G2L)
+```
+
+最后两行按所选后端走其一。把 P1 的第 9 页摊开，假设每层 K、V 各占 16 KiB。一次 GET 的目标列表可以含第 0 层 K9、V9 和第 1 层 K9、V9 四个片段。P1 先调用 `torch.npu.current_stream().synchronize()`，等当前计算流此前的工作完成。这样，若前面还排着目标页清零，清零就不会覆盖刚读回的 KV。后端成功返回且状态检查通过，才沿这条正常路径继续前向。任何一片还在路上，都不能以“第 0 层好像已经传完”为由提前读它。[同步 GET 的片段组织和返回检查](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1722-L1816) · [清零与读取的屏障](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1960-L1965) · [Mooncake GET](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L857-L901) · [MemCache GET](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/memcache_backend.py#L694-L737)
+
+再回到 R1 的写入。如果给 `finish_forward()` 打了断点，刚在模型出口停住时，为什么可能还没有那次整块 PUT？本例单 rank，关闭草稿模型。Ascend V2 在 `execute_model` 中调用父类，前向结束时执行 `finish_forward()`。随后在 `sample_tokens` 中调用父类，走到 `post_forward()` 才触发这次 `wait_for_save()`。播放器把最后一层结束到保存提交之间的细节压到同一条边界上。打开草稿模型时还要看是否推迟到 `finalize_step`。[Ascend 执行入口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/worker/v2/model_runner.py#L979-L985) · [模型出口](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/v1/worker/gpu/model_runner.py#L2241-L2261) · [采样入口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/worker/v2/model_runner.py#L480-L485) · [采样与收尾条件](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/v1/worker/gpu/model_runner.py#L2419-L2437)
+
+配置里写的是 `MultiConnector`，Ascend 在注册时把它指向 `AscendMultiConnector`。整步保存经父类分发，逐层的等待与保存则由 Ascend 分别转发给子连接器。[注册](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/__init__.py#L74-L88) · [整步保存](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L247-L250) · [逐层等待](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L329-L339) · [逐层保存](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L365-L377)
+
+保存钩子记录设备事件并把任务排给发送线程。**负责等这次设备事件的是发送线程。** 它等完才能读取 P0 的源页。普通设备 KV 路径里，这个函数返回时后台写入可能还没结束。启用传输组时，下一次 `execute_model` 会先调用 `handle_preemptions`，即使这一轮没有发生抢占也会经过这个入口。若 `wait_for_previous_save` 还在等上一批写完，下一轮就可能被拖住。[复用缓冲前的入口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/worker/v2/model_runner.py#L940-L945)
+
+```text
+P0 Worker   execute_model → pre_forward → 模型前向 → finish_forward
+            sample_tokens → post_forward → AscendMultiConnector.wait_for_save
+            → MultiConnector.wait_for_save → AscendStoreConnector.wait_for_save
+            → KVPoolWorker.wait_for_save → current_event.record → add_save_batch
+发送线程     _handle_request → _handle_stored_request → current_event.synchronize
+            → m_store.put → Mooncake 的 batch_put_from_multi_buffers
+                         或 MemCache 的 batch_put_from_layers(COPY_L2G)
+下一步入口   handle_preemptions → wait_for_previous_save → 等上一批保存完成
+```
+
+这也解释了两种看似矛盾的现象。保存的后台阶段有机会与另一路 PD 读取并行，但要等这一份新前缀的读者，必须等可读的发布结果。模型进程若使用了额外的 Host 镜像，保存代码还有直接等待发送队列清空的分支，不能把图里的并行机会照搬过去。[V2 前向前后钩子](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/v1/worker/gpu/kv_connector.py#L206-L235) · [普通和延迟收尾](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/v1/worker/gpu/kv_connector.py#L276-L321) · [记录和入队](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1828-L1848) · [发送线程等事件后写池](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/kv_transfer.py#L1142-L1168) · [再次使用缓冲前的等待](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L466-L474)
+
+<!-- DETAILS: 把 load_async 改为 true，R2 能不能先算第 0 层？ -->
+
+在非逐层分支，调度器把需外部加载的位置数和异步标志一起交出。Worker 把整块请求交给接收线程。V2 在这步没有同步加载需求时，可把启动加载推到前向后的钩子。R2 在等自己的外部 KV 时，调度器有机会安排**其他已就绪请求**。等完成信息回到调度器，R2 才能继续使用这些块。若没有别的工作，异步提交本身填不住这段空白。逐层调度器另把 `load_async` 设为 false，逐层预取靠下面的接收线程和每层事件推进。[异步标志的返回](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L373-L396) · [异步接收任务入队](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1689-L1703) · [逐层设置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L53-L74) · [异步接收后的请求恢复](PD分离系统与KV生命周期.md)
+
+<!-- /DETAILS -->
+
+### 逐层读写的共同部分，提前排队的第 1 层怎么知道能搬了？
+
+先看一个容易追错的入口。普通逐层 Worker 的 `start_load_kv()` 直接返回。任务准备提前到了 `bind_connector_metadata`，真正的发起和等待则在每层 Attention 附近。若只在 `start_load_kv()` 上打点，可能完全看不到那两次 32 KiB 的读回。[绑定时准备层任务](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L481-L514) · [空入口及每步初始化](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L621-L707)
+
+```text
+P 的执行线程   bind_connector_metadata → prepare_layerwise_step
+               → process_layer_data → prepare_sessions → 构造各层读写任务
+第 0 层入口    wait_for_layer_load → _submit_ready_layer_loads
+               → 第 0 层读任务入队，第 1 层读任务带着 load_gate 入队
+接收线程       读第 0 层 → 检查结果 → 唤醒等第 0 层的线程
+计算流         第 0 层进入允许预取的窗口 → 记录设备事件 → 执行计算
+接收线程       等 load_gate 对应的设备事件 → 读第 1 层 → 通知完成
+第 1 层入口    wait_for_layer_load → 等本层完成信号并检查线程异常 → 成功时消费历史
+```
+
+把「可以搬下一层」和「可以算下一层」分开就好懂了。第 0 层只需要自己的旧 K、V。等这些字节到位，计算流进入允许预取的窗口，接收线程便可以搬第 1 层的历史。第 1 层计算还要用第 0 层产出的隐藏状态，所以它得等两件事。预取深度 1 的意思是窗口最多伸到当前层的下一层。它不会让第 1 层提前跳过第 0 层开算。[窗口起止与下一项游标](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1695-L1748) · [每层的实际等待与异常处理](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1806-L1855)
+
+可以在源码里找到三种不同的信号。
+
+| 信号 | 谁发给谁 | 这一步能证明什么 |
+| --- | --- | --- |
+| `layer_load_finished_events[i]` | 接收线程唤醒等第 i 层的执行线程 | 等待可以结束。部分错误分支也会唤醒，收到通知不能证明每个块都有效。 |
+| `AttentionLoadGate` | 当前层的计算流记录事件，负责后续层的接收线程等待它 | 后续层复制可以越过这道门。CPU 已经把任务放进队列时，设备可能尚未到这里。 |
+| `sync_save_events[i]` | 计算侧为第 i 层记录设备事件，发送线程在读取源页前等待 | 当前层可以安全作为写池的数据源。后面还要实际写入，最后提交对象。 |
+
+播放器只走成功分支。若接收线程本身发生致命异常，本层等待处的 `raise_if_failed()` 可以抛错。某个 Mooncake 范围读取返回失败码、某次 MemCache 复制失败，还可能只标记受影响的本地块。上游 V2 汇总传输结果时用 `get_block_ids_with_load_errors()` 取出这些块，交给调度侧处理。排障要同时查完成事件、异常和 `invalid_block_ids`。[等待处的异常](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1836-L1845) · [Mooncake 读取失败](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L932-L950) · [MemCache 复制失败](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L1025-L1041) · [V2 汇总结果](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/v1/worker/gpu/kv_connector.py#L396-L404)
+
+在普通 Attention 的上游包装器里，`maybe_transfer_kv_layer` 把等待放在被包装的注意力调用前，把保存放在调用后。Ascend 的 `forward_impl` 进入 `attention_transfer_window()` 会记录门上的事件。另一些后端通过 `wait_for_kv_layer_from_connector` 在当前层加载返回后记录。具体打点要追正在用的 Attention 后端。上面的时序以普通双层例子解释依赖，后端若还要复用同一片 HBM，接收线程还可能先等旧层保存或槽位释放。[上游 Attention 包装器](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/model_executor/layers/attention/kv_transfer_utils.py#L38-L58) · [Ascend 普通 Attention 窗口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/attention/attention_v1.py#L1394-L1410) · [另一种记录位置](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/attention/utils.py#L671-L707) · [门中的设备事件](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/attention_fence.py#L29-L103)
+
+### Mooncake 逐层，块键相同，怎么只读其中一层？
+
+假设这个教学对象把两层紧密排列，每层先 K 后 V。第 0 层占字节区间 `[0, 32768)`，第 1 层占 `[32768, 65536)`。要把第 1 层装回 P1，同一个键就能定位对象，再给出层内两段偏移和本卡 K9、V9 的目标地址。实际代码根据布局构造偏移数组，遇到间隙会拆段。这里的 `session` 指一次围绕对象的读写会话。
+
+| 时点 | Mooncake 的代码做了什么 | 此时能继续做什么 |
+| --- | --- | --- |
+| R1 准备 | `BlockKeyDataPlane` 为尚缺的块调用 `batch_put_start`，后端打开 `batch_put_session_start` | 分到本次写入的空间，其他请求仍不能把半成品当完整前缀。 |
+| R1 写层 | `_submit_layer_save` 记录事件，发送线程在 `_handle_range_request` 等事件，再调 `batch_copy_put` 写本层范围 | 第 0 层发送可与第 1 层计算重叠。某键的范围写失败时，发送线程会尝试撤销该键。 |
+| R1 发布 | 到达最后一个所需层，仍成功的键进入 `batch_commit → batch_put_session_end` | 成功提交后才可供后续 R2 查到。同一块跨两层只需这一次完整发布。 |
+| R2 取层 | `batch_get_start` 开读会话，接收线程逐层调用 `batch_copy_get → batch_get_into_multi_buffer_ranges` | 第 0 层按自己的完成信号开算。最后一层所需读取结束，`finish_sessions` 关闭 GET 会话。 |
+
+底层调用中，PUT 传的是对象内的目的偏移，GET 传的是对象内的源偏移。看到它们传入的本卡指针不同，只要键、布局和范围匹配，两个 P 就能在各自的本地页里得到同样的 KV。[单组会话的创建与清理](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/block_key.py#L78-L194) · [范围写与提交](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L619-L668) · [范围读、预取门与错误唤醒](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L917-L1007) · [两组 session 和 range 接口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L752-L809)
+
+### MemCache 逐层，既然有了地址，为何还要拿读租约？
+
+假设 P1 先查到一个副本的地址。它准备先读第 0 层，隔一段时间才读第 1 层。如果池子在此期间把原来的位置分配给别的对象，P1 拿着旧地址就无法保证读到原来的内容。租约是后端在约定期限内提供的读保护。GVA 是全局虚拟地址，指向池内数据。K9、V9 仍是 P1 的本地目标。要让当前层真正可用，还需完成从全局到本地的复制。
+
+```text
+R1 写    GvaDataPlane.prepare_sessions → _alloc_gvas_for_save → batch_alloc
+         普通层 save_kv_layer → _submit_layer_save → 发送线程等本层设备事件
+         → _copy_gva_layers → batch_copy(GVA, 本卡地址, 长度, 0)
+         → 该键所需写入齐备 → batch_write_finish
+R2 读    _prepare_load_gvas → _lease_step_load_gvas → _lease_load_gvas
+         → batch_add_lease → batch_get_key_info → 构造各层的地址向量
+         接收线程 → _copy_gva_layers → batch_copy(GVA, 本卡地址, 长度, 1)
+         → 本层完成信号 → 对应 Attention 消费
+收尾      get_finished → 排空依赖读保护的传输 → batch_remove_lease
+```
+
+这里选 Worker 持有读租约的成功分支。方向 0 是本地写向全局（L2G），方向 1 是全局读到本地（G2L）。同一个 `_copy_gva_layers` 名字同时出现在发送类和接收类里，跟栈时要看线程和方向。第 0 层写完后，其他请求还不能把这段数据当作完整块。代码将需报告写完成的键放到最后一个相关任务上，并在报告前检查各次复制结果。若一次发布调用没收到成功响应，调用方还要考虑远端可能已经发布，不能直接删键。[分配、租约与地址取得](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/gva.py#L458-L626) · [发送与发布](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L762-L817) · [接收与方向参数](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L1040-L1119) · [收尾处的读保护](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L626-L645)
+
+**末层还有多少计算可以盖住写入？** 切到播放器的 R1、MemCache、逐层，把每次传输设成 1 格。第 1 层从 4 算到 6。普通 Attention 先执行 `reshape_and_cache` 把这一层的新 KV 写到显存，再进入 `attention_transfer_window`。本例假定入口在边界 5。此时末层计算还没结束，但发送线程只要等写 KV 的设备事件满足，就能读取这些字节。第 0 层刚好在 5 写完，末层的 32 KiB 就能从 5 写到 6，和剩下的计算重叠 1 格。再用 1 格报告写成功，到 7 才可读。换成 Mooncake 逐层，这个提前提交的分支关闭，图里末层从 6 写到 7，到 8 才提交完。
+
+为什么慢写时两条线又一样了？把 1 格改成 3 格。MemCache 依然在 5 提交，但第 0 层要写到 7。末层开始传输的时刻取决于源数据就绪与发送线程空闲两者中更晚的一个，所以仍从 7 开始，10 结束，11 发布。**提前提交了任务，未必提前搬到字节。**
+
+沿代码看，`_enable_early_tail_save` 要求 MemCache 逐层、强制 eager、各层 KV 来源独立。最后一个本地层还需有实际写任务、允许写入且不属于递归层。`wait_for_layer_load` 安装 `on_attention_enter` 回调，窗口触发 `_submit_tail_save_at_attention → _submit_layer_save`。普通 `save_kv_layer` 随后再来，会通过 `_attention_saved_layers` 去重。切换注意力后端时还要确认它确实进入这个窗口。[启用条件](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L122-L128) · [挂回调](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1856-L1864) · [先写缓存](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/attention/attention_v1.py#L1492-L1508) · [进入计算窗口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/attention/attention_v1.py#L1394-L1410) · [调用回调](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/attention_fence.py#L92-L103) · [提交与去重](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1619-L1643)
+
+还有一次等待发生得更早。该版本的 MemCache 逐层调度器会把有块哈希的查找交给线程池。查询还没返回时，`get_num_new_matched_tokens` 可以交回 `(None, False)`，请调度器稍后再问。若本地已算长度没变，才可沿用这次结果。这里还没有 GET 进本卡的字节。即使查找可以和其他调度工作同时进行，当前层加载事件仍然要等。[异步查找及本地长度复核](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/gva.py#L98-L146)
+
+<a id="pool-pd-critical"></a>
+### 如果 D 也从池里拿这次请求，等待会移到哪里？
+
+先沿播放器里的直连走。P1 完成后，`request_finished` 提供源块和端点，代理把交接信息发给 D1。D1 的接收端调用 `batch_transfer_sync_read`，把 P1 的 KV 直接拉入目标页，完成后通过控制消息通知 P。Store 的前缀发布和这条 READ 的完成有各自的条件。此时即便 P 是按层写池，D1 也没有因此提前拿到本次请求的第 0 层。[P 的交接参数和块保留](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2062-L2145) · [D 组织整页读取](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1025-L1095) · [完成信号](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1537-L1569)
+
+D1 收到两页，能直接从位置 129 生成吗？这里代理仍把原来的 129 个输入交给 D1。KV 页保存各层访问历史用的 K、V，下一词的概率还需要末位置前向得到的 logits。按本例的普通 Attention、异步全命中、无额外窗口重放条件，调度器在接收完成后将已算进度从 129 退回 128。D1 以位置 0～127 为历史，重新计算位置 128 的 `500`，D0 对 R1 则重算 `100`。第二页确实参与过传输，末位置仍要计算一次。图中 D 的一格专指这段计算，忽略调度排队。[满命中时的进度修正](https://github.com/vllm-project/vllm/blob/459c48f0/vllm/v1/core/sched/scheduler.py#L4131-L4145) · [同一请求在调度器里的恢复过程](PD分离系统与KV生命周期.md)
+
+再换成实验性的 MemCache `LayerwisePoolConnector`。现在 D 的数据源变成了池，P 的发布就进入交接的必经路径。P 若用逐层模式，层写可以提前排给发送线程。P 若用非逐层模式，完整对象的复制集中在收尾阶段。**两种配置都要等交接所需对象发布完成。** 对这次 PD 接收，D 按请求恢复所需对象。即使有后台线程，能与此时读取重叠的是 D 正在服务的其他请求，当前新请求要等各 rank 都恢复好。
+
+```text
+P   PoolPDWorker.prepare → 为完整块和尾部做计划
+    逐层时 save_layer → SharedPoolTransfer.save_layer → 发送线程
+    wait_for_save → PoolPDWorker.finish → finish_step → 完成整块和尾部发布
+代理 转交 pool_pd_handoff_id、协议和长度
+D   start_load → 交给接收线程或在本线程调用 _restore
+    → _plans → backend.get → 核验每个返回值 → take_results
+    → 必需 rank 全部完成 → 重算末输入位置 → 继续生成
+```
+
+以 129 个输入、D 显存全冷为例，D 预先恢复前 128 个位置，两层合计 64 KiB，跳过只有一个位置的尾对象。若改成 130 个输入，先恢复的范围变为 129 个位置，这次读计划包含尾对象。实现会把需要的对象完整取回，尾对象按有效尾长 2 构建。**要先覆盖多少个位置、实际读了多少个对象、最后重算哪个位置**，这三件事需要分开看。更复杂的模型还要检查有状态组件和草稿缓存。[两种写入方式的收尾](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L795-L858) · [尾对象的选择](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L35-L121) · [接收、整对象检查和发布](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L134-L223) · [两端配置](#pool-handoff)
+
+### 只增加一个输入位置，D 多读多少？
+
+把刚才的交接暂停在 D 已分配接收页的时刻。假设两边各用两个张量并行分片，记为 A、B。它们分别保存不同的 KV 头。这里的 A、B 只标分片，不指开头的两台主机。为方便计算，每个分片仍取两层、每层每个位置 256 B，普通稠密 KV，无压缩、无复制，完整块长 128。P 冷算一次，D 从零恢复。这次 `store_tp_size=2`，两端 TP 都是 2，P 使用 eager。池内交接有自己的共享布局，前一个播放器的预取深度与末层提前提交都不带入。[共享布局校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L122-L154) · [逐层入口和交接分工](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/connector.py#L145-L184)
+
+<!-- POOL_HANDOFF_CLOCK -->
+
+按一个分片算，完整块是 `128 × 2 × 256 = 65,536 B`。尾对象只保存有效部分。P 和 D 要做的决定不同。P 按算出的长度写，D 看重算末位置之前还缺哪些对象。[按每个头的有效位置截取尾部](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_layout.py#L501-L534)
+
+| 输入长度 | P 每个分片写入 | D 需要的历史 | D 每个分片实际读取 | D 两片合计 |
+| --- | --- | --- | --- | --- |
+| 129 | 完整块加 1 个位置，65,536＋512＝66,048 B | 0～127 | 只取完整块，65,536 B | 131,072 B |
+| 130 | 完整块加 2 个位置，65,536＋1,024＝66,560 B | 0～128 | 取完整块和尾对象，66,560 B | 133,120 B |
+
+为什么一个分片多读了 1,024 B，明明只多需要位置 128 的 512 B？`_plans` 先判断 `receive_end > complete × chunk_size`。输入长 130 时，左边是 129，右边是 128，必须取尾对象。键里的尾长是 2，这个对象含位置 128、129。随后 `_restore` 检查各段从偏移 0 开始连续覆盖整个对象，才把地址与长度交给 `backend.get`。所以末位置的 512 B 也读到了，D 仍要重新算它。按两个分片汇总多读 `2 × 1,024 = 2,048 B`，这里只加数据载荷。[选择尾对象](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L99-L119) · [读完整对象与日志字节数](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L172-L201)
+
+再按刻度走一遍。固定每层计算 2 格、逐层写每层 2 格。P 在 2～4 算第 1 层时，后台传第 0 层。4～6 写第 1 层，收尾要等发送队列排空。再用一格表示完整块和尾对象的发布，到 7 才能交接。非逐层算到 4 才进入整步保存，这里给完整块复制及发布 3 格、尾对象复制及发布 2 格，到 9 才能交接。两种演算的复制与收尾合计都按 5 格，差别来自哪一段能和计算同时做。为了单看依赖，两个输入长度沿用相同的假设时长。这里重新从 P 开算计时，刻度与前一播放器分别起算。[逐层提交和整步排空](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L795-L859) · [完整块之后的尾对象](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L208-L224) · [发布后产生交接信息](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/scheduler.py#L197-L224)
+
+选逐层，代理从 7 到 8 转交信息。D 的 A 分片在 10 完成，B 在 12 才完成。在 10 暂停，状态栏显示「D 就绪 1 / 2」。A 手里已经有两层数据，但这条请求还缺 B 的那部分头，必须等到 12。图中 8～10 的「D 其他」表示后台接收期间有机会继续算已就绪的请求。把 `background_pd_receive` 关掉，`_restore` 会回到当前执行线程，原本能同时做的工作就受到了限制。`load_async=false` 是共享池对普通读的配置要求，D 的 PD 接收线程另由 `background_pd_receive` 控制。[选择接收线程](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/connector.py#L66-L73) · [同步与后台两条入口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L155-L170) · [回收接收结果及取消](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L242-L262) · [所有分片完成后准入](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L179-L189)
+
 ## 逐层传输与 Decode 端暂存
 
-前面的 64 KiB 按整页统计。模型有多层时，P1 还可以按层把 KV 交给 D1。假设 D1 已经准备好目标页。P1 写好第 1 层可发送的 KV 后就可以提交传输，继续算后面的层。这样有机会缩短最后一层算完后的交接等待。Ascend 主干已有实验性的 Mooncake V2 逐层推送，D 等本次交接所需的发送端完成后才报告就绪。若前缀副本在 A 段，P1 从 A 读前缀仍走 rH2D。[Ascend 已合入的逐层推送 PR](https://github.com/vllm-project/vllm-ascend/pull/20940) · [两端的完成条件](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L65-L126)
+回到本章最初的单层口径，两页直连共 64 KiB。模型有多层时，P1 还可以按层把 KV 交给 D1。假设 D1 已经准备好目标页。P1 写好第 0 层可发送的 KV 后就可以提交传输，继续算后面的层。这样有机会缩短最后一层算完后的交接等待。Ascend 主干已有实验性的 Mooncake V2 逐层推送，D 等本次交接所需的发送端完成后才报告就绪。若前缀副本在 A 段，P1 从 A 读前缀仍走 rH2D。[Ascend 已合入的逐层推送 PR](https://github.com/vllm-project/vllm-ascend/pull/20940) · [两端的完成条件](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L65-L126)
 
-**池化本身也可以逐层。** 现在只看 P0 写入共享 DRAM、P1 读回前缀这一段。给 SQL 例子添上第二层普通 Attention。固定一个缓存组、一个流水线阶段、一个存储 rank，两层各有 32 KiB 的前缀 KV。逐层 Store 路径给这个完整块建一个对象，按各层自己的字节范围写入。P0 写完第 0 层的 32 KiB，另一层还没写，P1 此时查这个对象会怎样？只有等两层写入并成功提交，这个 64 KiB 的块才会作为可复用的命中返回。实际偏移来自各层缓存布局。[对象组织与完整提交](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L43-L84)
+**池化本身也可以逐层。** 现在只看 P0 写入共享 DRAM、P1 读回前缀这一段。回看上面两层普通 Attention 的 SQL 例子。固定一个缓存组、一个流水线阶段、一个存储 rank，两层各有 32 KiB 的前缀 KV。逐层 Store 路径给这个完整块建一个对象，按各层自己的字节范围写入。P0 写完第 0 层的 32 KiB，另一层还没写，P1 此时查这个对象会怎样？只有等两层写入并成功提交，这个 64 KiB 的块才会作为可复用的命中返回。实际偏移来自各层缓存布局。[对象组织与完整提交](https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L43-L84)
 
 <!-- MOBILE_FIGURE: ![逐层写入与提交的先后关系，窄屏版](../dist/assets/pool-layer-commit-mobile.svg) -->
 ![同一前缀块的两层先后写入。左侧 P0 生产 KV，中间的 Store 在整个对象提交后才向查询方报告命中。右侧 P1 按层读回，每层 Attention 等待本层 KV 到卡。箭头表示依赖，行距不表示用时。](../dist/assets/pool-layer-commit.svg)
@@ -698,7 +897,7 @@ P、D、Proxy 各独立监听；Meta metrics 的 8300 也单独保留。请求�
 <a id="pool-handoff"></a>
 ### 要让本次 PD 也经过 MemCache，两个模型进程怎么配？
 
-先完成 MemCache 的 MetaService、容量提供者和两个引擎的零容量客户端配置。在源码快照 `c8c0106b`，两端直接选择 `LayerwisePoolConnector`，替换普通「P2P 直连＋共享前缀」的两个子项。下面固定 P、D 均为 TP8、PP1，两个方向的上下文并行度都是 1，同一模型权重和缓存布局，使用这个源码配套的 ModelRunnerV2。把各自 JSON 交给本机 `--kv-transfer-config`。本例让 P 加 `--enforce-eager` 按层发布，D 用整批方式恢复。连接器名中有 Layerwise，读写两端仍可分别选择整批或逐层模式。[实际参数校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L87-L152) · [部署约束与所需上游接口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L175-L201)
+先完成 MemCache 的 MetaService、容量提供者和两个引擎的零容量客户端配置。在源码快照 `c8c0106b`，两端直接选择 `LayerwisePoolConnector`，替换普通「P2P 直连＋共享前缀」的两个子项。下面固定 P、D 均为 TP8、PP1，两个方向的上下文并行度都是 1，同一模型权重和缓存布局，使用这个源码配套的 ModelRunnerV2。把各自 JSON 交给本机 `--kv-transfer-config`。本例让 P 加 `--enforce-eager`，按层复制、收尾时发布。D 按请求恢复本次交接所需的对象。连接器名中有 Layerwise，D 的 PD 接收依然要等各分片都完成。可以回到[两个 D 分片的演算](#pool-handoff-clock)看准入条件。[实际参数校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L87-L152) · [部署约束与所需上游接口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L175-L201)
 
 ```json
 {"kv_connector":"LayerwisePoolConnector","kv_role":"kv_producer",
@@ -740,5 +939,20 @@ P、D、Proxy 各独立监听；Meta metrics 的 8300 也单独保留。请求�
 | 容量提供者与 P1 Worker | 相同的键、所在段、每个 rank 的目标地址与长度、GET 完成，随后才有消费本层的 Attention | 查到对象但加载失败，要看对象是否在等待期间被淘汰、注册范围与布局是否匹配。元数据查询本身不会填满目标页。 |
 | P 和 D 的 PD Worker | 本次请求的交接标识、发送端点、双方页表或池中对象、接收完成集合 | D2D 看目标显存。D2rH 先找 D 端 Host 就绪，再找同机 H2D 完成。经池交接则查 P 发布、D 各 rank 恢复和尾对象。 |
 | 设备与网络 | 依实际链路区分同机搬运、跨机存储流量、跨机 PD 流量；逐项和预期字节账对照 | 压测响应、批量 API 次数、网口总字节都不能单独说明某一页去了哪。绑定请求与对象时同时保留时间窗、rank、进程及设备。 |
+
+### Trace 里两条彩带挨得很近，真的重叠了吗？
+
+拿播放器的慢读 R2 做一次标注练习。只在同一条、时钟统一的记录上算。记第 0 层可与预取并行的计算区间为 `[5,7)`，第 1 层实际读入为 `[5,8)`。两段共同覆盖的长度是 `max(0, min(7,8) − max(5,5)) = 2` 格。再假设读取任务仍在 5 入队，复制却因为发送端忙，到 6 才开始，9 才结束。此时共同覆盖只剩 `7−6 = 1` 格。若计算在 7 就需要下一层，留在关键路径上的等待从 1 格变成 2 格。拿入队时间当复制开始时间，这一格差别就消失了。
+
+实机上可以按下表给同一个请求补打点。表中的函数用来定位代码，各后端的默认日志未必包含全部时间。只有 CPU 侧的调用起止时，能量出调用占用的区间。要计算设备拷贝与计算实际重叠多少，还需要能识别对应工作的设备或传输引擎事件。
+
+| 想解释的空档 | 沿着哪个调用找 | 还要配对哪条记录 |
+| --- | --- | --- |
+| 非逐层读之前为什么空着 | P 的 `_wait_for_block_zeroing_before_get` 进入、退出，再记 `m_store.get` 进入、返回 | 同一计算流此前的任务、接收地址与返回码。把 GET 之前的同步单独计时。 |
+| 第 1 层提前排了队，为什么仍等 | 第 0 层记录 `AttentionLoadGate`，接收线程越过事件，开始读取，到 `layer_load_finished_events[1]` 置位 | 第 1 层的等待入口与退出、设备实际传输、首个消费旧 KV 的算子。若进入等待时已经完成，读取再长也不等于这一层阻塞了同样久。 |
+| 写池没拖住当前请求，下一批却慢了 | 发送入队、源页事件满足、写入结束、发布成功，接着查下一轮 `wait_for_previous_save` | 上一批仍未完成的保存任务。普通逐层入口也会等上一轮，具体追到 `_wait_for_final_layer_save` 排空发送队列。[逐层准备](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L676-L684) · [上一轮保护](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1565-L1572) · [等待末层](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1895-L1903) |
+| D 看上去读完了，为什么还没算 | 直连对齐 READ 成功和接收通知。经池对齐每一片 `Pool PD GET` 的对象数、字节和状态 | 最慢分片何时成功、调度器何时收到完成集合、何时真正选中该请求。若全部完成后还在排队，后半段要查调度。 |
+
+实测先固定一种后端、同一类 PD 交接，分开跑 R1 冷写和 R2 命中。对照组用整块同步读，实验组改为逐层并记录关联的预取配置。比较后端时另开一组，固定读写模式和放置位置。每次重新准备缓存初态，先核对两组的命中长度、输出与读写字节，再比较耗时。若切换配置连对象格式也变了，要分别建池或隔离命名空间，避免把一组的冷启动和另一组的热命中放在一起比较。
 
 如果目标是评价速度，保持模型、硬件、请求到达、P/D 路由和初始缓存一致。先在关闭 profiler 时重复跑相同负载，分别报告首次写入和已热前缀的 TTFT、后续 ITL、吞吐及失败数。再取两端同轮的设备 Trace、池侧事件与网口计数，区分 P 等 GET、D 等首跳及等 H2D。两机时钟未校准时，各用自己的相对时间轴，按请求与完成信号连依赖。本章新增配置和字节播放器依据公开源码与可复算输入，尚未取得对应拓扑的同条件跨机 Trace 或服务性能结果。[同条件采样与服务指标对照](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/README.md#特性前后对照的固定流程)

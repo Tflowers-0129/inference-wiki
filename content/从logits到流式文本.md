@@ -20,7 +20,11 @@ OpenAIServingCompletion.completion_stream_generator：取文本增量，写出 S
 
 R 的提示词刚好处理完。在这条单卡路径上，Runner 用 `input_batch.logits_indices` 取末层隐藏状态中要预测的行，然后用 `model.compute_logits` 做词表投影。R 在批次中占哪一行，决定取谁的上下文。词表的每一列则对应一个可能的下一 Token。一行可以有成千上万个分数，这次普通采样只从中选出一个 ID。[选行、投影与采样](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1607-L1648) · [第二章的三行 logits 与有效输出](从一轮调度到一次前向.md)
 
+假设提示词只有 5 个位置，编号 0～4，恰好在一轮里全部算完，末层交来 5 行向量。R 接下来要的是**读完位置 4 之后**的第一个新 ID。因此本例取 `logits_indices=[4]`，从 5 行中拿最后一行给词表投影（LM Head）。若向量有 H 个数、词表有 V 项，选行前是 `[5,H]`，选行后是 `[1,H]`，投影后是 `[1,V]`。下标 4 指上下文算到了哪里，后面的 11380 指这个上下文下哪一列候选被选中。[Runner 的普通选行分支](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1613-L1643) · [词表投影的输入与权重](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/logits_processor.py#L136-L178)
+
 先让整张词表只有三个候选有有限分数，其余都视作负无穷。三个可选 ID 是 11380（`OK`）、15285（`NO`）和 30（`?`），本行分数依次取自然对数 `[ln 6, ln 3, ln 1]`。没有重复惩罚、语法限制或其他分数修正。同一行交给两条使用不同采样参数的请求，结果可以不同；V2 通过 `expanded_idx_mapping` 把每一行对应到该请求的参数，并取这一行在请求中的位置。[逐请求采样状态与行映射](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/sampler.py#L93-L109) · [取位置与映射](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/sampler.py#L134-L163)
+
+这三个分数可以由一次很小的矩阵乘产生。把位置 4 的隐藏向量缩小成 `[1,2]`，给 `OK`、`NO`、`?` 三个候选各放一行权重，依次是 `[ln 2, (ln 3)/2]`、`[ln 3,0]`、`[0,0]`，没有偏置。第一个点积是 `1×ln 2+2×(ln 3)/2=ln 6`，后两个是 `ln 3` 和 0。这里用自然对数来造容易手算的分数；实际模型从权重文件读系数。分数 0 仍有机会被选中，因为它取指数后是 1。把一个候选过滤为负无穷，取指数后才是 0。
 
 ## 温度、top-k 和 top-p 各改了什么？
 
@@ -41,6 +45,8 @@ R 的提示词刚好处理完。在这条单卡路径上，Runner 用 `input_bat
 ### 已经有概率，这一轮到底选哪个 ID？
 
 固定这行分数，先看一张纸上怎么抽。按 `SamplingParams` 的默认温度和筛选参数（`T=1, top_k=0, top_p=1`），三个候选的概率是 [0.6,0.3,0.1]。把 [0,1) 依次划给 `OK`、`NO`、`?`，分界点是 0.6 和 0.9。现在 R 把 `top_p` 改成 0.75，留下的两个区间变成 [0,2/3) 和 [2/3,1)。同样拿到均匀随机数 0.63，按第一组区间会选 `NO`，按第二组会选 `OK`。无论用哪组，一个随机数最终只选一个 ID。[采样参数的默认值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/sampling_params.py#L302-L319)
+
+也可以把它画成 100 张等可能的签。原来有 60 张写着 OK、30 张写着 NO、10 张写着问号。过滤掉最后 10 张，还剩 90 张，OK 仍有 60 张，所以抽到它的机会变成了 `60÷90=2/3`。这里的 0.75 只决定在哪一个候选处停下。保留的完整候选一共占原概率的 0.9，随后用这个 0.9 当分母。
 
 回到实际的 GPU ModelRunnerV2。给 R 显式设 `seed=2`，使用 FP32 的 Gumbel 分支。假设提示词占位置 0～4，取位置 4 的 logits 预测位置 5。Runner 查到这行所属请求，先按 R 的参数筛选，再给**每个候选 ID** 生成自己的伪随机数 `U`。内核把它变成扰动 `g = −ln(−ln(1−U))`，最后选“筛选后的分数 + g”最大的 ID。下面给出这次的 U 和用自然对数复算的近似值。纸上的 0.63 解释概率区间，表里的三个 U 对应 GPU 的取样方法。[种子与融合采样的分支条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/sampler.py#L301-L355) · [按种子、位置和 ID 生成 U](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/gumbel.py#L97-L125) · [FP32 扰动与最大值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/gumbel.py#L182-L205)
 
@@ -80,7 +86,11 @@ print(sum(draw(seed, 4, {11380: 6, 15285: 3}) == 11380 for seed in range(600))) 
 
 <!-- /DETAILS -->
 
+<!-- DETAILS: 想看概率证明时，再把三个候选想成三只钟 -->
+
 为什么比较加了噪声的分数，抽中 `OK` 的机会恰好是 2/3？可以把同一运算改写成比较两只钟。设权重为 w，给每个候选独立抽 U，令它在 `t = −ln(1−U)/w` 时响。刚才比较的分数正是 `−ln(t)`，分数最大就等于响得最早。这只钟到 t 还没响的概率是 `exp(−w·t)`。用权重 6 和 3 同时开两只钟，`OK` 先响的概率为 `∫₀^∞ 6·exp(−6t)·exp(−3t) dt = 6/(6+3) = 2/3`。放回权重为 1 的第三只钟，分母就回到 10。这是对独立均匀随机数的概率推导。[Gumbel-max 的分类采样公式](https://arxiv.org/abs/1611.01144)
+
+<!-- /DETAILS -->
 
 实际记录怎么验证这个 2/3？固定同一个前缀、同一行 logits 和同一套筛选参数，每次重新抽样，统计这个预测位置上 `OK` 的次数除以抽样次数。独立抽 600 次，期望得到 400 个 `OK`。上面的 CPU 代码遍历种子 0～599，实际得到 394 个 `OK`、206 个 `NO`。如果每次都用同一显式 seed、位置、候选 ID 和相同分数，在这里会复用同一套扰动。批次中 R 从第几行取到自己的 seed 由 `expanded_idx_mapping` 决定。下一次前向，输入位置从 4 变成 5，扰动的键也随之改变，模型还会读入刚选出的 `OK`，算出新的一行分数。把整段回答中所有位置的 `OK` 加起来，测到的是另一组上下文混合后的频率。重放整段输出时还须固定模型计算和采样后端。[请求种子的写入](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/states.py#L41-L58) · [取本行的输入位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/sampler.py#L134-L159) · [内核取请求种子和位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/sample/gumbel.py#L231-L269)
 
@@ -123,6 +133,20 @@ for ids in ([11380, 36, 8575], [163, 234, 104]):
 ![请求依次采到 OK、E、ND。停止串 END 跨两轮才拼齐，第一轮没有可发字符，第二轮发 O，第三轮截断并发 K。](../dist/assets/sampling-stop-output.svg)
 
 第二轮累计文本是 `OKE`，保留最后两字符 `KE` 后，最前面的 `O` 才首次可以发出。第三轮识别出从字符偏移 2 开始的 `END`，完整可见文本变为 `OK`。上次已经发过 `O`，所以本次只发 `K`。若去掉文本停止串，缓冲长度会变成零，第一轮即可把整个 `OK` 发出去。要对照这两个条件，只看第一个模型前向的耗时还不够。
+
+### 模型已走到哪里，解码器又放行了几个字符？
+
+把前向、KV 和文本放在同一张表里。以下仍取提示词占位置 0～4、普通单步生成的三轮，只记每次前向已经写好的有效 KV，省去下一轮预留和停止后回收。
+
+| 本轮真正送入模型的内容 | 前向后已写 KV 的位置 | 本轮采到的下一位置与 ID | 检查停止串后可公开的全文 | 此前已发字符数 → 本轮发出 |
+| --- | --- | --- | --- | --- |
+| 5 个提示词位置 | 0～4 | 位置 5，11380（OK） | 空，保留 OK | 0 → 空 |
+| 位置 5 的 OK | 0～5 | 位置 6，36（E） | O，保留 KE | 0 → O |
+| 位置 6 的 E | 0～6 | 位置 7，8575（ND） | 截去 END，留下 OK | 1 → K |
+
+第二轮的模型之所以能读到完整的 OK，是因为模型使用上次采到的 **ID**，不必等客户端看见字符。第三轮结束时，这三次前向已经选出 3 个输出 ID，只有前两个作为新输入参加了后续前向。表中第三次前向还没有替 ND 写 KV。即使执行器提前准备下一轮，文本端因为命中停止串而决定给用户的可见全文仍是 OK。
+
+源码里的 `_last_output_text_offset` 保存上一次已经交出的字符数。第二轮的文本长度为 3，保留 2 个，能交出的右边界是 `3−2=1`，取 `"OKE"[0:1]` 得 O。第三轮先把停止串截掉，变成长度 2 的 OK；请求结束后保留长度归零，取 `"OK"[1:2]` 才得到 K。若每轮把全部可见文本都追加到界面，第二轮追加 O、第三轮又追加 OK，最终会错误地显示 OOK。[截断文本与保留 ID 的位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/detokenizer.py#L132-L155) · [按偏移取文本增量](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/detokenizer.py#L161-L176)
 
 ## EOS、文本停止串和最大输出长度分别由谁处理？
 

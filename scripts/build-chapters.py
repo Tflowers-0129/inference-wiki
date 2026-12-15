@@ -95,6 +95,9 @@ def figure(alt, reference, mobile_reference=None):
 
 
 LAB_FRAGMENTS = {
+    '<!-- POOL_HANDOFF_CLOCK -->': 'pool-handoff-clock.html',
+    '<!-- POOL_TIMELINE -->': 'pool-timeline.html',
+    '<!-- GRAPH_REPLAY -->': 'graph-replay.html',
     '<!-- POOL_TRANSFER -->': 'pool-transfer.html',
     '<!-- POOL_ROUTING -->': 'pool-routing.html',
     '<!-- GOODPUT_LAB -->': 'goodput-lab.html',
@@ -253,7 +256,8 @@ def render_markdown(source, key):
 
 # Each lab is loaded only on its own chapter. Script order matters for step controls.
 CHAPTER_LABS = {
-    'kv-pooling': ('pool-transfer', '逐跳对照 KV 的流向和字节', ['lesson-steps.css', 'lesson-steps.js', 'pool-transfer.css', 'pool-transfer.js']),
+    'graph-mode': ('graph-replay', '逐步回放同一张四行图', ['lesson-steps.css', 'lesson-steps.js', 'graph-replay.css', 'graph-replay.js']),
+    'kv-pooling': ('pool-transfer', '逐跳对照 KV 的流向和字节', ['lesson-steps.css', 'lesson-steps.js', 'pool-transfer.css', 'pool-transfer.js', 'pool-timeline-model.js', 'pool-timeline.js']),
     'speculation': ('rejection-lab', '逐次提议、接受与校正', ['rejection-lab.css', 'rejection-lab.js']),
     'context-parallel': ('cp-merge', '逐步归并一行 Attention', ['lesson-steps.css', 'lesson-steps.js', 'cp-merge.js']),
     'pd-disaggregation': ('pd-recovery', '逐步看坏页与请求恢复', ['pd-recovery.css', 'pd-recovery.js']),
@@ -320,10 +324,10 @@ def build_chapters():
             next_link = '<a href="sparse-offload.html">继续：稀疏 KV 卸载与 HiSparse →</a>'
             action = '<a class="primary-button" href="#kv-cache-layouts-3">跟一个 Token 找到它的 KV 页 →</a><a class="text-button" href="#kv-cache-layouts-7">按后端查缓存形状 ↓</a>'
         elif key == 'kv-pooling':
-            player_links = '<a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV</a><a href="#pool-prefix">三块前缀能接上几块？</a><a href="#pool-routing">排队、远端取回或重算</a>'
+            player_links = '<a href="#pool-timeline">四种存取时序与等待</a><a href="#pool-handoff-clock">P 发布与 D 分片接收</a><a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV</a><a href="#pool-prefix">三块前缀能接上几块？</a><a href="#pool-routing">排队、远端取回或重算</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("pool-walk.css")}"><script defer src="{asset_url("pool-walk.js")}"></script><link rel="stylesheet" href="{asset_url("pool-routing.css")}"><script defer src="{asset_url("pool-routing.js")}"></script>'
             next_link = '<a href="quantization.html">继续阅读量化推理 →</a>'
-            action = '<a class="primary-button" href="#kv-pooling-1">查看两台机器的共享 KV 池 →</a><a class="text-button" href="#pool-walk">两次 SQL 补全怎样复用前缀 KV ↓</a>'
+            action = '<a class="primary-button" href="#kv-pooling-1">查看两台机器的共享 KV 池 →</a><a class="text-button" href="#pool-timeline">四种存取时序与等待</a><a href="#pool-handoff-clock">P 发布与 D 分片接收</a><a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV ↓</a>'
         elif key == 'quantization':
             player_links = ''
             extra = ''

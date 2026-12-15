@@ -31,6 +31,19 @@
 
 AllGather 负责收集输入；ReduceScatter 把各 rank 的专家贡献相加，再把每组输入对应的结果交回原 rank。没有选中本地专家的行，在本 rank 的贡献为零。
 
+把开头的 `x_i` 放在 rank 0 的第 3 行，每个 rank 十行，拼接后它仍在全局第 3 行。rank 1 的本地第 3 行则对应全局第 13 行。合并时得让四个 rank 都对准**全局第 3 行**，否则就会把两条输入混起来。
+
+设 `w2=0.75`、`w5=0.25`，只看输出第一列，E2 算出 10，E5 算出 2。沿这一列看四个 rank 的贡献。
+
+| 这行到达谁 | 本地哪个专家会算它 | 归并前，全局第 3 行的第一列 |
+| --- | --- | --- |
+| rank 0 | E0、E1 都没被选中 | 0 |
+| rank 1 | E2 | `0.75×10=7.5` |
+| rank 2 | E5 | `0.25×2=0.5` |
+| rank 3 | E6、E7 都没被选中 | 0 |
+
+Reduce 这一步在对应位置加出 `0+7.5+0.5+0=8`。Scatter 再按每十行一段分结果，0～9 行归 rank 0，所以 8 回到了它的第 3 行。这里把一次 ReduceScatter 的数学效果分开讲，实际可以只调用一次集合通信。rank 0 对这行的本地贡献为零，照样需要参加通信才能拿到自己的结果。
+
 ```text
 AllGather 输入与路由信息
   → 按本地专家筛选、排序和分组计算
@@ -52,7 +65,7 @@ AllToAll 类路径先按专家所在的 rank 整理输入，只发给需要它�
 
 因此，两条路线要同时比较传输量与重排、计数的开销。AllGather 的集合操作规整，但会让没有选中本地专家的行也到达本 rank；定向交换减少这类副本，却需要处理不规则路由。哪条更快，不能只凭通信名称下结论。
 
-**跟一行激活从 rank 0 出发，再回到原行。** 先在选中 AllToAllV 的每个 worker 上找到同一个入口 `MoECommMethod.fused_experts()`。这里使用 `TokenDispatcherWithAll2AllV`，下列三步在各 rank 都会执行。同一个 rank 的函数按顺序返回，跨 rank 的交接发生在通信调用里。[入口与专家计算分支](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/moe_comm_method.py#L136-L186) · [AllToAllV 选择的 dispatcher](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/moe_comm_method.py#L273-L286)
+**跟一行激活从 rank 0 出发，再回到原行。** 这次把第二个目标从 E5 换成 E3，让两个目标都在 rank 1。这条新输入叫 A。先在选中 AllToAllV 的每个 worker 上找到同一个入口 `MoECommMethod.fused_experts()`。这里使用 `TokenDispatcherWithAll2AllV`，下列三步在各 rank 都会执行。同一个 rank 的函数按顺序返回，跨 rank 的交接发生在通信调用里。[入口与专家计算分支](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/moe_comm_method.py#L136-L186) · [AllToAllV 选择的 dispatcher](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/moe_comm_method.py#L273-L286)
 
 1. `token_dispatch()` 读源端的 `topk_ids`。例如 A 的两个目标 E2、E3 都在 rank 1，rank 0 的 A 会展开成两行，跟其他行一起按 split 通过 AllToAllV 发出。rank 1 从自己的同一次交换收到它们，整理成本地两位专家能读取的输入。
 2. 回到 rank 1 本地的 `fused_experts()`，打开对应量化方法的路径时，`apply_moe_mlp()` 用接收的激活和各本地专家的行数做计算。算出的两行各只代表一位专家对 A 的贡献。
@@ -76,7 +89,19 @@ AllToAll 类路径先按专家所在的 rank 整理输入，只发给需要它�
 
 图中 A2 是“A 的激活交给 E2”这一次任务。按来源排列时，一行 A2 后面紧跟 A3；grouped GEMM 却需要连续的 E2 输入与连续的 E3 输入，所以一种合法的分组排列是 `[A2,B2 | A3,B3]`，`group_list=[2,2]`。这里的两个 2 数的是每个专家收到多少行。上面的 `output_splits=[2,2]` 恰好数字相同，数的是每个来源送来多少行。若 B 改选 E2、E0，rank 1 改为从 A、B 各收 2、1 行，本地 E2、E3 的任务数则变成 2、1；若 B 改选 E3、E0，收的行数仍为 2、1，两位专家的任务数会变成 1、2。[生成两类计数的两个求和轴](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L643-L686)
 
-继续取原来的四行，只看输出向量的一个分量。假设按专家算出的数是 `[A2=10,B2=4 | A3=2,B3=8]`。Combine 先用接收端保留的索引恢复为 `[10,2 | 4,8]`，再把前两行还给 rank 0，后两行留给 rank 1。设 A 的路由权重是 `[0.75,0.25]`，它的这个分量等于 `0.75×10+0.25×2=8`；B 用 `[0.25,0.75]` 得到 7。跳过第一次逆重排，rank 0 会错把 B 的 4 当成 A 的第二项，得到 8.5，尽管两边收到的张量形状完全正确。[接收端的逆重排与反向通信](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L586-L605) · [源端按路由权重恢复原行](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L727-L749)
+把最后一种情况写成 rank 1 的接收计数表。A 选 E2、E3，B 选 E3、E0，B 的 E0 去了 rank 0。
+
+| 来源 | 本地 E2 | 本地 E3 | 按来源读每行之和 |
+| --- | --- | --- | --- |
+| rank 0 的 A | 1 | 1 | 2 |
+| rank 1 的 B | 0 | 1 | 1 |
+| 按专家读每列之和 | 1 | 2 | 共 3 行 |
+
+在 `_preprocess` 中，rank 1 按来源得到 `output_splits=[2,1]`，按专家得到 `group_list=[1,2]`。如果为三个接收位置编号，0、1 来自 A，2 来自 B。回传时仍要把两行还给 rank 0，给本地留一行。把 `group_list` 当作回传长度，第一段就少还一行。总数都是 3，校验总数发现不了错误。
+
+再从 B 的源头看，rank 1 发给两边各一行，所以它自己的 `input_splits=[1,1]`。它只发出 2 行，却收到 3 行。这里正好能看出为什么本地 Router 算好发送量，仍得等其他 rank 的计数，才能给收数据的调用填好分段长度。
+
+回到图中 A、B 都选 E2、E3 的四行，只看输出向量的一个分量。假设按专家算出的数是 `[A2=10,B2=4 | A3=2,B3=8]`。Combine 先用接收端保留的索引恢复为 `[10,2 | 4,8]`，再把前两行还给 rank 0，后两行留给 rank 1。设 A 的路由权重是 `[0.75,0.25]`，它的这个分量等于 `0.75×10+0.25×2=8`。B 用 `[0.25,0.75]` 得到 7。跳过第一次逆重排，rank 0 会错把 B 的 4 当成 A 的第二项，得到 8.5，尽管两边收到的张量形状完全正确。[接收端的逆重排与反向通信](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L586-L605) · [源端按路由权重恢复原行](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L727-L749)
 
 ## 同样八十次专家任务，为什么通信量不同？
 
@@ -189,9 +214,18 @@ Prefill 或 Decode 这个名称本身不能决定通信方法。有些 Ascend �
 
 <!-- DETAILS: 源码对照：用户配置值与运行时融合分支 -->
 
-本章核查的 `enable_fused_mc2` 用户配置有三个取值：0 关闭融合，1 请求旧融合路径，2 请求 CANN MegaMoE。配置初始化会把 2 归一化成内部值 1，再由运行时算子包可用标志区分两条路线。因此后续看到 `enable_fused_mc2 == 1`，还要一起看该标志和 `use_cann_megamoe()`，不能直接认定它只会调用旧算子。
+以 vLLM-Ascend `985d07c8` 为准，假设一层同时有 Router 选出的专家和每行都会用到的共享专家。启动时传入的 `enable_fused_mc2` 共有四个值。[配置解析](https://github.com/vllm-project/vllm-ascend/blob/985d07c8/vllm_ascend/ascend_config.py#L800-L823)
 
-可用性还包括硬件能力、模型、EP 规模和量化等检查。配置值表示请求采用某条路径，不替代实际调用验证；本章没有在目标机器上逐一验证这些启动组合。[配置校验与归一化](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/ascend_config.py) · [融合路线的调用方](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/ops/fused_moe/moe_comm_method.py)
+| 用户传入 | 请求的路径 | 解析后要看什么 |
+| --- | --- | --- |
+| `0` | 关闭这条全链融合 | 仍可选普通 MC2 等路径 |
+| `1` | 自定义 `dispatch_ffn_combine` | 内部值 1，`_megamoe_supported=False` |
+| `2` | CANN MegaMoE，单独算共享专家 | 内部值 1，检查能否找到 `cann_ops_transformer` |
+| `3` | CANN MegaMoE，同时请求融合共享专家 | 找不到该包会报错。解析成功时内部值 1，`megamoe_shared_expert_fusion=True` |
+
+假设你传了 `3`，在 `FusedMC2CommImpl.fused_experts()` 断点上却看到 `enable_fused_mc2 == 1`。这是正常的归一化。先看校验有没有关闭融合，再看此轮 `_EXTRA_CTX.use_mega_moe`。在这条调用里，它为真才进 `_apply_cann_mega_moe()`，为假走自定义算子。共享专家能否一起交给 MegaMoE，还得核对该层的量化和激活函数。[配置校验与回退](https://github.com/vllm-project/vllm-ascend/blob/985d07c8/vllm_ascend/ascend_config.py#L943-L963) · [算子分支](https://github.com/vllm-project/vllm-ascend/blob/985d07c8/vllm_ascend/ops/fused_moe/moe_comm_method.py#L668-L705)
+
+可用性还受硬件能力、模型和 EP 规模等条件约束。本章没有在目标机器上逐一验证这些启动组合。
 
 <!-- /DETAILS -->
 
@@ -296,7 +330,7 @@ Python 按顺序提交这几个调用：MLP 等 Dispatch 的输入就绪，Combi
 | 自定义 Fused-MC2 | `torch.ops._C_ascend.dispatch_ffn_combine` | 输入路由、专家 FFN、回传与还原收进一个自定义算子 |
 | CANN MegaMoE | `_apply_cann_mega_moe()` 调用算子包接口 | 另一条全链融合实现，使用对应的对称通信缓冲和参数格式 |
 
-Fused 的两条路线都获得权重、路由、概率和通信上下文，但不能把它们的内部调度直接等同。下节能逐行展开的，是仓库内 W8A8 自定义 `dispatch_ffn_combine`。要确认 CANN MegaMoE 的内部调度，还需查看它自己的实现。[Fused 的两条调用分支](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/ops/fused_moe/moe_comm_method.py#L563-L615) · [CANN MegaMoE 算子说明](https://gitcode.com/cann/ops-transformer/tree/master/mc2/mega_moe)
+Fused 的两条路线都获得权重、路由、概率和通信上下文，但不能把它们的内部调度直接等同。下节能逐行展开的，是仓库内 W8A8 自定义 `dispatch_ffn_combine`。要确认 CANN MegaMoE 的内部调度，还需查看它自己的实现。[Fused 的两条调用分支](https://github.com/vllm-project/vllm-ascend/blob/985d07c8/vllm_ascend/ops/fused_moe/moe_comm_method.py#L668-L705) · [CANN MegaMoE 算子说明](https://gitcode.com/cann/ops-transformer/tree/master/mc2/mega_moe)
 
 ![分开列出的计算步骤、普通 MC2 局部边界与 Fused-MC2 全链边界；具体局部融合随实现变化](../dist/assets/ep-fusion-boundaries.svg)
 
@@ -346,6 +380,14 @@ AIV：路由/量化与计数交换 → 按专家 Dispatch → 两组 SwiGLU/再�
 
 <!-- EP_TIMELINE -->
 
+**先把进度停在第一个专家算完 G1 的地方。** 选择「相近的通信与矩阵时长」，看自定义 Fused-MC2 的 rank 0。以下时刻都取自播放器里的模拟参数，单位是格。
+
+1. `D0` 在 3.55 结束，`G1·0` 从 3.55 算到 5.35。此时 `D1` 在 3.55～4.95 搬输入，整段都与 `G1·0` 重叠。等第一个专家的数据就能开工，不必等四位专家全部收完。
+2. 5.35 时，e0 的第一段矩阵结果已有了，为什么还没做激活？`S0` 一次处理 e0～e2。搬完 `D3` 是 7.75，算完 `G1·2` 是 8.95。两道条件都满足的最早时刻是 `max(7.75,8.95)=8.95`。这时 `G1·3` 正好可以与 `S0` 一起开始。
+3. `G2·0` 到 12.50 才出结果，`C0` 随即回传，和 `G2·1` 重叠。还原原行则要等本轮所需的回传和跨 rank 同步都完成。第一个专家先回传，不等于这一层已经能交付输出。
+
+换成「通信搬运较长」，仍点 `S0`。这次 `G1·2` 在 11.25 已完成，`D3` 却到 12.55 才结束。那 1.30 格是 AIV 还在搬 e3 的输入，尽管 `S0` 只处理前三位专家，负责它的 AIV 此时腾不出手。再换「逻辑 rank 1 输入晚到」，看 rank 0 的 `D0` 为什么从 2.15 推迟到 6.15。播放器约定双方都完成准备才开始这次交换，可以沿依赖找到对端。这三个场景用来读先后关系，实机上要核对相应事件才能解释空白。
+
 默认对照保留普通 MC2 的 GMM1+SwiGLU+Quant 局部融合，只把这个算子的总区间画出来。取消勾选后，才展示关闭局部融合的受控教学配置。两种情况都把 Host 提交与 Device 执行分开，不要求 Host 等每个算子完成才提交下一项。
 
 ![MC2 与自定义 Fused-MC2 的源码依赖泳道，保留普通 MC2 默认局部融合，并展开自定义算子的 AIV / AIC 协作](../dist/assets/ep-overlap-swimlanes.svg)
@@ -370,7 +412,9 @@ DBO 在一轮前向内把 batch 拆为两个 microbatch，用一份的计算覆�
 
 当前主线在解析融合模式后自动关闭 `multistream_overlap_shared_expert` 并打印告警。排查时先看生效配置。若继续看 Trace，要在同一轮检查相关 rank 的融合算子和共享专家 TP 通信提交次序。单 rank 的一段长通信不足以定位这个死锁。[已合入的配置规避](https://github.com/vllm-project/vllm-ascend/pull/12237) · [主线配置解析与告警](https://github.com/vllm-project/vllm-ascend/blob/c12397a0/vllm_ascend/ascend_config.py#L800-L823) · [关闭多流的校验](https://github.com/vllm-project/vllm-ascend/blob/c12397a0/vllm_ascend/ascend_config.py#L943-L958)
 
-A5 还有一条已合入主线的路径。满足设备、权重布局和激活函数等条件时，`enable_fused_mc2=3` 把共享专家也放进 CANN MegaMoE，算子内完成共享与路由专家输出的合并。设为 `2` 时，共享专家仍单独执行。比如共享专家的激活没有限幅，但路由专家使用了带限幅的 SwiGLU，融合就会保留独立的共享专家前向，以维持各自的数值行为。A3 的 W8A8 支持有单独的待合入 PR。[A5 MegaMoE 共享专家融合](https://github.com/vllm-project/vllm-ascend/pull/18053) · [A3 W8A8 扩展](https://github.com/vllm-project/vllm-ascend/pull/22207)
+还有一种安排能让共享专家与路由专家一起在 CANN MegaMoE 内计算和合并。`enable_fused_mc2=3` 请求走这条路，设为 `2` 时共享专家仍单独执行。A5 的 MXFP 和 A3 的 W8A8 由两个改动分别接入。A3 的扩展已于 2026-11-23 合入，部署旧版本时先查是否含该提交。[A5 MegaMoE 共享专家融合](https://github.com/vllm-project/vllm-ascend/pull/18053) · [A3 W8A8 扩展](https://github.com/vllm-project/vllm-ascend/pull/22207)
+
+在这个合入版本里，`_setup_megamoe_shared_fusion()` 对 A3 的路由专家检查 W8A8，对 A5 则允许 W8A8MXFP、W4A4MXFP 或 W4A8MXFP。接着还会核对激活函数。同一次调用只能传一组激活参数，如果共享专家不设限幅而路由专家使用带限幅的 SwiGLU，共用参数就可能改掉其中一边的结果。这一层会保留独立的共享专家前向。[按设备检查量化格式与激活参数](https://github.com/vllm-project/vllm-ascend/blob/985d07c8/vllm_ascend/ops/fused_moe/shared_experts.py#L174-L298)
 
 ## 融合算子的布局与容量约束
 
@@ -436,7 +480,7 @@ A5 还有一条已合入主线的路径。满足设备、权重布局和激活�
 
 先看同一张图里的四行。它们选取每源 rank 32 个 Token、第二个 active iteration，全部保留实际 `Stream 61`。MC2 两卡各有五个外部任务，MegaMoE 两卡各有一个；颜色区分通信、计算和融合任务，条宽来自保存的设备事件，没有为短任务拉长条宽。四行各自以首任务为零，统一使用 0～900 µs 比例，便于比较本地执行过程；这些零点并不表示同一时刻。[双 rank 事件与配对依据](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/results/a5-moe-rank-comparison.json)
 
-图中最明显的变化是五个外部任务合成了一个。另一个容易被单 rank 图掩盖的现象是：MC2 的 rank 0 有明显间隙，rank 1 的 Dispatch、Combine 区间却较长。rank 0 普通链的首尾跨度为 449.64 µs，五个任务的时长和为 42.87 µs；融合任务为 32.52 µs。留白只表示没有记录到归属本轮的任务，尚未逐段归因，不能全部标成网络等待；也不能用 rank 0 代表整个通信组。这是一组带 profiling 的执行快照，不是延迟中位数或已对齐时钟的跨 rank 时间线。[原 rank 0 精确数据](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/results/a5-moe-swimlane.json)
+图中最明显的变化是五个外部任务合成了一个。另一个容易被单 rank 图掩盖的现象是：MC2 的 rank 0 有明显间隙，rank 1 的 Dispatch、Combine 区间却较长。rank 0 普通链的首尾跨度为 449.64 µs，五个任务在同一条流上依次执行，时长加起来为 42.87 µs。中间还剩 `449.64−42.87=406.77 µs`。这段差额只说明该轨道没有记录到归属本轮的任务。若拿 449.64 µs 和 32.52 µs 的融合任务直接相除，就把所有未归因的间隔也算进了对比。还要核对 Host 提交、其他轨道和对端进度，才能判断哪段时间花在等待上。这是一组带 profiling 的执行快照，不是延迟中位数或已对齐时钟的跨 rank 时间线。[原 rank 0 精确数据](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/results/a5-moe-swimlane.json)
 
 另在采集外预热，按 MC2→MegaMoE→MegaMoE→MC2 顺序取样，每种方式各 20 个 NPU event 区间，得到以下中位数：
 

@@ -14,3 +14,32 @@
   #pool-memcache .comparison-table :is(th,td) { min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: .55rem; }
   #pool-memcache .comparison-table :is(th,td):first-child { width: 29%; }
 }
+
+.pool-clock .pc-method { font-weight: 650; margin: 1rem 0 .65rem; }
+.pc-chart { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: .36rem .6rem; align-items: center; margin: .6rem .4rem .2rem 0; font-size: .86rem; }
+.pc-track { display: grid; grid-template-columns: repeat(var(--span), minmax(0,1fr)); position: relative; height: 2rem; background: linear-gradient(90deg, #c9d8e3 1px, transparent 1px) 0 0 / calc(100% / var(--span)) 100%, white; border-right: 1px solid #c9d8e3; }
+.pc-track::after { content: ''; position: absolute; inset: 0 auto 0 var(--now); border-left: 2px solid #1c4560; pointer-events: none; background: none; mask-image: linear-gradient(#000 0 17%,transparent 17% 83%,#000 83% 100%); }
+.pc-bar { grid-row: 1; min-width: 0; display: grid; place-content: center; white-space: nowrap; color: #16374d; border: 1px solid #869dad; border-radius: 4px; background: #e7edf1; }
+.pc-compute { background: #c8e0fb; border-color: #6794be; }
+.pc-copy { background: #b9e8de; border-color: #53a294; }
+.pc-pd { background: #e2d9fa; border-color: #9d8ace; }
+.pc-wait { background: repeating-linear-gradient(135deg,#ffedcf 0 4px,#faddb4 4px 8px); border-color: #d8974e; }
+.pc-future { opacity: .69; }
+.pc-active { border: 2px solid #1e4c64; font-weight: 700; }
+.pc-axis { height: 1.55rem; position: relative; font-variant-numeric: tabular-nums; }
+.pc-axis span { position: absolute; transform: translateX(-50%); }
+.pc-key { font-size: .85rem; color: #38556b; }
+.pc-scrub, .pc-status { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.pc-scrub input { flex: 1; min-width: 7rem; max-width: 100%; accent-color: #286589; }
+.pc-status { padding: .7rem 0; color: #185c54; font-weight: 600; }
+.pool-clock [data-readout] div + div { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid #c6dae7; }
+.pool-clock [data-readout] code { display: block; margin-top: .25rem; font-size: .83rem; white-space: normal; overflow-wrap: anywhere; }
+.pool-clock output { align-self: center; margin-left: auto; font-size: .9rem; }
+@media (max-width: 590px) {
+  .pc-chart { font-size: clamp(10.5px,3.1vw,13px); gap: .33rem .25rem; }
+  .pc-bar { letter-spacing: -.04em; }
+  .pc-bar.pc-tight { writing-mode: vertical-rl; text-orientation: upright; line-height: 1; }
+  .pc-axis .pc-penultimate, .pc-axis span:nth-child(even):not(:last-child) { display: none; }
+  .pc-label { white-space: nowrap; }
+  .pc-track { height: 2.15rem; }
+}

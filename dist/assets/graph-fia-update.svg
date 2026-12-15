@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="452" viewBox="0 0 960 452" role="img" aria-labelledby="title desc">
+  <title id="title">回放先提交，FIA 怎样拿到本轮的长度 16？</title>
+  <desc id="desc">请求 R 上一轮接受三个候选。上方按 Host 调用顺序读，下方只看两条设备流的依赖。更新流只等回放前已经提交的工作，改好本层参数后记录事件。当前流里的 FIA 等到该事件才使用长度 16。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#506986"/></marker>
+    <style>
+      text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#203550}
+      .title{font-size:26px;font-weight:700}
+      .label{font-size:20px;font-weight:650}
+      .detail{font-size:16px;fill:#425a72}
+      .mono{font:16px ui-monospace,"SFMono-Regular",Consolas,monospace;fill:#344f6b}
+      .center{text-anchor:middle}
+      .arrow{fill:none;stroke:#506986;stroke-width:2;marker-end:url(#arrow)}
+      .host{fill:#f3f6fa;stroke:#ced9e6}
+      .compute{fill:#edf4ff;stroke:#809dbe}
+      .update{fill:#eaf6f0;stroke:#7fa99a}
+      .wait{fill:#fff4e2;stroke:#ad956c}
+    </style>
+  </defs>
+  <rect width="960" height="452" fill="#fff"/>
+  <text x="28" y="40" class="title">回放先提交，FIA 怎样拿到本轮的长度 16？</text>
+  <g id="host-order">
+    <text x="28" y="93" class="label">Host</text>
+    <text x="28" y="118" class="detail">调用顺序</text>
+    <rect x="122" y="60" width="810" height="76" class="host" rx="9"/>
+    <g class="center">
+      <text x="218" y="89" class="label">取本轮参数</text>
+      <text x="218" y="116" class="mono">resolve_tasks()</text>
+      <text x="415" y="89" class="label">安排更新流等待</text>
+      <text x="415" y="116" class="mono">wait_stream()</text>
+      <text x="620" y="89" class="label">提交图回放</text>
+      <text x="620" y="116" class="mono">run_fullgraph()</text>
+      <text x="827" y="89" class="label">提交参数更新</text>
+      <text x="827" y="116" class="mono">graph.update()</text>
+    </g>
+    <path d="M293 97h29" class="arrow"/>
+    <path d="M496 97h29" class="arrow"/>
+    <path d="M700 97h29" class="arrow"/>
+  </g>
+  <path d="M28 157H932" stroke="#cdd8e4" stroke-dasharray="4 5"/>
+  <g id="current-stream">
+    <text x="28" y="221" class="label">当前流</text>
+    <rect x="122" y="180" width="178" height="72" rx="8" class="compute"/>
+    <rect x="333" y="180" width="178" height="72" rx="8" class="compute"/>
+    <rect x="544" y="180" width="178" height="72" rx="8" class="wait"/>
+    <rect x="755" y="180" width="177" height="72" rx="8" class="compute"/>
+    <g class="center">
+      <text x="211" y="210" class="label">已有工作完成</text>
+      <text x="211" y="234" class="detail">回放前已提交</text>
+      <text x="422" y="210" class="label">开始回放</text>
+      <text x="422" y="234" class="detail">执行图内前序计算</text>
+      <text x="633" y="210" class="label">等本层事件</text>
+      <text x="633" y="234" class="mono">event.wait()</text>
+      <text x="843" y="210" class="label">FIA 执行</text>
+      <text x="843" y="234" class="detail">使用 KV 长度 [16]</text>
+    </g>
+    <path d="M300 216h30" class="arrow"/>
+    <path d="M511 216h30" class="arrow"/>
+    <path d="M722 216h30" class="arrow"/>
+  </g>
+  <g id="update-stream">
+    <text x="28" y="355" class="label">更新流</text>
+    <rect x="122" y="314" width="178" height="72" rx="8" class="wait"/>
+    <rect x="333" y="314" width="178" height="72" rx="8" class="update"/>
+    <rect x="544" y="314" width="178" height="72" rx="8" class="update"/>
+    <g class="center">
+      <text x="211" y="344" class="label">可以继续</text>
+      <text x="211" y="368" class="detail">不必等回放结束</text>
+      <text x="422" y="344" class="label">更新 FIA 参数</text>
+      <text x="422" y="368" class="detail">写入本轮的 [16]</text>
+      <text x="633" y="344" class="label">记录事件</text>
+      <text x="633" y="368" class="mono">event.record()</text>
+    </g>
+    <path d="M300 350h30" class="arrow"/>
+    <path d="M511 350h30" class="arrow"/>
+    <path d="M211 252v59" class="arrow"/>
+    <path d="M633 314v-59" class="arrow"/>
+    <text x="227" y="289" class="detail">只等这之前的工作</text>
+    <text x="649" y="289" class="detail">更新完成才放行</text>
+  </g>
+  <text x="28" y="428" class="detail">请求 R 上轮接受 3 个候选。上下两部分分别读，箭头表示顺序或依赖，间距不代表耗时。</text>
+</svg>

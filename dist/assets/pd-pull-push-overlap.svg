@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="426" viewBox="0 0 348 426" role="img" aria-labelledby="title desc">
+<title id="title">P 的 100 ms 计算能盖住多少 KV 传输？</title>
+<desc id="desc">两层教学示意，每毫秒对应两格 SVG 坐标。拉取从 100 到 140 毫秒，逐层推送在 30 到 50、90 到 110 毫秒发送。D 在收齐前不能开始本请求的前向。忽略排队与控制开销。</desc>
+<defs>
+  <style>
+  text{fill:#172b4d;font:13px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+  .title{font-size:16px;font-weight:700}.head{font-size:14px;font-weight:650}
+  .tick{fill:#475569;font-size:12px;text-anchor:middle}
+  .calc{fill:#1e40af}.copy{fill:#0f766e}.wait{fill:#92400e}
+  .dep{fill:none;stroke:#0f766e;stroke-width:1.6;marker-end:url(#tip)}
+  </style>
+  <marker id="tip" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto"><path d="M0 0L5 2.5L0 5Z" fill="#0f766e"/></marker>
+  <g id="lanes">
+    <path d="M49 0V86 M149 0V86 M249 0V86 M329 0V86" stroke="#bccbdf" stroke-dasharray="3 3"/>
+    <text x="11" y="17">P 算</text><text x="11" y="47">传输</text><text x="11" y="77">D 等</text>
+    <rect x="49" y="0" width="100" height="24" rx="4" fill="#dbeafe"/>
+    <rect x="149" y="0" width="100" height="24" rx="4" fill="#bfdbfe"/>
+    <text x="85" y="17" text-anchor="middle" class="calc">第 1 层</text>
+    <text x="188" y="17" text-anchor="middle" class="calc">第 2 层</text>
+  </g>
+  <g id="first">
+    <rect width="40" height="24" rx="4" fill="#ccfbf1"/>
+    <text x="20" y="17" text-anchor="middle" class="copy">层 1</text>
+  </g>
+  <g id="second">
+    <rect width="40" height="24" rx="4" fill="#99f6e4"/>
+    <text x="20" y="17" text-anchor="middle" class="copy">层 2</text>
+  </g>
+</defs>
+<rect width="348" height="426" rx="9" fill="#f8fafc"/>
+<text x="11" y="24" class="title">同样搬 40 ms，D 何时收齐？</text>
+<text x="11" y="45">教学算例 · 横轴为假设时间（ms）</text>
+<g transform="translate(0 104)">
+  <text x="11" y="-32" class="head">Pull · 前向结束后读两层</text>
+  <g class="ticks"><text x="49" y="-9" class="tick">0</text><text x="149" y="-9" class="tick">50</text><text x="249" y="-9" class="tick">100</text><text x="289" y="-9" class="tick">120</text><text x="329" y="-9" class="tick">140</text></g>
+  <use href="#lanes"/>
+  <use href="#first" x="249" y="30"/><use href="#second" x="289" y="30"/>
+  <rect x="249" y="60" width="80" height="24" rx="4" fill="#ffedd5"/>
+  <text x="289" y="77" text-anchor="middle" class="wait">等 40 ms</text>
+  <text x="11" y="108">D 在 100 ms 留页，140 ms 收齐。</text>
+</g>
+<path d="M11 227H337" stroke="#cbd5e1"/>
+<g transform="translate(0 284)">
+  <text x="11" y="-32" class="head">Push · 每层 KV 就绪后写入</text>
+  <text x="49" y="-9" class="tick">0</text><text x="109" y="-9" class="tick">30</text><text x="149" y="-9" class="tick">50</text><text x="229" y="-9" class="tick">90</text><text x="269" y="-9" class="tick">110</text><text x="329" y="-9" class="tick">140</text>
+  <use href="#lanes"/>
+  <use href="#first" x="109" y="30"/><use href="#second" x="229" y="30"/>
+  <path d="M109 -5V29 M229 -5V29" class="dep"/>
+  <rect x="49" y="60" width="220" height="24" rx="4" fill="#ffedd5"/>
+  <text x="159" y="77" text-anchor="middle" class="wait">预留目标页，等齐两层</text>
+  <text x="11" y="108">D 在 0 ms 留页，110 ms 收齐。</text>
+  <text x="11" y="129" class="copy">P 计算期间已传 20 + 10 = 30 ms。</text>
+</g>
+</svg>

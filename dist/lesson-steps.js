@@ -4,6 +4,7 @@ window.WikiSteps = {
     const prev = root.querySelector('[data-step-prev]');
     const next = root.querySelector('[data-step-next]');
     const play = root.querySelector('[data-step-play]');
+    const seek = root.querySelector('[data-step-seek]');
     let step = 0;
     let timer = null;
     function stop() {
@@ -16,8 +17,17 @@ window.WikiSteps = {
       if (step === lastStep()) stop();
       prev.disabled = step === 0;
       next.disabled = step === lastStep();
+      if (seek) {
+        seek.max = lastStep();
+        seek.value = step;
+      }
       paint(step);
     }
+    if (seek) seek.addEventListener('input', () => {
+      stop();
+      step = Number(seek.value);
+      render();
+    });
     prev.addEventListener('click', () => { stop(); step--; render(); });
     next.addEventListener('click', () => { stop(); step++; render(); });
     play.addEventListener('click', () => {

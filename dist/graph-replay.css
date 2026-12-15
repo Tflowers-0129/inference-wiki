@@ -1,0 +1,14 @@
+.gr-choices, .gr-phases { display: flex; gap: .5rem 1.1rem; flex-wrap: wrap; }
+.gr-choices select { display: block; margin-top: .35rem; width: 100%; }
+.gr-choices label { flex: 1 1 13rem; }
+.gr-phases { gap: .35rem; margin-top: 1rem; }
+.gr-phases span { padding: .2rem .5rem; border: 1px solid #b0c5d5; border-radius: .35rem; background: white; }
+.gr-phases .gr-highlight { background: #dbeafb; border-color: #2e678d; font-weight: 650; }
+.gr-slots { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: .25rem; text-align: center; font-size: clamp(.72rem, 2.95vw, .95rem); }
+.gr-slots div { padding: .45rem .05rem; background: white; border: 1px solid #b4c6d1; border-radius: .25rem; }
+.gr-slots span { display: block; }
+.gr-slots span:last-child { font-weight: 650; }
+.gr-slots .gr-kept { background: #def1e9; }
+.gr-slots .gr-written { background: #d9eafc; }
+.gr-slots .gr-pending { background: #ffefd6; }
+#graph-replay [data-gr-plan] { overflow-wrap: anywhere; }

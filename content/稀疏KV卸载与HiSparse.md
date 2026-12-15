@@ -4,6 +4,10 @@
 
 DeepSeek-V3.2 用 Lightning Indexer 选位置，选出的清单称为 TopK。清单里的 13 是请求里的位置。要知道实际从哪儿读，还得先看设备上有没有这一行的有效副本。没有的话，先找到主机上的那一行，把它搬过来。跟着 13 走一遍，再看 HiSparse 怎样利用设备空闲的空间，让一部分历史继续留在卡上。[换一组命中条件，查看实际读取地址](#offload-lab) · [跟两条 query 等同一行](#hisparse-shared-miss)
 
+主 KV 在 Host，设备会不会得先把它全部搬回来，才能知道哪些值得读？DeepSeek-V3.2 为每个位置另外准备了一条较小的索引 Key。当前要算输出的那一行称作 query。Indexer 先用这行对应的索引查询向量和设备上的索引 Key 打分，交出位置清单。主 Attention 再按清单读真正的主 KV。这样依然要保留和查询索引历史，省下的是把未选中主 KV 搬到设备的工作。[Indexer 打分和选取](https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/main/inference/model.py#L435)
+
+地址算例把选择上限缩成 4，方便看清位置 13 怎样走到 Attention。容量算例用模型配置里的 2048。TopK 是上限，若总共只有 23 个可见位置，就不可能选出 2048 个不同的有效位置。[DeepSeek-V3.2 配置](https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/main/config.json)
+
 > 本章用缓存算例解释取数与等待过程。图和泳道都是教学示意，横轴不表示实测时间。初版、A3、A5 和社区 HiSparse 各有自己的实现和接入条件。
 
 为便于读图，本章把物理页展平成按 Token 排列的表：“一行 KV”表示一个历史位置保存的主 KV 向量，行号以这份向量为单位，不是字节地址。Host 和设备是两份存储，行号要分别计算。物理页（block/page）把多行放在一起分配，`block_size` 表示每页能容纳多少个历史位置。
@@ -38,11 +42,11 @@ C = 4096，Device 工作集：4096 × 1152 = 4.5 MiB
 
 <!-- DETAILS: 暂存容量和搬运参数缓冲 -->
 
-最大 query 行数为 `R=min(max_num_batched_tokens, max_num_seqs×(1+num_speculative_tokens))`。因此 MTP 的容量预算需要按 R 计算，不能只按请求数乘 4.5 MiB。
+初版用 `R=min(max_num_batched_tokens, max_num_seqs×(1+num_speculative_tokens))` 算最多需要几行 query 的工作集。假设每批最多 16 个 Token、4 条请求，每条可再验证 2 个候选。每条最多带来 `1+2=3` 行，所以 `R=min(16,4×3)=12`。沿用上面的每行 4.5 MiB，单 rank 单层就要为工作集留 `12×4.5=54 MiB`。即便这次只来了一个 query，预留容量也不会随之降到 4.5 MiB。[query 上限](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L329-L343) · [工作集分配](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L66-L117)
 
-初版为每个缓存未命中的行（miss），分别生成 latent 和 RoPE 的源地址、目标地址及长度。最大参数缓冲为 `40×R×K+4 B`。常规规划分支会把整块最大容量缓冲送回设备；跨层 `skip_topk` 分支则复用描述符。
+还要给设备一份复制清单。每缺一行，latent 和 RoPE 要各搬一段。每段记录 Host 源地址 8 B、设备目标地址 8 B 和长度 4 B，两段一共 `2×(8+8+4)=40 B`，整张清单另有一个 4 B 的有效段数。按每行 query 最多选 `K=2048` 个位置，清单的最大容量为 `40×R×K+4=40×12×2048+4=983,044 B`。[参数缓冲的字段与大小](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L568-L620)
 
-复制参数与复制 KV 是两次不同的数据传输。不能只按本轮有效描述符数量估计实际参数传输。
+如果这批只有两行主 KV 没命中，清单里只用到 4 段，真正取回的主 KV 只有 `2×1152=2304 B`。初版常规规划分支的 `copy_` 仍会把整块参数缓冲送到设备。跨层 `skip_topk` 分支可以复用上一层的描述符并调整基址。读 Trace 时要把传清单和取 KV 分开，不能把 2304 B 当成整个过程的传输量。[常规传参和跨层复用](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L895-L976)
 
 <!-- /DETAILS -->
 
@@ -64,9 +68,26 @@ CPU 使用 LRU 管理工作集，也就是优先替换较久未用的内容。�
 
 看一个缩小的例子：工作集有 6 行，本轮选 4 行。原内容为 `[2,5,9,11,18,21]`，按最近使用顺序，第 0 行最旧、第 5 行最新。请求没有改变，所有条目都属于稳定前缀。
 
-本轮选择 `[5,9,13,20]`。5、9 已在工作集第 1、2 行；13、20 没有命中，替换第 0、3 行。因此 Attention 按 `[1,2,0,3]` 读取，仍与原 TopK 一一对应。
+本轮选择 `[5,9,13,20]`。如果只按上次使用时间挑两个最旧的槽，就会选 0、1，刚好覆盖本轮要用的 5。CPU 先保护命中的 5、9 所在的槽 1、2，再从可替换的槽里挑最旧的 0、3，分别留给 13、20。槽位到这里已经定好，里面的旧数据还没有被新数据覆盖。[命中保护和槽位选择](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload.cpp#L77-L175)
 
-跟着逻辑位置 13 找源数据。每页 4 行，`13 ÷ 4 = 3 余 1`。页表第 3 项 `block_table[3]=5`，所以源数据在 Host 第 `5×4+1=21` 行。CPU 给它选的目的地是设备工作集第 0 行。等复制完成，Attention 去设备第 0 行读取。这一次读的是位置 13 的历史，经过了主机第 21 行和设备第 0 行。
+现在取地址实验室里的 Host 页表 `[7,3,8,5,9,6]`，每页 4 行，页表下标从 0 数起。只查没命中的两行。
+
+| 逻辑位置 | 查 Host 页表 | Host 的源行号 | 设备目标槽 |
+| --- | --- | --- | --- |
+| 13 | `13÷4=3 余 1`，页表下标 3 指向块 5 | `5×4+1=21` | 0，覆盖旧的 2 |
+| 20 | `20÷4=5 余 0`，页表下标 5 指向块 6 | `6×4+0=24` | 3，覆盖旧的 11 |
+
+**Host 的行号 21 和工作集里的 21 有什么关系？** Host 第 21 行存的是逻辑位置 13，旧工作集最后一个槽里存的是逻辑位置 21。搬前者不会动后者。复制完成后，工作集按槽号排列为 `[13,5,9,20,18,21]`，Attention 按原来 TopK 的顺序读槽 `[1,2,0,3]`，就能取回 5、9、13、20。
+
+<!-- DETAILS: 从位置 13 跟到 C++ 地址、设备复制与 Attention 的实参 -->
+
+沿初版纯 Decode、需要重新规划的分支看。`exec_kv()` 把本轮新 KV 交给 `offload_new_kv()` 保存。拿到 TopK 后，`_execute_sparse_flash_attention_process()` 先过滤不可见位置，再把选择结果、稳定前缀长度和块表传进 `manager.onload_topk_kv()`。[保存当前 KV](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/attention/sfa_kv_offload.py#L297-L321) · [过滤 TopK 和调入工作集](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/attention/sfa_kv_offload.py#L383-L448)
+
+`_onload_topk_kv_cpu()` 先调 C++ 的 `lru_resident_compact()`，得到缺失位置 13、20 和槽 0、3，再调 `compute_lru_resident_addrs()` 换算字节地址。假设只有一行 query，沿用 BF16 的 512 维 latent 和 64 维 RoPE。位置 13 的 latent 从 Host 对应缓冲的起点加 `21×1024=21,504 B` 处读 1024 B，RoPE 从另一份缓冲起点加 `21×128=2688 B` 处读 128 B。它们各自写到设备对应缓冲的槽 0。[CPU 两次调用](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1017-L1059) · [两份基址、段长和有效段数](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload.cpp#L293-L328)
+
+图模式把这段 CPU 工作作为 Host 回调排到计算流上。参数送回设备后，若 TP 大于 1，各 rank 用一次小广播等 TP0 的新 KV 写回，再由 `offload.sparse_copy()` 执行取数。`DeviceOperator.execute_sparse_flash_attention_process()` 接到的是设备工作集和 `resident_slot_indices`，其中第三项已经换成槽 0。[回调、广播和复制](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L950-L979) · [Attention 实参](https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/attention/sfa_kv_offload.py#L425-L450)
+
+<!-- /DETAILS -->
 
 <!-- OFFLOAD_LAB -->
 
@@ -115,6 +136,17 @@ TopK 等信息先送到 TP0 的 CPU。C++ planner 检查缓存并写出紧凑计
 跟一行 query 看两处等待。假设当前 Token 在位置 22，本层选中 `[5,9,13,22]`，设备工作集已有 5、9，缺少历史 13。22 的 KV 刚从设备上的当前输入算出。TP0 的写回侧流等 `current_kv_ready`，开始把 22 的 KV 存入完整 Host 历史。另一条计划侧流等 `plan_inputs_ready`，拿到 TopK 后提交 CPU planner。即使 22 已经写回，CPU 还没给出本轮的槽位和取数计划时，计算流依然无法开算。[写回侧流的触发条件](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1087-L1116) · [收集 TopK、运行 planner、广播](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1420-L1441)
 
 反过来，若先拿到计划而 22 仍在写回，计算流已经可以做什么？它先等计划侧流，用计划给出的槽位把设备上的 22 直接写入 selection，再启动融合算子。于是 5、9 从工作集取，13 从 Host 历史取，22 使用刚写进 selection 的当前 KV。22 无须先走一趟“设备 → Host → 设备”才能参与本层计算。融合算子之后，TP0 的计算流还要等写回侧流才能继续，保证 22 留在 Host 供后续轮次查找。源码用 `wait_stream` 在设备流上建立依赖；它本身没有测量 Python 调用阻塞了多久。这里跟的是纯 Decode 的图分支，eager 的同步安排另有实现。[当前 KV 注入与写回等待](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1538-L1556) · [注入、融合算子与返回顺序](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/attention/sfa_kv_offload.py#L989-L999)
+
+把这两条依赖放回 A3 代码。图捕获时，`exec_kv() → offload_new_kv()` 安排写回。稍后 `_execute_sparse_flash_attention_process()` 在 `use_fused_overlap` 分支进入 `_execute_fused_overlap_offload_decode()`。下面从上到下是调用顺序，侧流上的任务可以晚些完成。[写回入口](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/attention/sfa_kv_offload.py#L346-L373) · [选择融合分支](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/attention/sfa_kv_offload.py#L1034-L1047) · [从准备计划到返回](https://github.com/vllm-project/vllm-ascend/blob/4819f6b7/vllm_ascend/attention/sfa_kv_offload.py#L943-L999)
+
+```text
+prepare_fused_overlap_external_plan()  在计划侧流安排规划和广播
+inject_current_kv_into_selection()     计算流等计划，取得槽号后填入 22
+fused_op()                             用 5、9、13、22 做 Attention
+wait_for_current_kv_writeback()        TP0 计算流等写回侧流
+```
+
+举个只算依赖的例子。以位置 22 的 KV 就绪为第 0 拍，假设第 4 拍槽号可用，注入和融合计算共需 3 拍，计算流在第 7 拍走到末尾的等待。如果写回在第 5 拍已经完成，末尾无需停顿。如果写回要到第 10 拍，末尾仍得等 `10−7=3` 拍。两次都执行了 `wait_stream`，只有后一次延长了这段计算流。这里的拍数是假设值。
 
 图中的广播只传计划信息，并帮助各 rank 确认数据已可见，不是把完整 KV 在 TP ranks 间做 All-to-All。各 rank 共用 Host KV 视图，但各有自己的设备计算和 selection 缓冲。
 
@@ -237,21 +269,17 @@ PD 交接时，D 先决定收到的完整前缀放在哪里。社区 HiSparse �
 
 选择 Host 后，数据先经过 D 的有限设备暂存池，再拷入已注册 Host 内存；马上要用的页还会写到相应 Resident。准入重试保留原先选择，进入 Decode 后两条路径都由同一个 resolver 查找数据。 [NIXL 导入路径设计](https://github.com/vllm-project/vllm/blob/70cb50da/docs/design/hisparse.md#L149-L161)
 
-Host 导入没有结束前，Coordinator 记录它仍在进行。只有连接器成功完成，才标记已导入的完整页，并安排末页恢复。Indexer 历史仍由 NIXL 交接到设备组。
+在社区 NIXL 路径上，Coordinator 用 `_pending_imports` 记录仍在进行的 Host 导入。连接器结束后，`finish_host_import()` 会取走在途记录，只有导入成功时才调用 `complete_host_import()` 标记已导入的完整页，并安排末页恢复。Indexer 历史仍由 NIXL 交接到设备组。
 
-这里是社区设计与源码行为。本项目 A5 Mooncake 实验使用普通 FullAttention，只实测了设备到设备交接，不能代替这条 Host 导入路径的验证。 [Host 导入的完成处理](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py#L539-L565) · [Indexer 的 NIXL 去向](https://github.com/vllm-project/vllm/blob/70cb50da/docs/design/hisparse.md#L163-L175) · [PD 分离系统与 KV 生命周期](PD分离系统与KV生命周期.md)
+用 5 个 Token、每页 2 个位置算一次，逻辑页 0、1 各有两个位置，页 2 只有位置 4。存在 Resident 管理器时，`num_pages=5//2=2`，因此 `valid_pages={0,1}`，`ready_prefix_pages=2`。那位置 4 怎么办？源码另用 `(5−1)//2=2` 找到最后一个有效 Token 所在的页，安排恢复到设备。若导入失败，就不能沿这条成功路径发布这些页。[在途标记、完整页计数与末页恢复](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/coordinator.py#L539-L565)
+
+这里是社区设计与源码行为。本项目 A5 Mooncake 实验使用普通 FullAttention，只实测了设备到设备交接，不能代替这条 Host 导入路径的验证。 [Indexer 的 NIXL 去向](https://github.com/vllm-project/vllm/blob/70cb50da/docs/design/hisparse.md#L163-L175) · [PD 分离系统与 KV 生命周期](PD分离系统与KV生命周期.md)
 
 Ascend 的 Mooncake 路线则有另一组已合入的实现。看一个固定的拉取单测：P 使用 DCP2 分片，D 使用 HiSparse 且 PCP、DCP 均为 1。5 个 prompt Token 每页放 2 个，占 3 页。主 KV 的逻辑页 0、2 在 P rank 0，页 1 在 P rank 1；到了 D，要按逻辑顺序写进 Host Source 块 `[9,2,11]`。D 完全未命中时，得找两个 P rank 才能拼齐主 KV。Indexer 在 P 有副本，D 只找其中一份，把三页写入本地 Indexer 块 `[25,21,27]`。[主 KV 与 Indexer 的测试布局](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/tests/ut/kv_offload/mooncake_v2/test_p_dcp_d_hisparse.py#L79-L111)
 
 如果 D 已命中前两页，还差位置 4。现在只向持有逻辑页 2 的 P rank 0 拉取主 KV，写入 D Host 块 11；Indexer 也只补最后一页，保留已命中的内容。这个尾页虽然只有一个有效位置，Host Source 仍要覆盖它，连接器因此在 HiSparse 分支保留最后一个 prompt 位置。单测用内存复制逐字节核对数据、来源数和完成回报。真实部署要求两端块长与 D 的 Host Source 页长相符，采用 MooncakeConnectorV2 的 MemFabric Pull。[逐字节断言](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/tests/ut/kv_offload/mooncake_v2/test_p_dcp_d_hisparse.py#L273-L309) · [已合入的 P-DCP 拉取与尾页处理](https://github.com/vllm-project/vllm-ascend/pull/24103) · [部署条件](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/docs/source/user_guide/feature_guide/hisparse.md#prefill-dcp-with-hisparse-on-decode)
 
 另一种配置在两端开启 `use_layerwise`。D 先公布 Host Source 和设备 Indexer 的目标地址，P 每层就绪后把该层有效行写过去，等待 WRITE 完成才允许复用对应的源槽。D 收到完成通知后才继续。此路径要求 eager Prefill、两端 TP 相同且 PP、PCP、DCP 均为 1。上段允许 P 开 DCP 的条件只属于拉取模式。[逐层推送的合入实现](https://github.com/vllm-project/vllm-ascend/pull/23495) · [两种传输配置的边界](https://github.com/vllm-project/vllm-ascend/blob/651910ae74/docs/source/user_guide/feature_guide/hisparse.md#constraints-and-limitations)
-
-<!-- DETAILS: Host 导入完成的函数 -->
-
-在途导入保存在 `_pending_imports`。连接器结束后，`finish_host_import()` 调用 `complete_host_import()` 标记完成整页，并处理末页恢复。
-
-<!-- /DETAILS -->
 
 ## HiSparse 的 TopK 解析与逐层回填
 
@@ -313,6 +341,10 @@ follower 复用同一组索引和复制计划，但每层搬的是自己在 Host
 ![两个 query 中的同一缺行只生成一份行计划，每层仍要搬本层 KV 并等待本层事件。图中不按时长绘制。](../dist/assets/hisparse-two-query-events.svg)
 
 于是本组只规划一个缺行，两条 Attention 索引分别是 `[101,103,102,9]` 和 `[103,102,9,101]`。若有两层共用这组索引，并走为 follower 预取的 Decode 分支，复制流用同一组行号搬**两层各自的** KV：leader 搬自己的一行后记录本层事件，follower 再搬自己的一行并记录另一个事件。leader 可以在自己的事件就绪后读 103；follower 必须等自己的事件。下一轮若 11 仍有效、仍在 Hot，再选它时两层都无需为这一行从 Host 搬数据。若目标槽已被其他历史占用，则重新查映射并为缺行安排搬运；之前的地址 103 已不能直接交给 Attention。这里的物理号是教学取值，真机能否把第二层拷贝藏进第一层计算，还要看两条流的实际事件。[同一请求多 query 的联合查找](https://github.com/vllm-project/vllm/blob/70cb50da/docs/design/hisparse.md#L133-L148) · [按层搬运、记录与等待](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L1053-L1089)
+
+到底省掉了哪次搬运？假设每层一行的载荷都是 1152 B。如果不去重，两条 query 各自从 Host 取两层就要搬 `2×2×1152=4608 B`。合并同一请求内的重复缺行后，从 Host 搬的是 `1×2×1152=2304 B`。两层使用相同的源行号 35、目标槽号 103，但会加上各自的层基址，第二层仍要搬自己的 1152 B。这里只算这一个缺行的载荷。
+
+再看第二层等多久。假设第一层的复制在第 3 拍完成，复制流随即搬第二层，到第 7 拍才好。计算流在第 3 拍开始第一层计算，若第 5 拍就需要第二层的槽 103，`wait_for_staged_swap()` 会让它再等 2 拍。如果到第 8 拍才需要读槽，就不用等。让第二层提早取数的前提是它与第一层共享选择结果，而且走到了 Decode 预取分支。需要等第二层自己算出 TopK 的情形，不能沿用这个排法。[复制流逐层记录事件、计算流逐层等事件](https://github.com/vllm-project/vllm/blob/70cb50da/vllm/v1/hisparse/runtime.py#L1065-L1090)
 
 ## Ascend 适配与融合算子的接入边界
 

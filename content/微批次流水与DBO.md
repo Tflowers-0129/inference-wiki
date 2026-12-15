@@ -4,7 +4,9 @@
 
 跟着这四行看两个时点。发起分发（Dispatch）后，另一批可以做已经准备好的计算。这一批的专家仍要等自己的输入到达，算好后再把结果送回原位（Combine）。[MoE 的 Dispatch 与 Combine](EP通信与通算融合.md) · [vLLM 的 DBO 设计](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L3-L27)
 
-先把一次前向看完整。调度器交来四个请求，本 rank 的 Runner 先和另一个 rank 商量本轮能否拆批。两份微批有各自的输入行，送往专家的行要带得出、认得回。两份最终输出按原请求顺序拼回去，采样器才知道哪一行是 R2 的。沿上游 GPU ModelRunnerV2 的 eager 路径，分批与归并集中在下面几处。
+一行里装的是模型刚为一个输入位置算出的那串数。**路由**会替这行选专家，还会给每位专家分一个权重。若 R2 选中本卡的 E0 和另一张卡的 E2，本卡算完 E0 只拿到了一份贡献。它还要等 E2 的贡献送回来，才能继续算 R2。等待期间，R0 若已经凑齐所需输入，就有机会先往下算。这里能换的是先做哪份已经就绪的工作，R2 仍需要原来那两份答案。
+
+本例每张卡各有一个负责提交模型工作的进程，用 rank 指代它在并行组里的编号。每个 rank 的调度器各交来四个请求，本地的执行器（Runner）先和另一 rank 商量本轮能否拆批。两份微批有各自的输入行，送往专家的行要带得出、认得回。两份最终输出按原请求顺序拼回去，采样器才知道哪一行是 R2 的。沿上游 GPU ModelRunnerV2 的 eager 路径，分批与归并集中在下面几处。
 
 ```text
 GPUModelRunner.execute_model 收到 scheduler_output，DP 各 rank 协调得到 batch_desc
@@ -17,13 +19,23 @@ GPUModelRunner.execute_model 收到 scheduler_output，DP 各 rank 协调得到 
 
 ## 四个 Decode 请求怎样拆成两批？
 
-取上游 GPU ModelRunnerV2 的一轮纯 Decode。设有两个 DP rank，启用 EP 和 DBO，使用 DeepEP 的低延迟后端，按 eager 方式执行。固定 TP=1。两个 rank 本轮各有四个请求，每个请求只推进一个 token。下面只给其中一个 rank 的请求命名，按本轮输入行顺序排列为 R0、R1、R2、R3。另一个 rank 处理自己的四个请求。[GPU 配置示例](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L30-L42) · [V2 微批入口](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1888-L1898)
+取上游 GPU ModelRunnerV2 的一轮纯 Decode。用两份数据并行（DP）副本各接一组请求，进入专家层时，两卡又按专家并行（EP）分担不同专家。固定张量并行 TP=1，每张卡独立算自己请求的 Attention。打开 DBO，使用 DeepEP 的低延迟后端；执行方式选 eager，即在本轮直接提交各项操作。两个 rank 本轮各有四个请求，每个请求只推进一个 token。下面只给其中一个 rank 的请求命名，按本轮输入行顺序排列为 R0、R1、R2、R3。另一个 rank 处理自己的四个请求。[GPU 配置示例](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L30-L42) · [V2 微批入口](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1888-L1898)
 
 调度器已经选好了本轮要跑的 token。第一章的 Chunked Prefill 把长提示分到多个调度轮次，这里的两份微批则在**同一轮前向**中处理已选好的行。
 
 本例特意把纯 Decode 门槛调为 4（`--dbo-decode-token-threshold 4`）。该快照的默认值是 32。所有 rank 都允许拆批后，Runner 用组内最小的实际 token 数检查门槛，达到门槛就可以拆。两个 rank 都有四行，因此无须在 rank 之间补行。若一个 rank 只有三行，即使两边合计七行，本轮仍过不了门槛。[门槛默认值](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/parallel.py#L257-L271) · [大于等于门槛的条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L140-L148) · [DP 组内协调](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L99-L138)
 
 四行的门槛怎样落到启动参数上？在已安装 DeepEP 的上游 GPU 环境中，这个 eager 教学配置需要同时指定 `--data-parallel-size 2 --enable-expert-parallel --enable-dbo --all2all-backend deepep_low_latency --dbo-decode-token-threshold 4 --enforce-eager`。这里只列与本例有关的服务参数。组内各 rank 先交换实际行数和是否允许拆批的标志。假如其中一个 rank 自行拆成两批、另一个仍然只分发一次，各 rank 的专家通信次数就配不上。因此这项决定要在第一次 Dispatch 之前由全组协调。[上游运行条件](https://github.com/vllm-project/vllm/blob/5df63a72/docs/design/dbo.md#L30-L42) · [V2 的 DP 协调](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L65-L85)
+
+为什么协调代码里有一次求和，最后还能取到两卡各自的行数？看 `sync_cudagraph_and_dp_padding` 在正常跨卡协调时填的表。它有六行，列数等于 DP 组大小。这里只抽出第 0 行（真实 token 数）和第 4 行（本 rank 允许拆批的标志）。A、B 都允许拆批，分别排入 5 和 9 个位置时，A 只填自己的列，B 也只填自己的列。
+
+```text
+                           卡 A          卡 B         求和后两卡都拿到
+真实 token 数              [5, 0]   +   [0, 9]   →    [5, 9]
+允许拆批（1 表示允许）       [1, 0]   +   [0, 1]   →    [1, 1]
+```
+
+两边交来的数字从未挤在同一列，按相同坐标求和（AllReduce）就保留了各自的数。先看标志有没有一列为 0，再看较小的 5 达不达到门槛。改成 B 不允许拆批，标志就成了 `[1,0]`，此时即使两边都远超门槛，也不会各自决定拆几批。[六行表的填写、交换与全员判定](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/dp_utils.py#L65-L114)
 
 <!-- DETAILS: 如果两卡分别有 4 行和 8 行，第二批还怎么配对？ -->
 
@@ -84,6 +96,18 @@ DeepEP 发起分发后，返回接收回调和本次分发的句柄。MoE 内核
 
 接收回调在约定的交接处运行。微批 0 恢复后取到本批的专家输入，才能计算专家 MLP。随后 Combine 把专家输出送回原 token 所在的 rank，按路由权重归并。Combine 也提供接收回调，给另一批的专家计算留下可重叠的区间。[回调归属](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatching.py#L184-L188) · [Combine 的句柄、路由与权重](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L382-L406) · [Combine 交接点](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/modular_kernel.py#L1390-L1422)
 
+### Host 已经换到另一批，设备上的数据也到了吗？
+
+把主机上的两条线程和设备上的操作分开看。线程负责把接下来要执行的工作交给设备。线程 0 发起微批 0 的分发后，线程 1 可以继续提交别的工作。先前发出的设备操作可能还在进行。按这个版本的低延迟路径，分发返回的三样东西各有去处。
+
+| 先拿到什么 | 谁在什么时候用它 | 这一刻能得出什么结论 |
+| --- | --- | --- |
+| `handle`，本次分发的句柄 | 微批 0 先存到 `handles[0]`。这批做 Combine 时再取出 | 结果往回送时有了与原分发配对的依据 |
+| `hook`，延后提交接收工作的函数 | 0 把它登记在微批 1 的上下文。1 走到 `dbo_maybe_run_recv_hook()` 时若有待执行项，就调用它并清空 | 另一条线程可以替 0 提交接收工作。0 的输入仍属于 0 |
+| `receiver`，取出这批输入的函数 | 线程 0 恢复后执行，取回按专家排好的激活、所需尺度及每专家计数 | 这些数据供微批 0 的专家算子消费。实际能开算的时间还受设备上的生产和等待依赖约束 |
+
+把时序图和调用点对齐时，`dbo_yield()` 只负责让当前线程唤醒另一线程并等待。接收端若迟迟拿不到远端行，即使另一批已把可用工作做完，这一批的专家计算也得等。反过来，若远端行先到了，专家仍可能要等前一个计算让出设备资源。要区分两种情形，需把主机提交、实际接收和专家算子的执行起点一起看。[返回句柄、回调与接收函数](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L286-L338) · [异步准备与恢复后取输入](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/fused_moe/modular_kernel.py#L1210-L1247) · [线程交接及回调清理](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatching.py#L92-L130) · [把回调交给下一微批](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatching.py#L184-L188)
+
 ### 同一个专家收到两批输入，结果会回到哪一行？
 
 回到最初四个 Decode 请求。设本层有四位专家，E0、E1 在卡 A，E2、E3 在卡 B。固定这个源 rank 的路由，R0 选 E0/E2，R1 选 E0/E3，R2 选 E0/E2，R3 选 E1/E2。若不切批，四位专家从这四条请求分别接到 [3,1,3,1] 行。Dispatch 拆成两次后，来自微批 0 的计数是 [2,0,1,1]，来自微批 1 的计数是 [1,1,2,0]。逐列相加仍是原来的八次专家任务。这里仅数该源 rank 的贡献。实际专家还可能收到另一 rank 的行，底层内核也可能填充工作区。
@@ -116,6 +140,8 @@ Combine 解决的是**一层之内**专家结果回到哪一行。到整个模�
 | 拆批 | 微批 0 `[0,4)`、微批 1 `[4,8)`；微批 0 `[11,14)`、微批 1 `[18,21)` | 微批 0 `[4,11)`、微批 1 `[11,18)` | 第 21 格 |
 
 拆批后，`[4,8)` 的分发和 `[11,14)` 的回传各有一段被计算覆盖，合计 7 格。GEMM 加起来却多花 `7+7−12=2` 格，所以专家段缩短 5 格。头上的 4 格和尾部的 3 格依然暴露在关键路径上。如果小 GEMM 要 10 格，两批计算改为 `[4,14)` 和 `[14,24)`，最后一批到第 27 格才就绪。此时同样有重叠，整个专家段反而长 1 格。这个例子只验证依赖与算术。完整 DeepEP 执行顺序及整轮是否更快，需要把 Attention、共享专家、Host 交接和通信资源争用一并放回实际 Trace。
+
+还可以反推播放器里的临界点。保持上述通信顺序，把每批小 GEMM 改成相同的 g 格，先限于 g 至少 4 格。第一批最早从第 4 格开始算。到 `4+g` 时，第二批的 Dispatch 在第 8 格已经结束，计算轨道可以直接交给第二批。第一批的 3 格 Combine 也能在第二批计算期间做完。于是最后一批结束于 `4+2g+3`。与整批 26 格打平时，g 是 9.5；若只取整数格，每批用 9 格时还有 1 格收益，10 格时会多用 1 格。这个临界点只适用于刚才指定的两条轨道和耗时。
 
 设备验证要让关闭和开启 DBO 的两组使用同一权重、后端、请求序列、并发和图配置。先核对输出及逐请求归属，在关闭 profiler 时重复测量吞吐、TTFT 和相邻可见文本事件的间隔。再对同条件下的一轮采集所有相关 rank 的 Host、计算、通信和同步事件，按微批配对 Dispatch、专家计算与 Combine，核对通信和计算重叠后整轮还有多少等待。跨 rank 对齐需要校准时钟。若只有独立起点，只能比较各 rank 本地的事件与依赖。[项目实操流程](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/README.md#特性前后对照的固定流程)
 

@@ -17,6 +17,7 @@
 <p>在 Dense 的独立服务副本中，每个副本可以各算各的。使用 DP Attention 加 EP MoE 时，不能再把每个 DP rank 都叫作“完整模型副本”：Attention 按各自 TP 组执行，MoE 专家则跨 EP 组分布。常规 DP、TP、EP 组合下，EP 组大小为 DP 数乘 TP 数。例如 DP=4、TP=2，有四个请求调度单元、八个设备 worker；不是四张卡各放一份全部专家。<a class="inline-source" href="https://docs.vllm.ai/en/latest/serving/data_parallel_deployment/" target="_blank" rel="noopener">DP 部署</a> · <a class="inline-source" href="https://docs.vllm.ai/en/latest/serving/expert_parallel_deployment/" target="_blank" rel="noopener">EP 部署</a></p>
 <figure class="diagram-figure technical-figure"><a class="diagram-expand" href="assets/lb-two-levels.svg?rev=99ccd604" target="_blank" rel="noopener" title="打开完整矢量图源（SVG）"><img width="960" height="666" src="assets/lb-two-levels.svg?rev=99ccd604" alt="DPLB 选择请求归属，EPLB 调整各逻辑专家的副本数和存放位置；DP 与 EP 是不同维度" loading="lazy"></a><figcaption>DPLB 选择请求归属，EPLB 调整各逻辑专家的副本数和存放位置；DP 与 EP 是不同维度<em>矢量图源（SVG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure>
 <p>图中用 TP=1 简化编号，因此一个设备可以同时标为某个 DP rank 和某个 EP rank。两个标签是在描述同一批资源的不同职责，并非前后连接的两套机器。</p>
+<p>下文先沿用这四台设备和相同的编号。假设请求 R1 在 DP rank 1 排队。这条请求的一个位置算过 Attention，留下一行数，叫作激活。它到了 MoE 层，可能要请 EP rank 0 和 EP rank 1 各算一份。发出去的是这一行计算所需的数据，<strong>R1 仍由 DP rank 1 的调度器管理，历史 KV 也留在那里</strong>。所以在 rank 0 上看到来自 R1 的计算，不能据此判断入口把 R1 改派了。</p>
 <div class="comparison-table"><table><thead><tr><th>观察位置</th><th>DPLB</th><th>EPLB</th></tr></thead><tbody>
 <tr><td>被分配的对象</td><td>新请求及其 engine 归属</td><td>一层 MoE 的专家副本与专家任务</td></tr>
 <tr><td>负载线索</td><td>waiting、running、在途请求、KV 压力等</td><td>每个逻辑/物理专家收到的有效 token 任务数</td></tr>
@@ -39,6 +40,7 @@ KV 压力项 = 6 × w × max(0, u − 0.5)
 <tr><td>3</td><td>0</td><td>5</td><td>80%</td><td>5</td><td>0</td><td>5</td></tr>
 </tbody></table></div>
 <p>只比较请求总数会选 rank 2；加入这里的 KV 压力项后会选 rank 1。rank 3 的 KV 使用率也高，但没有 waiting，这一项为零。不能把这段代码概括为“永远选显存最空的卡”。</p>
+<p>只改 rank 2 的 KV 使用率，降到多少就能接走第一条请求？它的基础分是 2，又有一条在等。超过 50% 后，每再用掉 10 个百分点，就多记 <code>6×1×0.1=0.6</code> 分。要追平 rank 1 的 4 分，可多记 2 分，临界使用率就是 <code>0.5+2/6≈83.33%</code>。若上报 80%，总分降到 <code>2+6×0.3=3.8</code>，rank 2 胜出。这个分界只对上表这一刻成立。把使用率恢复到 90%，看入口连续收到三条请求时会发生什么。</p>
 <section class="lb-lab" id="dplb-lab" aria-labelledby="dplb-heading">
   <header><span class="lb-eyebrow">请求入口 / 固定遥测快照</span><h4 id="dplb-heading">下一条请求会去哪个 DP rank？</h4><p>先按请求数评分，再试试把 KV 使用率也考虑进去。每次切换都从同一组数据开始。每送入一条请求，观察入口如何更新预计等待的请求数，以及下一条请求会分给谁。</p></header>
   <div class="lb-controls"><div class="lb-modes" role="group" aria-label="DPLB 评分方式"><button type="button" id="lb-count" aria-pressed="false">仅按请求数</button><button type="button" id="lb-kv" aria-pressed="true">计数＋KV 压力</button></div><button type="button" id="lb-send">送入下一条请求 →</button><button type="button" id="lb-reset">重置快照</button></div>
@@ -96,9 +98,11 @@ await self._send_input(EngineCoreRequestType.ADD, request, chosen_engine)</code>
 <p>还要留意 Ascend 的 DyntraLB：它在支持的单节点、PD 分离 Decode 内部 DP 场景，汇总各 rank 的 KV block 负载，暂停本地运行请求、准入等待请求或冻结新准入，并在后续步执行计划。暂停请求保留原 rank 的 KV，不是跨 rank 迁移。它调整的是已经进入系统的调度进度，与上面新请求入口的打分是两处不同控制点。<a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/main/docs/source/user_guide/feature_guide/dyntra_lb.md" target="_blank" rel="noopener">DyntraLB 的适用场景与行为</a></p>
 </section>
 <section class="lesson observed" id="load-balancing-4" data-title="Router 选定专家后，EPLB 能调整什么？"><h2>Router 选定专家后，EPLB 能调整什么？</h2>
-<p>假设 Router 为一个 token 选中了 E0、E1 两个逻辑专家，并给出各自的路由权重。假设 E0 在三个 rank 上各有一个权重相同的副本，执行时可以选择其中一个。EPLB 调整副本的数量和位置，再把 E0 的任务送到选中的副本；它不把 E0 的任务改算为 E7。</p>
+<p>等 DP rank 1 的调度器选中 R1，一行激活进入这一层。Router 先按这行的内容给专家打分，top-2 表示挑出两个专家。假设选中 E0、E1，路由权重分别为 0.75、0.25。E0 在三个 rank 上各有一份相同的权重，执行时用其中一份就够了。EPLB 可以调整副本的数量和位置，再把 E0 的任务送到选中的副本。把它改送给空闲的 E7 会改变计算结果。</p>
+<p>这里两处「权重」的作用不同。0.75 随 R1 这一行走，决定合并时 E0 的输出占多少。E0 自己的权重是专家网络的参数，很多输入行会用到，搬一次副本要把这些参数一并带过去。</p>
 <p>这里的“逻辑专家”指 Router 按编号选中的专家，例如 E0；“物理专家槽”指设备上为一份专家权重预留的存储位置，后文简称专家槽。多个专家槽可以保存同一个逻辑专家的副本。专家槽编号用于查找权重，与请求状态数组的下标、KV 页内偏移无关。</p>
 <p>源码中，<code>BaseRouter._select_experts()</code> 先得到 <code>topk_weights</code> 与逻辑 <code>topk_ids</code>，再应用 EPLB 映射。<code>topk_ids</code> 从逻辑专家 ID 变成专家槽编号，形状保持 <code>[T,K]</code>，<code>topk_weights</code> 随原位置传给计算。训练时的负载均衡损失影响模型学到的专家选择分布。推理期 EPLB 按 Router 已选定的逻辑专家分配任务。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/8b30f56b/vllm/model_executor/layers/fused_moe/router/base_router.py#L246-L290" target="_blank" rel="noopener">Router 与 EPLB 映射</a></p>
+<p>调试时可以在同一个函数里看两次 ID。<code>_compute_routing()</code> 刚返回时，R1 这一行是 <code>[0,1]</code>。启用 <code>capture_fn</code> 时，回调在这里拿到这两个逻辑编号。跨过 <code>_apply_eplb_mapping()</code> 再看，数字可能已经变了。用映射后的数统计哪块设备有压力很合适。想知道 E0 收到多少次任务，还得把它所有副本的计数加起来。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/8b30f56b/vllm/model_executor/layers/fused_moe/router/base_router.py#L275-L291" target="_blank" rel="noopener">回调与映射的先后顺序</a></p>
 <p>下面只看一层、四个 EP rank、八个逻辑专家。四十个真实 token 使用 top-2，共产生八十次专家任务。各 token 选中的两个专家如下。</p>
 <pre class="source-code"><code>16 token → (E0, E1)     8 token → (E0, E2)
  8 token → (E3, E4)     4 token → (E5, E6)
@@ -141,6 +145,13 @@ rank 3  E6+E7 =  8  →  E6+E1 = 20</code></pre>
 <p>交换整个专家的权重，可以把原先集中在一个 rank 上的热门专家分开。增加副本还能把同一个热门专家（如 E0）的任务分给多个 rank，但需要存储额外的权重。八个槽的两种布局可以相互比较，十二个槽的两种布局也可以相互比较，这样每组对照的存储容量相同。</p>
 <h3>专家任务均衡后，网络就少发了吗？</h3>
 <p>沿用上面的两种布局和 80 次任务，把 40 条输入具体排成 <code>16×(E0,E1), 8×(E0,E2), 8×(E3,E4), 4×(E5,E6), 4×(E5,E7)</code>。每十条依次交给源 rank 0、1、2、3，源 rank 内从行 0 数起。按上面的 Ascend 整数查表选副本。例如 rank 0 的第 0 行在旧布局里两项都在本地，新布局里 E0 仍在 rank 0，E1 已选到 rank 1，至少要让远端拿到这条激活。</p>
+<p>把 R1 的这行放在源 rank 1 的第 0 行，正好是四十行里从 0 编号的第 10 号行，仍选 E0 和 E1。旧布局中两项都要去 rank 0。新布局每个 rank 有三个槽，按 <code>(本地行号+源 rank+逻辑专家号)%副本数</code> 选副本，编号从 0 开始。百分号在这里表示取余数。<a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/c09d3e20/vllm_ascend/ops/fused_moe/eplb.py#L7-L34" target="_blank" rel="noopener">查表构造</a></p>
+<div class="comparison-table"><table><thead><tr><th>R1 的任务</th><th>可选物理槽</th><th>选表中哪一项</th><th>实际执行位置</th></tr></thead><tbody>
+<tr><td>E0，权重 0.75</td><td><code>[0,3,6]</code></td><td><code>(0+1+0)%3=1</code>，取槽 3</td><td><code>3÷3</code> 商 1 余 0，在 rank 1 的本地槽 0</td></tr>
+<tr><td>E1，权重 0.25</td><td><code>[1,4]</code></td><td><code>(0+1+1)%2=0</code>，取槽 1</td><td><code>1÷3</code> 商 0 余 1，在 rank 0 的本地槽 1</td></tr>
+</tbody></table></div>
+<p>所以这一行的 <code>topk_ids</code> 从 <code>[0,1]</code> 变成 <code>[3,1]</code>，配套的 <code>topk_weights</code> 仍是 <code>[0.75,0.25]</code>。假设只看输出的第一列，E0 算出 8，E1 算出 4。rank 1 本地拿到 E0 的贡献 <code>0.75×8=6</code>，还得等 rank 0 的那一份，合起来才是 <code>6+0.25×4=7</code>。这里只算路由专家的加权和，暂不加共享专家或残差。旧布局同样算得 7，区别在两份贡献从哪里来。<a class="inline-source" href="ep-communication.html">下一章的 Dispatch 与 Combine</a></p>
+<p>还能从这行看出为什么增加副本未必能均分。源 rank 1 的第 0、1、2 行如果都点 E0，会依次落到槽 3、6、0。换一批，只让第 0、3、6 行点 E0，三次取余都得 1，就全去槽 3。下面的表恢复原来的四十行，对每一行做整数查表再相加。</p>
 <div class="comparison-table"><table><thead><tr><th>计数口径</th><th>旧布局</th><th>新布局</th></tr></thead><tbody>
 <tr><td>目的 rank 的专家任务数（rank 0、1、2、3）</td><td>48、16、8、8</td><td>20、20、20、20</td></tr>
 <tr><td>每个远端专家任务各记一次（各源 rank）</td><td>0、20、17、12，合计 49</td><td>11、11、12、6，合计 40</td></tr>
@@ -170,6 +181,7 @@ rank 3  E6+E7 =  8  →  E6+E1 = 20</code></pre>
 </details>
 <p>上游的 <code>--expert-placement-strategy</code> 属于初始放置选项。它的 <code>round_robin</code> 模式还有分组专家和通信后端等前提，启用 EPLB 时上游会将该选项回退为 <code>linear</code>。MRv2 运行中的重排由 <code>--eplb-config.policy</code> 选择策略。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/main/vllm/model_executor/layers/fused_moe/expert_map_manager.py" target="_blank" rel="noopener">上游初始放置策略检查</a></p>
 <p>在前面交换 E1 和 E7 的八槽算例中，E1 的新槽原先存的是 E7。只有等新槽装好 E1 的权重，下一批才可以按新表把 E1 的任务送到那里。若使用 W8A8，搬移的权重视图还要包含计算读取的量化尺度。<a class="inline-source" href="https://docs.vllm.ai/projects/ascend/en/latest/developer_guide/Design_Documents/model_runner_v2_eplb.html#rearrangement-and-weight-views" target="_blank" rel="noopener">MRv2 权重视图</a></p>
+<p>如果先改表会怎样？沿用 R1 那一列，假设 E7 碰巧会算出 12。按新表去 rank 3 的槽里读到了旧的 E7 权重，得到的加权和是 <code>0.75×8+0.25×12=9</code>，正确答案应为 7。两边仍然都完成了一次任务，行数、形状和总任务数都能对上。因此重排后还要拿相同输入核对输出。</p>
 <figure class="diagram-figure technical-figure"><a class="diagram-expand" href="assets/eplb-control-cycle.svg?rev=cdc4b7b5" target="_blank" rel="noopener" title="打开完整矢量图源（SVG）"><img width="1120" height="920" src="assets/eplb-control-cycle.svg?rev=cdc4b7b5" alt="EPLB 低频控制路径：统计、计划、权重就绪、映射发布与工作区复用，和每轮 MoE 数据路径分开" loading="lazy"></a><figcaption>EPLB 低频控制路径：统计、计划、权重就绪、映射发布与工作区复用，和每轮 MoE 数据路径分开<em>矢量图源（SVG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure>
 <p>MRv2 沿用上游的异步控制路径。后台先把待搬移的专家权重送入中间缓冲，前台确认缓冲就绪后，将权重逐层写入计算实际使用的位置，再提交该层的新映射。Ascend 在原查找表上更新设备端的映射。等权重写入和映射更新都完成后，后台才可以复用中间缓冲。这个过程只更新发生变化的槽位。目标 rank 如果已有所需专家，可以从本地复制，否则要从持有该专家的 rank 接收。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/main/vllm/distributed/eplb/rebalance_execute.py" target="_blank" rel="noopener">权重搬移与源槽选择</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/patch/platform/patch_eplb.py" target="_blank" rel="noopener">Ascend 写入权重与更新映射</a></p>
 <h3>vLLM-Ascend 四卡 MRv2 服务配置</h3>
@@ -203,6 +215,12 @@ vllm serve /models/Qwen3-30B-A3B-W8A8 \
 每 rank 总专家存储     ≈ L × B × (E + R) / G</code></pre>
 <p>沿用四个 rank、八个逻辑专家的教学布局，另设有 16 个这样的 MoE 层，每份专家权重连同尺度占 8 MiB。八槽布局每 rank 每层放两份，累计 <code>16×2×8=256 MiB</code>。加到十二个槽后，每卡每层放三份，累计 384 MiB，每卡多出 128 MiB。两种十二槽布局之间搬移权重，专家持久存储都为 384 MiB。传输途中的中间缓冲、负载统计和权重迁移流量需要另外计算。</p>
 <p>这 128 MiB 是否会影响请求入口？若启动时用同一设备内存预算给专家和 KV 分配空间，专家权重占得更多，可分给 KV 的页可能更少。再固定使用中的页数，调度器看到的 KV 使用比例才会升高。内置 DPLB 还得等有 waiting 且上报的使用率超过 50%，上面公式中的压力项才会增加。要验证这条因果链，可以对照启动分到的 KV 总页数、运行中已用页数和当次路由读到的快照。</p>
+<p>用开头那次「rank 2 的使用率为 80%」的对照算一遍。假定每个 KV 页在一张卡上跨所有层共占 1 MiB，八个专家槽时每张卡能分 1000 页。rank 1、2 已用 400、800 页，其他计数照旧。换成十二槽重新启动，恰好每张卡少 128 页，在相同已用页数下会怎样？</p>
+<div class="comparison-table"><table><thead><tr><th>每张卡可分的 KV 页</th><th>rank 1 的使用率和评分</th><th>rank 2 的使用率和评分</th><th>新请求去向</th></tr></thead><tbody>
+<tr><td>1000</td><td>40%，4 分</td><td>80%，3.8 分</td><td>rank 2</td></tr>
+<tr><td>872</td><td><code>400/872≈45.87%</code>，仍是 4 分</td><td><code>800/872≈91.74%</code>，约 4.50 分</td><td>rank 1</td></tr>
+</tbody></table></div>
+<p>rank 2 越过了刚才算出的 83.33% 分界。rank 0 和 3 没有 waiting，仍为 8 分和 5 分。这里改变的是启动时给专家留的总容量。若只在两种十二槽布局之间重排，每卡专家持久占用相同，就不能拿这 128 MiB 解释请求去向的变化。</p>
 <p>任务数一样，也可能因为跨节点消息、专家 GEMM 形状或设备差异而耗时不同；迁移又可能引入额外通信。要检查的是最长依赖链是否缩短，以及 QPS、TTFT、ITL 和 TPOT 是否按目标负载改善。任务计数更均匀，还不足以证明服务性能已经改善。</p>
 </section>
 <section class="lesson observed" id="load-balancing-9" data-title="DPLB 与 EPLB 的实测方法"><h2>DPLB 与 EPLB 的实测方法</h2>

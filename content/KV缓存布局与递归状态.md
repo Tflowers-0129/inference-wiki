@@ -2,7 +2,11 @@
 
 请求 A 的历史写满了两页。下一轮只多一个 Token，需要把前两页搬到一起，才能接着存吗？只要页表记得各页放在哪，就能留着两页原地不动，再分配一页存新的 KV。
 
-先跟着 A 把上次采样得到的 a8 写到第三页，再看 Attention 怎样沿页表读回从 0 到 8 的九个位置。弄清找页的方法后，可以继续对比各类模型在页里究竟存什么。普通 Attention 保存各位置的 K、V，MLA 保存压缩向量，稀疏 Attention 会先挑出要读的位置，有些模型还会把多个位置压成一条记录。Mamba 和 KDA 则保留下一轮接着计算所需的状态。[输入 Token 与 KV 的关系](从一轮调度到一次前向.md) · [跟着 a8 查页表](#kv-decode-player)
+先记住 A 刚采样出的一个 Token，记作 `a8`。这里的 8 表示它在请求中的位置，从 0 数起，它是第九个。即使它碰巧和第一个 Token 的词表 ID 相同，两次出现的位置和前文也不同，仍要各自保存 KV。上轮刚选出 `a8` 时，只有位置 0～7 的 KV 已经写好。本轮输入 `a8`，模型各层才陆续为它生成要保存的向量。
+
+假设每页放 4 个位置。页表按输入顺序记录 A 分到的页号，一开始是 `[7,2]`。接着拿到空页 9，页表变成 `[7,2,9]`。本轮只往新页写第一个位置，Attention 却要从三页分别读出 4、4、1 个位置。可以先[跟着 a8 查一次页表](#kv-decode-player)，再回来看启动时需要给这样的请求预留多少设备内存。[输入 Token 与 KV 的关系](从一轮调度到一次前向.md)
+
+同样是物理页 9，里面放什么由该层决定。普通 Attention 保存各位置的 K、V，MLA 保存压缩向量，稀疏 Attention 会先挑出要读的位置，有些模型还会把多个位置压成一条记录。Mamba 和 KDA 则保留下一轮接着计算所需的状态。
 
 > 本章的执行主线采用 ModelRunnerV2：上游 `vllm/v1/worker/gpu/model_runner.py` 和 Ascend `worker/v2/model_runner.py`。`attention_v1.py`、`mla_v1.py`、`sfa_v1.py` 是这条路径会调用的 backend 文件名。A 的教学算例使用缩小的块长，无投机、无上下文分片；模型形状按各自固定来源核对。A5 数据仍沿用原实验记录的配置，本章没有据此新增 V2 实测结论。
 
@@ -12,9 +16,19 @@
 
 EngineCore 根据各 Worker 的缓存规格、兼容布局、内存测算和并行配置，生成 `KVCacheConfig`。它规定缓存分成哪些组、能分配多少物理页、底层存储怎样安排。Scheduler 用这份配置管理页号，Worker 分配设备内存，然后才编译和预热模型。
 
+把 A 的两页换算成字节。假设模型只有两层普通 Attention，单卡每层只存一个 KV head，即每个位置各有一串 K 和一串 V。每串有 64 个数，每个 BF16 数占 2 B，暂不计额外对齐和元数据。一个位置在一层占 `2×64×2=256 B`，两层占 `2×256=512 B`。一层的一页占 `4×256=1024 B`。给 A 分一个页号，两层都要有对应的空间，合计 `2×1024=2048 B`。
+
+| A 到了哪一步 | 已占用的页容量（两层合计） | 有效 KV（两层合计） |
+| --- | --- | --- |
+| 已采样 `a8`，还没申请新页 | `2×2048=4096 B` | `8×512=4096 B` |
+| 申请到页 9，还没算 `a8` | `3×2048=6144 B` | 仍是 4096 B |
+| 两层都写完 `a8` | 仍是 6144 B | `9×512=4608 B` |
+
+还剩的 `6144−4608=1536 B` 正好放三个位置。所以下轮再来一个 Token，A 占用的页数不会变。这里增加的是页池里划给 A 的容量，Worker 启动时已经为整个池分配了内存。
+
 不能直接用“空闲 HBM ÷ 某一层每页 KV 大小”得到最终页数：还要给非 KV 的运行开销留空间，并计入其他层的缓存、页对齐和实际分配方式。 [启动顺序](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/core.py#L261-L405) · [缓存配置规划](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_utils.py)
 
-Attention 后端决定算子接受什么缓存布局，因此要在分配前确定。模型构造 Attention 层时，由平台或模型专用类选择后端；V2 再把兼容的层组织到 `AttentionGroup`，准备调用所需的 metadata，并确定算子支持的页大小和图模式。下表列出 Ascend 的主要分支；具体能否使用，还要检查设备、数据类型、量化和并行配置。 [平台选择](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/platform.py#L305-L355) · [V2 初始化](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L605-L804)
+同一份 K、V，可以先按位置排，也可以先按 head 排。负责调用具体读写算子的代码称为 Attention 后端（backend）。它决定算子接受什么布局，因此要在分配前确定。模型构造 Attention 层时，由平台或模型专用类选择后端；V2 再把兼容的层组织到 `AttentionGroup`，准备调用所需的 metadata，并确定算子支持的页大小和图模式。下表列出 Ascend 的主要分支；具体能否使用，还要检查设备、数据类型、量化和并行配置。 [平台选择](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/platform.py#L305-L355) · [V2 初始化](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L605-L804)
 
 | 层的缓存与计算需求 | Ascend 入口 | 怎样读写缓存 |
 | --- | --- | --- |
@@ -262,6 +276,17 @@ MLA 先把每个 Token 的信息压缩成较小的向量，再保存这份压缩
 
 计算时有两种用法：需要展开的路径用 `kv_b_proj` 从 latent 恢复各头的内容 K/V；使用吸收投影的路径把 Q 变换到 latent 空间，在压缩空间计算，再把加权结果投影回 V 空间。64 维共享 Key 另外参与位置相关的打分。
 
+**共享一份压缩向量，两个头读出来会相同吗？** 把 512 维缩成一个数，两个历史位置分别存 2、4。假设甲头给它们的 Attention 权重是 `[3/4,1/4]`，乙头是 `[1/4,3/4]`。甲头从压缩值恢复 V 的规则是乘 3，乙头是乘 −1。
+
+| 头 | 每个位置先展开成 V，再加权 | 先加权压缩值，再投影一次 |
+| --- | --- | --- |
+| 甲 | `6×3/4 + 12×1/4 = 7.5` | `(2×3/4 + 4×1/4)×3 = 7.5` |
+| 乙 | `(−2)×1/4 + (−4)×3/4 = −3.5` | `(2×1/4 + 4×3/4)×(−1) = −3.5` |
+
+同一个头的两种算法在这个例子里相等，因为线性投影能移到加权求和之后。两个头却算出不同结果，各自的权重和投影都可以不同。
+
+权重又是从哪儿来的？只看打分里与内容有关的部分。若某一头的查询是 5，把压缩值 2 恢复成 K 的规则是乘 3，那么分数既可算作 `5×(2×3)`，也可算作 `(5×3)×2`。后一个写法把乘 3 移给当前查询，面对下一个历史位置的 4 可以直接用算好的 15。真实模型用矩阵乘法做这件事。源码里的 `W_UK` 参与变换查询，带位置的 Q、K 还会参与打分。经过缩放、掩码和 softmax 得到权重，用它们汇总压缩向量，最后才用 `W_UV` 得到各头的输出。上表直接给定了权重，省略了这段打分过程。[两种算法的张量与运算对照](https://github.com/vllm-project/vllm/blob/ced6857a/vllm/model_executor/layers/attention/mla_attention.py#L60-L118)
+
 因此，用 BF16 保存一个历史位置需要 `(512+64)×2=1152 B`。模型虽然有 128 个 Q heads，也不需要为每个 Q head 再复制这份记录；缓存规格用 `H=1` 表示这一点。 [DeepSeek-V3 配置](https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/config.json) · [DeepSeek-R1 配置](https://huggingface.co/deepseek-ai/DeepSeek-R1/blob/main/config.json) · [投影入口](https://github.com/vllm-project/vllm/blob/ced6857a/vllm/model_executor/models/deepseek_v2.py#L1094) · [MLA 计算与 spec](https://github.com/vllm-project/vllm/blob/ced6857a/vllm/model_executor/layers/attention/mla_attention.py)
 
 | MLA backend 路径 | 每层视图与读入内容 |
@@ -445,7 +470,16 @@ GDN 也有直接把状态池与下标交给 recurrent kernel 的分支。因此�
 
 ### 生产案例 · 重复请求只多一个 Token，前缀命中却归零
 
-在一条 Qwen3.5 的 A3 复现中，开启投机和 Mamba 对齐模式，把前缀匹配粒度设为 16 Token。重复发送 512 Token 的请求，能命中 496 Token。改为重复发送 513 Token，Prefill 按 512 切开，某个 Mamba 组却按投机检查点丢弃规则把边界退到 496。查询端沿单机角色的策略去找 512 处的状态，找不到共同可续算的前缀，最终命中 0。已经保存的全量 Attention 页也要等到同一位置有 Mamba 状态才能一起复用。[复现、边界解释与回归用例](https://github.com/vllm-project/vllm-ascend/pull/21063)
+在一条 Qwen3.5 的 A3 复现中，单机 TP2 开启 MTP3 投机和 Mamba 对齐模式，用 16 Token 为单位匹配前缀。重复发送 512 Token 的请求，能命中 496 Token。改为重复发送 513 Token，命中却归零。要查哪一步出了问题，先算一遍正常情况下能命中多少。
+
+这条路径需要重算末位置才能得到下一个 Token 的分数，所以查询长度的上限是请求长度减一。再把可复用的长度向下取整到 16 的倍数。假设涉及的各组都保存了对应边界的缓存，就会得到下表。[查询长度上限](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L285-L300)
+
+| 输入长度 | 查询上限 | 最长可匹配前缀 | 理想命中后还要算的位置 |
+| --- | --- | --- | --- |
+| 512 | 511 | `31×16=496` | 496～511，共 16 个 |
+| 513 | 512 | `32×16=512` | 512，共 1 个 |
+
+所以归零不能用取整解释。513 Token 的 Prefill 在 512 处切开，查询端要找“处理完位置 0～511”的递归状态。但某个 Mamba 组在写检查点时执行了投机丢弃规则，把边界退到 496。即使拿到 496 处的状态，也只处理过位置 0～495，直接从位置 512 继续会漏掉 16 次状态更新。全量 Attention 层的 KV 无法替这个递归层补齐中间状态。这次查询没找到各组都能续算的共同前缀，实测命中 0。其他请求能否退到某个更短的前缀，还要看各组实际留下的检查点和匹配策略。[复现、边界解释与回归用例](https://github.com/vllm-project/vllm-ascend/pull/21063)
 
 已合入的改动让 Mamba 组设置检查点丢弃标志时，沿用前缀查询已经采用的角色策略。作者在同样条件下用 513 Token 重试，恢复了 512 Token 的命中。Decode 消费端和双角色的丢弃规则保持原有行为。排查混合缓存的命中率时，可以在匹配粒度两侧各取一个长度，比较冷、热请求中每组实际保存的检查点、共同命中长度和输出。[对齐规则及作者的冷、热请求验证](https://github.com/vllm-project/vllm-ascend/pull/21063)
 
@@ -458,6 +492,10 @@ GDN 也有直接把状态池与下标交给 recurrent kernel 的分支。因此�
 读取侧：seq_len=9  → block_table=[7,2,9] → 各页有效 Token 数 [4,4,1]
 输出侧：Q 的一行 × 九个可见 K → 对九个 V 做加权汇总
 ```
+
+三页的结果能不能各算一次平均，再把三个数平均？只看一个头的 V 的一个通道。假设九个位置打分都一样，前两页的 V 全为 0，第三页唯一有效的 V 是 9。九个位置各占 `1/9`，所以正确输出是 `9×1/9=1`。三页各算出的平均数是 0、0、9，直接平均却得到 3。错在把只有一个位置的尾页也分了三分之一的权重。
+
+在这个等分数的特例里，给三页分别乘 `4/9、4/9、1/9` 再相加就能得到 1。分数不同时，每页该分多少权重还取决于该页分数的指数和。算子可以分块计算，归并时仍须恢复所有可见位置共同归一化的结果。[分块 Attention 怎样合并](上下文并行与Attention归并.md)
 
 ![同一 V2 管理层下，Dense 写 K/V 后分页读取，MLA 写 latent 后读取，SFA 先更新 Indexer 再选址，压缩 DSA 同时维护窗口和压缩状态，递归层按状态索引读取上次保存的状态。](../dist/assets/kv-v2-backend-flow.svg)
 

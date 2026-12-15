@@ -1,0 +1,16 @@
+<section id="graph-replay" class="lesson-steps" aria-labelledby="graph-replay-title">
+  <h3 id="graph-replay-title">槽 39 会被谁改写？</h3>
+  <p>只捕获一张等宽四行的 Target FULL 图。块表为 [7, 2, 9, 10]，一页 4 个位置。下面的槽格只展示位置 11～15。</p>
+  <div data-step-controls hidden>
+    <div class="gr-choices">
+      <label>上一轮接受了几个候选<select name="accepted"><option value="2">2 个，拒绝 d3</option><option value="3">3 个，全接受</option></select></label>
+      <label>这一轮新提议几个<select name="proposals"><option value="3">3 个候选</option><option value="1">1 个候选</option></select></label>
+    </div>
+    <div class="gr-phases" data-gr-phases></div>
+    <p data-gr-plan></p>
+    <div class="gr-slots" data-gr-slots></div>
+    <div class="lesson-controls" role="group" aria-label="从预热走到下一次验证"><button type="button" data-step-prev>上一步</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一步</button></div>
+    <p data-readout role="status" aria-atomic="true"></p>
+  </div>
+  <noscript><p>接受两个时，x 从槽 39 起写；全部接受时，d3 留在槽 39，b 从槽 40 起写。两个四行输入都命中该图。如果只带一个新候选，宽度为 2，切到 eager。</p></noscript>
+</section>

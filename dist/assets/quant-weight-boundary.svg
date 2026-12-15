@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="402" viewBox="0 0 348 402" role="img" aria-labelledby="title desc">
+<title id="title">k=63 和 64 只差一格，尺度却变了</title>
+<desc id="desc">输出通道 0 的两个相邻打包字从右向左读。第 7 号字的 C 在 k=63，属于第 0 组；第 8 号字的 7 和 0 对应 k=64、65，属于第 1 组。</desc>
+<defs><marker id="arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5.4" refY="3"><path d="M0 0L6 3L0 6Z" fill="#386175"/></marker></defs>
+<rect width="348" height="402" rx="10" fill="#f5f9fc"/>
+<g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#17354e">
+<text x="16" y="31" font-size="19" font-weight="690" text-anchor="start">从右往左，找出三个四位码</text>
+<text x="16" y="57" font-size="14" font-weight="450" text-anchor="start">固定输出通道 0。每个数字或字母占 4 位。</text>
+<text x="16" y="90" font-size="16" font-weight="650" text-anchor="start">字 7  ·  组 0，零点码 8</text>
+<rect x="15" y="104" width="36" height="35" rx="5" fill="#dcebf9" stroke="#68889b"/>
+<text x="33" y="128" font-size="18" font-weight="680" text-anchor="middle">C</text>
+<text x="33" y="159" font-size="14" font-weight="650" text-anchor="middle">63</text>
+<rect x="55" y="104" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="73" y="128" font-size="18" font-weight="680" text-anchor="middle">A</text>
+<text x="73" y="159" font-size="14" font-weight="420" text-anchor="middle">62</text>
+<rect x="95" y="104" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="113" y="128" font-size="18" font-weight="680" text-anchor="middle">7</text>
+<text x="113" y="159" font-size="14" font-weight="420" text-anchor="middle">61</text>
+<rect x="135" y="104" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="153" y="128" font-size="18" font-weight="680" text-anchor="middle">9</text>
+<text x="153" y="159" font-size="14" font-weight="420" text-anchor="middle">60</text>
+<rect x="175" y="104" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="193" y="128" font-size="18" font-weight="680" text-anchor="middle">6</text>
+<text x="193" y="159" font-size="14" font-weight="420" text-anchor="middle">59</text>
+<rect x="215" y="104" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="233" y="128" font-size="18" font-weight="680" text-anchor="middle">A</text>
+<text x="233" y="159" font-size="14" font-weight="420" text-anchor="middle">58</text>
+<rect x="255" y="104" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="273" y="128" font-size="18" font-weight="680" text-anchor="middle">9</text>
+<text x="273" y="159" font-size="14" font-weight="420" text-anchor="middle">57</text>
+<rect x="295" y="104" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="313" y="128" font-size="18" font-weight="680" text-anchor="middle">3</text>
+<text x="313" y="159" font-size="14" font-weight="420" text-anchor="middle">56</text>
+<text x="16" y="188" font-size="15" font-weight="550" text-anchor="start">k=63，C 代表 12，扣掉零点得 4。</text>
+<text x="16" y="235" font-size="16" font-weight="650" text-anchor="start">字 8  ·  组 1，零点码 7</text>
+<rect x="15" y="249" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="33" y="273" font-size="18" font-weight="680" text-anchor="middle">9</text>
+<text x="33" y="304" font-size="14" font-weight="420" text-anchor="middle">71</text>
+<rect x="55" y="249" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="73" y="273" font-size="18" font-weight="680" text-anchor="middle">7</text>
+<text x="73" y="304" font-size="14" font-weight="420" text-anchor="middle">70</text>
+<rect x="95" y="249" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="113" y="273" font-size="18" font-weight="680" text-anchor="middle">2</text>
+<text x="113" y="304" font-size="14" font-weight="420" text-anchor="middle">69</text>
+<rect x="135" y="249" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="153" y="273" font-size="18" font-weight="680" text-anchor="middle">3</text>
+<text x="153" y="304" font-size="14" font-weight="420" text-anchor="middle">68</text>
+<rect x="175" y="249" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="193" y="273" font-size="18" font-weight="680" text-anchor="middle">8</text>
+<text x="193" y="304" font-size="14" font-weight="420" text-anchor="middle">67</text>
+<rect x="215" y="249" width="36" height="35" rx="5" fill="#fff" stroke="#68889b"/>
+<text x="233" y="273" font-size="18" font-weight="680" text-anchor="middle">7</text>
+<text x="233" y="304" font-size="14" font-weight="420" text-anchor="middle">66</text>
+<rect x="255" y="249" width="36" height="35" rx="5" fill="#d9eee8" stroke="#68889b"/>
+<text x="273" y="273" font-size="18" font-weight="680" text-anchor="middle">0</text>
+<text x="273" y="304" font-size="14" font-weight="650" text-anchor="middle">65</text>
+<rect x="295" y="249" width="36" height="35" rx="5" fill="#d9eee8" stroke="#68889b"/>
+<text x="313" y="273" font-size="18" font-weight="680" text-anchor="middle">7</text>
+<text x="313" y="304" font-size="14" font-weight="650" text-anchor="middle">64</text>
+<text x="16" y="333" font-size="15" font-weight="550" text-anchor="start">k=64，7 − 7 = 0。</text>
+<text x="16" y="358" font-size="15" font-weight="550" text-anchor="start">k=65，0 − 7 = −7。</text>
+<text x="16" y="386" font-size="14" font-weight="450" text-anchor="start">上排是权重码，下排是输入特征编号 k。</text>
+</g></svg>
