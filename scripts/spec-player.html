@@ -2,9 +2,18 @@
   <div class="spec-lab-heading">
     <div>
       <h3 id="spec-player-title">投机验证怎样确认输出？</h3>
-      <p>单链贪心算例 · 提议 3 个，接受前 2 个</p>
+      <p>单链贪心算例。本轮固定提议三个，切换选项时保持当前步骤。</p>
     </div>
     <button type="button" id="spec-toggle-view" aria-controls="spec-scene" aria-pressed="false">完整泳道</button>
+  </div>
+  <div class="spec-scenarios">
+    <label>本轮连续接受<select id="spec-accepted">
+      <option value="0">0 个，拒绝 d1</option><option value="1">1 个，拒绝 d2</option>
+      <option value="2" selected>2 个，拒绝 d3</option><option value="3">3 个，再采一个 b</option>
+    </select></label>
+    <label>下轮再排几个候选<select id="spec-next-k">
+      <option value="0">0 个，只算起点</option><option value="1">1 个</option><option value="2">2 个</option><option value="3" selected>3 个</option>
+    </select></label>
   </div>
   <div class="spec-controls">
     <div class="spec-progress"><label for="spec-progress">进度</label><input id="spec-progress" type="range" min="0" max="7" step="1" value="0" aria-label="投机解码播放进度"><output id="spec-progress-label" for="spec-progress">1 / 8</output></div>
@@ -20,6 +29,7 @@
     <h4 id="spec-event-title">① 先分清已输出的 t0 与已有 Target KV</h4>
     <p id="spec-event-note"></p>
   </div>
+  <p id="spec-scroll-hint" hidden>左右滑动可看完整泳道。先看 Draft 逐个提议，再看 Target 一次验证了几行。</p>
   <div id="spec-scene" class="spec-scene-wrap" role="region" aria-label="当前步骤的候选、验证与输出"></div>
   <div class="spec-details">
     <details class="spec-field-details"><summary>本轮 Token、KV 与 metadata</summary>

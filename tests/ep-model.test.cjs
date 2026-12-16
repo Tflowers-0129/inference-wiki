@@ -2,14 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('../dist/ep-model.js');
 
-test('Every locality keeps forty inputs, eighty tasks and balanced expert work', () => {
+test('All routes conserve forty inputs and eighty tasks, including a deliberately skewed route', () => {
   for (const scenario of Object.keys(M.SCENARIOS)) {
     const result = M.compare(scenario);
     assert.equal(result.tokenCount, 40);
     assert.equal(new Set(result.tokens.map(token => token.id)).size, 40);
     assert.equal(result.assignments, 80);
-    assert.deepEqual(result.rankTasks, [20, 20, 20, 20]);
-    assert.deepEqual(result.expertTasks, Array(8).fill(10));
+    assert.deepEqual(result.rankTasks, scenario === 'hotspot' ? [0,80,0,0] : [20,20,20,20]);
+    assert.deepEqual(result.expertTasks, scenario === 'hotspot' ? [0,0,40,40,0,0,0,0] : Array(8).fill(10));
     assert.equal(result.assignmentMatrix.flat().reduce((sum, count) => sum + count, 0), 80);
     assert.equal(result.localTasks + result.remoteTasks, 80);
     assert.equal(result.perExpert.localCopies, result.localTasks);
@@ -95,4 +95,32 @@ test('the same ring routes cross two or four node boundaries depending on rank p
   assert.equal(M.crossNodeCopies(result.perExpert, 'interleaved'), 80);
   assert.equal(M.crossNodeCopies(result.allGather, 'adjacent'), 80);
   assert.equal(M.crossNodeCopies(result.allGather, 'interleaved'), 80);
+});
+
+test('A hotspot can reduce remote payload and still quadruple peak work', () => {
+  const skewed = M.compare('hotspot');
+  const packed = M.exchangeForRank(skewed,1,true);
+  assert.deepEqual(packed.send,[0,20,0,0]);
+  assert.deepEqual(packed.receive,[20,20,20,20]);
+  assert.deepEqual(packed.localExperts,[40,40]);
+  assert.equal(packed.received,80);
+  assert.equal(packed.fromPeers,60);
+  assert.equal(skewed.perExpert.payloadBytes,480*1024);
+  assert.equal(skewed.routed.payloadBytes,240*1024);
+  assert.equal(M.exchangeForRank(skewed,1,false).received,40);
+  assert.equal(M.exchangeForRank(skewed,0,true).received,0);
+  assert.throws(() => M.exchangeForRank(skewed,4,true),RangeError);
+});
+
+test('Each source’s segment matches the receiving peer including same-rank rows', () => {
+  for (const scenario of Object.keys(M.SCENARIOS)) for (const perExpert of [false,true]) {
+    const result = M.compare(scenario);
+    const ranks = [0,1,2,3].map(rank => M.exchangeForRank(result,rank,perExpert));
+    for (const [i,local] of ranks.entries()) {
+      for (const [j,peer] of ranks.entries()) assert.equal(local.send[j],peer.receive[i]);
+      if (perExpert) assert.equal(local.received,local.localExperts[0]+local.localExperts[1]);
+    }
+    const remote = ranks.reduce((n,r) => n+r.fromPeers,0);
+    assert.equal(remote, (perExpert ? result.perExpert : result.routed).remoteCopies);
+  }
 });

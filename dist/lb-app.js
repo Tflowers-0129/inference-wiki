@@ -1,4 +1,4 @@
-/* Explanatory controls. Expert widths represent expected task counts, never measured time. */
+/* Expert widths use either equal-share estimates or integer assignment counts, never measured time. */
 (() => {
   'use strict';
   const M = window.LoadBalanceModel;
@@ -28,11 +28,12 @@
   const text = (x, y, label, size = 16, fill = '#334155', weight = 400) => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-weight="${weight}">${escape(label)}</text>`;
   const rect = (x,y,w,h,fill,stroke='#cbd5e1',extra='') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${fill}" stroke="${stroke}" ${extra}/>`;
   function scene(placement, result) {
+    const label = result.rows ? '逐行查表' : '副本均分';
     const start = 278, scale = 8, end = start + result.max * scale, consumer = end + 84;
-    const out = [`<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="596" viewBox="0 0 1020 596" role="img" aria-labelledby="lb-svg-title lb-svg-desc" font-family="system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif"><title id="lb-svg-title">四个 EP rank 的专家工作与结果依赖</title><desc id="lb-svg-desc">教学示意：${phaseLabels[phase]}。各 rank 期望专家任务为 ${result.rankLoads.map(fmt).join('、')}。同一层共八十次专家任务，十二个专家槽。副本均分模型，非实测时长。虚线区是教学同步路径中的结果依赖，不表示整设备空闲。</desc><defs><pattern id="lb-wait" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#fff7e7"/><path d="M-2 8L8-2M6 10L10 6" stroke="#c59a50" stroke-width="1"/></pattern></defs>`];
+    const out = [`<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="596" viewBox="0 0 1020 596" role="img" aria-labelledby="lb-svg-title lb-svg-desc" font-family="system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif"><title id="lb-svg-title">四个 EP rank 的专家工作与结果依赖</title><desc id="lb-svg-desc">教学示意：${phaseLabels[phase]}。各 rank 的专家任务为 ${result.rankLoads.map(fmt).join('、')}。同一层共八十次专家任务，十二个专家槽。${label}模型，非实测时长。虚线区是教学同步路径中的结果依赖，不表示整设备空闲。</desc><defs><pattern id="lb-wait" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#fff7e7"/><path d="M-2 8L8-2M6 10L10 6" stroke="#c59a50" stroke-width="1"/></pattern></defs>`];
     out.push(rect(1,1,1018,594,'#fff','#d9e1eb'));
     out.push(text(24,32,'单层 MoE · rank × stream',21,'#172b4d',700));
-    out.push(text(24,59,'教学示意：计算条按期望任务数缩放；通信区段只表达依赖，不是毫秒。',16));
+    out.push(text(24,59,label + '教学示意。计算条按任务数缩放，通信区段只表达依赖。',16));
     out.push(text(195,91,'dispatch',15,'#1d4ed8',600),text(start,91,'专家计算',15,'#0f766e',600),text(760,91,'输入/权重与真实 Trace 须另核对',14,'#475569'));
     placement.forEach((slots, rank) => {
       const y = 110 + rank * 107, width = result.rankLoads[rank] * scale;
@@ -54,19 +55,39 @@
   function renderEplb() {
     const placement = placementKey === 'old' ? M.OLD_PLACEMENT : M.NEW_PLACEMENT;
     const heat = heatKey === 'original' ? M.HEAT : M.SHIFTED_HEAT;
-    const result = M.expertLoads(placement, heat);
+    const mode = $('lb-routing').value;
+    const estimate = M.expertLoads(placement, heat);
+    const result = mode === 'mean' ? estimate : M.traceRows(placement, heatKey === 'shifted', mode === 'swapped');
+    const detail = $('lb-routing-detail');
+    detail.hidden = !result.rows;
+    if (result.rows) {
+      const format = row => '源 rank 2 的行 ' + row.row + '　' +
+        row.logical.map((id,i) => 'E' + id + ' → 槽 ' + row.slots[i] + '（rank ' + row.targets[i] + '）').join('，');
+      const lines = [
+        mode === 'swapped' ? '只交换源 rank 2 的行 3 和行 4。' : '每十行分给一个源 rank，行号从 0 开始。',
+        ...result.rows.slice(23,25).map(format),
+        '均分预期 [' + estimate.rankLoads.map(fmt).join(', ') + ']。本批逐行查表后，按源 rank 统计远端任务 [' +
+        result.remote.join(', ') + ']，每行按远端目标去重后为 [' + result.distinct.join(', ') + '] 份。'
+      ];
+      detail.replaceChildren(...lines.map(line => {
+        const item = document.createElement('div');
+        item.textContent = line;
+        return item;
+      }));
+    }
     $('lb-old').setAttribute('aria-pressed', String(placementKey === 'old'));
     $('lb-new').setAttribute('aria-pressed', String(placementKey === 'new'));
     $('lb-heat-values').innerHTML = heat.map((h, e) => `<div class="lb-heat-cell${h >= 16 ? ' is-hot' : ''}">E${e}<strong>${h}</strong></div>`).join('');
-    $('lb-expert-result').textContent = `各 rank 期望任务：[${result.rankLoads.map(fmt).join(', ')}]；总计 ${result.total}；计数均衡度（均值 / 最大值）${(result.balance*100).toFixed(1)}%。`;
+    $('lb-expert-result').textContent = `各 rank ${result.rows ? '查表任务' : '期望任务'}：[${result.rankLoads.map(fmt).join(', ')}]；总计 ${result.total}；计数均衡度（均值 / 最大值）${(result.balance*100).toFixed(1)}%。`;
     $('lb-phase').value = String(phase);
     $('lb-phase-label').value = phaseLabels[phase];
     $('lb-phase-label').textContent = phaseLabels[phase];
     $('lb-expert-scene').innerHTML = scene(placement, result);
-    $('lb-expert-note').textContent = (heatKey === 'shifted' ? '现在 E4、E5 收到的任务最多。按 E0、E1 的旧负载安排副本，可能使各 rank 的任务数更不均衡。要重新安排副本，需要收集新的任务计数。' : '两种布局各有 12 个专家槽。Router 选中的专家相同，总任务数都是 80 次。') + ' 这里假设同一专家的任务由其副本均分。仅凭预计的任务数无法推算实际耗时或加速比。';
+    $('lb-expert-note').textContent = (heatKey === 'shifted' ? '现在 E4、E5 收到的任务最多。按 E0、E1 的旧负载安排副本，可能使各 rank 的任务数更不均衡。要重新安排副本，需要收集新的任务计数。' : '两种布局各有 12 个专家槽。Router 选中的专家相同，总任务数都是 80 次。') + (result.rows ? ' 按本地行号、源 rank 和逻辑专家号选择副本。' : ' 这里假设同一专家的任务由其副本均分。') + ' 任务数只能说明分工，实际耗时还要测量。';
   }
   function stop() {if (timer) clearInterval(timer); timer = null; $('lb-play').textContent = '播放步骤'; $('lb-play').classList.remove('is-playing');}
   for (const key of ['old','new']) $('lb-'+key).addEventListener('click', () => {stop(); placementKey=key; phase=4; renderEplb();});
+  $('lb-routing').addEventListener('change', () => {stop(); phase=4; renderEplb();});
   $('lb-heat').addEventListener('change', event => {stop(); heatKey=event.target.value; phase=4; renderEplb();});
   $('lb-phase').addEventListener('input', event => {stop(); phase=Number(event.target.value); renderEplb();});
   $('lb-play').addEventListener('click', () => {

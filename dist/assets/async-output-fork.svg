@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="402" viewBox="0 0 348 402" role="img" aria-labelledby="title desc">
+  <title id="title">同一批采样，两条后续路径</title>
+  <desc id="desc">从上往下看。主流产生采样结果后，设备状态更新与向主机复制可以重叠。假设 CPU 提前来取结果，只有复制事件完成后才能按有效数量裁剪。图中相对进度为示意。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#506783"/></marker>
+    <style>
+      text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;text-anchor:middle;font-size:13px;fill:#1e3656}
+      .hd{font-weight:650;font-size:14px}.note{font-size:12px;fill:#51637a}
+      .dev{fill:#194c9c}.out{fill:#00665b}.wait{fill:#92400e}
+      .link{fill:none;stroke:#506783;stroke-width:1.6;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="348" height="402" fill="#f8fafc"/>
+  <text x="174" y="23" class="hd">同一批采样，谁先能用？</text>
+  <text x="174" y="42" class="note">从上往下读 · 一种可能的顺序 · 无时间比例</text>
+  <g stroke="#d5dfec" stroke-dasharray="3 4">
+    <path d="M60 76V354 M174 76V354 M288 76V354"/>
+    <path d="M8 142H340 M8 273H340"/>
+  </g>
+  <text class="hd" x="60" y="68">设备主流</text>
+  <text class="hd" x="174" y="68">输出复制流</text>
+  <text class="hd" x="288" y="68">CPU 取结果</text>
+  <rect x="9" y="80" width="102" height="53" rx="6" fill="#dceaff"/>
+  <text x="60" y="101" class="dev">采样与计数</text>
+  <text x="60" y="121" class="dev">[1, 1, 0]</text>
+  <text x="174" y="109" class="note">等主流产出</text>
+  <path class="link" d="M60 133V151"/>
+  <path class="link" d="M97 133V142H174V151"/>
+  <rect x="9" y="154" width="102" height="78" rx="6" fill="#dceaff"/>
+  <text class="dev" x="60" y="176">写回请求状态</text>
+  <text class="dev" x="60" y="198">A 留下 a4128</text>
+  <text class="dev" x="60" y="219">C 算到 6144</text>
+  <rect x="123" y="154" width="102" height="110" rx="6" fill="#ccf3e9"/>
+  <text class="out" x="174" y="178">复制到 CPU</text>
+  <text class="out" x="174" y="200">采样 ID</text>
+  <text class="out" x="174" y="221">有效个数</text>
+  <text class="out" x="174" y="250">复制完成</text>
+  <rect x="237" y="191" width="102" height="73" rx="6" fill="#ffebcf"/>
+  <text class="wait" x="288" y="212">若此时取结果</text>
+  <text class="wait" x="288" y="233">等复制事件</text>
+  <text class="wait" x="288" y="251">copy_event</text>
+  <path class="link" d="M174 264V273H288V282"/>
+  <path class="link" d="M60 232V282"/>
+  <rect x="9" y="285" width="102" height="67" rx="6" fill="#fff" stroke="#a2bce2"/>
+  <text x="60" y="306">下轮若选 A</text>
+  <text x="60" y="325">从设备读</text>
+  <text x="60" y="342">a4128</text>
+  <rect x="237" y="285" width="102" height="67" rx="6" fill="#fff" stroke="#7fcebb"/>
+  <text x="288" y="306">按个数裁剪</text>
+  <text x="288" y="325">A、B 各留 1</text>
+  <text x="288" y="342">C 留 0</text>
+  <text class="note" x="174" y="375">左侧读设备状态，右侧读 CPU 副本。</text>
+  <text class="note" x="174" y="392">下轮何时真正启动，还要看调度与算子依赖。</text>
+</svg>

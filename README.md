@@ -6,6 +6,8 @@
 
 如果你用过聊天模型，想知道它收到请求后做了什么，可以先从[混部播放器](https://tflowers-0129.github.io/inference-wiki/#scheduler)算两轮。看看两条请求继续生成时，另一条长输入能处理多少。再跟着[一次前向](https://tflowers-0129.github.io/inference-wiki/execution.html)看模型怎样执行这一轮，走进[模型的一层](https://tflowers-0129.github.io/inference-wiki/model-layers.html)看 Attention 读历史与 FFN 选权重，最后用[投机解码播放器](https://tflowers-0129.github.io/inference-wiki/speculation.html#spec-player)验证一轮可以确认几个输出。正文里的「试一试」可以先自己算，再展开答案。
 
+第一次读可以先[跟一条请求算三次输出](https://tflowers-0129.github.io/inference-wiki/index.html#first-three)，再[交换 A、B 的批内位置](https://tflowers-0129.github.io/inference-wiki/execution.html#batch-rows)，看请求怎样找回自己的 KV。进到模型层，试着[只改一行 V](https://tflowers-0129.github.io/inference-wiki/model-layers.html#layer-mix)。继续追地址时，可以[逐个位置查 DCP 写槽](https://tflowers-0129.github.io/inference-wiki/context-parallel.html#cp-slots)，或者[从打包的整数中读出四位权重](https://tflowers-0129.github.io/inference-wiki/quantization.html#quant-unpack)。最后[跟踪一个 ID 何时出现在客户端](https://tflowers-0129.github.io/inference-wiki/sampling-output.html#sampling-stream)。
+
 直接从第六章开始时，可以先展开[一条请求经过哪些人、各交付什么](https://tflowers-0129.github.io/inference-wiki/load-balancing.html#request-route)。如果想专门弄清采样，先在[普通采样实验室](https://tflowers-0129.github.io/inference-wiki/sampling-output.html#sampling-draw-lab)保持抽数不变，看看过滤掉一个词之后输出为何会换。再到[拒绝采样实验室](https://tflowers-0129.github.io/inference-wiki/speculation.html#rejection-lab)，把同一个草稿候选分别接受和拒绝，观察校正概率怎样补足 Target 的分布。
 
 - 想知道模型前向怎样反复提交，可以读 [图模式与异步执行](https://tflowers-0129.github.io/inference-wiki/graph-mode.html)，对照 Target、Draft 和采样的捕获边界。
@@ -22,7 +24,7 @@
 
 中文教学网页的首页从混部调度走到选图、稳态测试、PD 交接与抢占。混部播放器之后，用第二轮的 `SchedulerOutput` 说明 Runner 如何接到请求进度和块号，再复算一次本地前缀命中。[图执行说明](https://tflowers-0129.github.io/inference-wiki/#graph-execution)区分 Decode 比例、本轮形状和捕获档位，并注明教学配置的适用条件。
 
-《从一轮调度到一次前向》从输入组织、算子与访存追到 metadata 同步和跨轮异步调度。《投机解码与流式指标》继续追踪候选验证、KV 有效范围和客户端收到的内容事件。章首播放器固定以提议三个、接受前两个为例，沿八个步骤展示起点、逐个提议、四行验证、提交回退与下一轮输入。状态面板随网页宽度排版，可切换完整 SVG 泳道，并配合静态完整流程图和工作坊 profiling 原图阅读。正文用同一位置的 Draft 和 Target 分布算首次拒绝与校正采样，再追到有效计数和下一 Token。实验室另比较逐 Token、成组与代理缓冲三种发送场景。网页不展示具体引擎发行编号。
+《从一轮调度到一次前向》从输入组织、算子与访存追到 metadata 同步和跨轮异步调度。《投机解码与流式指标》继续追踪候选验证、KV 有效范围和客户端收到的内容事件。章首播放器固定提议三个，默认接受前两个。本轮接受数和下一轮候选数都能从零到三单独调整，沿八个步骤展示起点、逐个提议、四行验证、提交回退与下一轮输入。状态面板随网页宽度排版，可切换完整 SVG 泳道，并配合静态完整流程图和工作坊 profiling 原图阅读。正文用同一位置的 Draft 和 Target 分布算首次拒绝与校正采样，再追到有效计数和下一 Token。实验室另比较逐 Token、成组与代理缓冲三种发送场景。网页不展示具体引擎发行编号。
 
 十七章共用左侧篇章导航，进入后默认展开当前章的目录，点击章标题可折叠；手机通过顶栏菜单打开相同导航。
 
@@ -30,7 +32,7 @@
 
 《一条 Token 怎样走过模型的一层》先按[六个模型系列的时间线](https://tflowers-0129.github.io/inference-wiki/model-layers.html#model-family-timeline)对照 Attention 与 MoE 的演进，再用 [Ascend 后端算子表](https://tflowers-0129.github.io/inference-wiki/model-layers.html#ascend-attention-operators)查缓存或状态、历史选择粒度、Prefill 与 Decode 的分流。后半章沿同一行复算稠密 FFN 与 MoE、DeepSeek 跨层复用、Qwen 与 GLM 的混合层、Kimi 的 Latent MoE。用 [4099 个位置](https://tflowers-0129.github.io/inference-wiki/model-layers.html#keypool-vs-lightning)对照 Lightning Indexer 与 KeyPool。Hy4-Flash 的滑窗和 IndexPool 另沿公开适配代码走读。
 
-《图模式：捕获、回放与异步执行》接着投机篇的请求 R，对照两种接受结果怎样复用同一张四行图。沿 V2 源码核对 Attention 的 Query 边界与 KV 长度、MoE 的路由与通信容量、Draft 的采样索引与块宽度。正文用 P eager、D FULL_DECODE_ONLY 复算 Ascend、H100 和 B200 的默认档位，并追踪设备流、FIA 任务更新、补齐、LM Head 容量、异步输出和 tiling 生成。已有 A5 双 rank 算子图回放测量保留原有范围与 Trace 缺口。
+《图模式：捕获、回放与异步执行》接着投机篇的请求 R，切换本轮接受数，观察不同结果怎样复用同一张四行图。沿 V2 源码核对 Attention 的 Query 边界与 KV 长度、MoE 的路由与通信容量、Draft 的采样索引与块宽度。正文用 P eager、D FULL_DECODE_ONLY 复算 Ascend、H100 和 B200 的默认档位，并追踪设备流、FIA 任务更新、补齐、LM Head 容量、异步输出和 tiling 生成。已有 A5 双 rank 算子图回放测量保留原有范围与 Trace 缺口。
 
 《负载均衡：DPLB 与 EPLB》从请求入口的 DPLB 走到单层 MoE 的 EPLB，用五张 SVG 展开 DP/EP 维度、等请求数与不同工作量、同容量专家副本放置、rank × stream 泳道和权重/映射安全切换。两个交互分别演示固定遥测下的新请求评分与等待请求估计，以及同十二个专家权重存储位置、八十次专家任务下的布局和热度变化。正文追到 DPLB 快照替换、EPLB 逻辑到物理查表与 STAIR 计数汇总。泳道是明确标注的教学构造，不使用工作坊原图推断负载均衡收益，也不把专家计数均衡度写成实际加速比。
 
@@ -154,7 +156,7 @@ python3 scripts/sync-content.py
 
 EP 静态泳道与交互模拟共用模型。修改 `dist/ep-timeline-model.js` 后，先运行 `node scripts/render-ep-profile.cjs` 重建 `dist/assets/ep-overlap-swimlanes.svg`，再同步正文；普通正文编辑不需要这一步。
 
-脚本默认读取本仓库的 `content/`，生成 `dist/source.md`、`dist/execution.md`、`dist/model-layers.md`、`dist/speculation.md`、`dist/graph-mode.md`、`dist/load-balancing.md`、`dist/ep-communication.md`、`dist/context-parallel.md`、`dist/pd-disaggregation.md`、`dist/kv-cache-layouts.md`、`dist/sparse-offload.md`、`dist/kv-pooling.md`、`dist/quantization.md`、`dist/dbo.md`、`dist/tp-pp.md`、`dist/serving-capacity.md`、`dist/sampling-output.md` 和 `dist/technical-wiki-source.zip`，供页面上的下载链接使用。这些下载生成文件由 `.gitignore` 排除，部署前会重新生成。压缩包正文引用 `figures/`，解压后可直接连图阅读。也可使用 `--manuscript /绝对路径/文稿.md`，图源仍需保存在本仓库 `dist/assets/`。
+脚本默认读取本仓库的 `content/`，生成 `dist/source.md`、`dist/execution.md`、`dist/model-layers.md`、`dist/speculation.md`、`dist/graph-mode.md`、`dist/load-balancing.md`、`dist/ep-communication.md`、`dist/context-parallel.md`、`dist/pd-disaggregation.md`、`dist/kv-cache-layouts.md`、`dist/sparse-offload.md`、`dist/kv-pooling.md`、`dist/quantization.md`、`dist/dbo.md`、`dist/tp-pp.md`、`dist/serving-capacity.md`、`dist/sampling-output.md` 和 `dist/technical-wiki-source.zip`，供页面上的下载链接使用。第二章起，`scripts/chapter_labs.py` 把正文中的播放器标记对应到 HTML 片段。单篇 Markdown 和图文包在同一位置保留锚点与「在线操作」链接，离线可看正文和图，操作播放器需要联网。这些下载生成文件由 `.gitignore` 排除，部署前会重新生成。压缩包正文引用 `figures/`，解压后可直接连图阅读。也可使用 `--manuscript /绝对路径/文稿.md`，图源仍需保存在本仓库 `dist/assets/`。
 
 同步脚本会用对应的 Markdown 重建 `execution.html`、`model-layers.html`、`speculation.html`、`graph-mode.html`、`load-balancing.html`、`ep-communication.html`、`context-parallel.html`、`pd-disaggregation.html`、`kv-cache-layouts.html`、`sparse-offload.html`、`kv-pooling.html`、`quantization.html`、`dbo.html`、`tp-pp.html`、`serving-capacity.html` 与 `sampling-output.html`。这些生成网页随仓库提交便于直接浏览，应修改 Markdown 和模板后重建；原有 `index.html` 仍按手工图文维护。渲染支持本文使用的段落、标题、平面列表、表格、代码块和 SVG / PNG 图片，不是任意 Markdown 的通用转换器。涉及模型假设时也需检查播放器。
 

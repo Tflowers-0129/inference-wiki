@@ -1,0 +1,19 @@
+<section class="lesson-steps" id="layer-mix" aria-labelledby="mix-title">
+  <h3 id="mix-title">同一行，先给位置分权重，再给专家分权重</h3>
+  <p>先跟默认输入走到最后一步。保留当前步骤，只改 Q 或 V，比较哪一列最先改变。以下分数和变换用于手算。</p>
+  <div data-step-controls hidden>
+    <div class="row-choices">
+      <label>查询 Q 的非零项<select name="query"><option value="0">第一维</option><option value="1">第二维</option></select></label>
+      <label>位置 0 存的 V<select name="value"><option value="0">[5, 0]</option><option value="1">[0, 5]</option></select></label>
+    </div>
+    <div data-mix-positions class="row-cards"></div>
+    <p class="row-summary" data-mix-weighted></p>
+    <div data-mix-experts class="row-cards"></div>
+    <p class="row-summary" data-mix-out></p>
+    <div class="lesson-controls" role="group" aria-label="逐步计算这行的输出">
+      <button type="button" data-step-prev>上一步</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一步</button><output data-row-step></output>
+    </div>
+    <p data-readout role="status" aria-atomic="true"></p>
+  </div>
+  <noscript><p>默认查询得到 [4,3]，选 E0 和 E2。换成第二维得到 [3,4]，选 E1 和 E2。下文列出计算过程。</p></noscript>
+</section>

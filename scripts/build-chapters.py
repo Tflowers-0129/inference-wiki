@@ -9,6 +9,7 @@ from pathlib import Path
 import html
 import hashlib
 import re
+from chapter_labs import MARKER, LABS, fragment
 from image_assets import image_dimensions, resolve_asset, rewrite_local_link
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,8 +45,8 @@ def asset_url(name):
 def chapter_navigation(current, local_links):
     chapters = [('index', '调度、PD 与 KV')] + [(slug, title) for slug, _, title, _ in CHAPTERS]
     items = []
-    for slug, title in chapters:
-        label = f'<span>{html.escape(title)}</span>'
+    for number, (slug, title) in enumerate(chapters, 1):
+        label = f'<span><span class="chapter-number">{number:02}</span>{html.escape(title)}</span>'
         if slug == current:
             items.append(f'<details class="wiki-chapter-current" data-nav-chapter="{slug}" open><summary aria-current="page">{label}</summary><nav class="main-nav chapter-nav" aria-label="本章目录">{local_links}</nav></details>')
         else:
@@ -94,23 +95,6 @@ def figure(alt, reference, mobile_reference=None):
     return f'<figure class="{figure_class}"><a class="diagram-expand" href="{src}" target="_blank" rel="noopener" title="打开完整{label}">{image}</a><figcaption>{alt}<em>{label}；点击查看完整图源{scroll_hint} ↗</em></figcaption></figure>'
 
 
-LAB_FRAGMENTS = {
-    '<!-- POOL_HANDOFF_CLOCK -->': 'pool-handoff-clock.html',
-    '<!-- POOL_TIMELINE -->': 'pool-timeline.html',
-    '<!-- GRAPH_REPLAY -->': 'graph-replay.html',
-    '<!-- POOL_TRANSFER -->': 'pool-transfer.html',
-    '<!-- POOL_ROUTING -->': 'pool-routing.html',
-    '<!-- GOODPUT_LAB -->': 'goodput-lab.html',
-    '<!-- SAMPLING_DRAW -->': 'sampling-draw.html',
-    '<!-- REJECTION_LAB -->': 'rejection-lab.html',
-    '<!-- CP_MERGE -->': 'cp-merge.html',
-    '<!-- PD_RECOVERY -->': 'pd-recovery.html',
-    '<!-- QUANT_CALIBRATION -->': 'quant-calibration.html',
-    '<!-- PP_PIPELINE -->': 'pp-pipeline.html',
-    '<!-- CAPACITY_QUEUE -->': 'capacity-queue.html',
-}
-
-
 def render_markdown(source, key):
     lines = source.splitlines()
     if lines and lines[0].startswith('# '):
@@ -119,21 +103,8 @@ def render_markdown(source, key):
     section_open = False
     explicit_section_id = None
     numbered_sections = 0
-    spec_player = spec_stream = ''
-    lb_panels = {kind: (ROOT / 'scripts' / f'{kind}-lab.html').read_text(encoding='utf-8') for kind in ('dplb', 'eplb')} if key == 'load-balancing' else {}
-    offload_lab = (ROOT / 'scripts' / 'offload-lab.html').read_text(encoding='utf-8') if key == 'sparse-offload' else ''
-    ep_lab = (ROOT / 'scripts' / 'ep-lab.html').read_text(encoding='utf-8') if key == 'ep-communication' else ''
-    ep_timeline = (ROOT / 'scripts' / 'ep-timeline.html').read_text(encoding='utf-8') if key == 'ep-communication' else ''
-    kv_decode_player = (ROOT / 'scripts' / 'kv-decode-player.html').read_text(encoding='utf-8') if key == 'kv-cache-layouts' else ''
-    pool_walk = (ROOT / 'scripts' / 'pool-walk.html').read_text(encoding='utf-8') if key == 'kv-pooling' else ''
-    pool_prefix = (ROOT / 'scripts' / 'pool-prefix.html').read_text(encoding='utf-8') if key == 'kv-pooling' else ''
-    dbo_player = (ROOT / 'scripts' / 'dbo-player.html').read_text(encoding='utf-8') if key == 'dbo' else ''
     figure_summary = None
     mobile_figure = None
-    if key == 'speculation':
-        fragment = (ROOT / 'scripts' / 'spec-player.html').read_text(encoding='utf-8')
-        split = fragment.index('<section class="spec-lab" id="spec-stream"')
-        spec_player, spec_stream = fragment[:split], fragment[split:]
 
     def flush():
         if paragraph:
@@ -145,36 +116,14 @@ def render_markdown(source, key):
         line = lines[i].strip()
         if not line:
             flush(); i += 1; continue
-        if line == '<!-- SPEC_PLAYER -->':
-            flush(); parts.append(spec_player); i += 1; continue
-        if line == '<!-- SPEC_STREAM -->':
+        if marker := MARKER.fullmatch(line):
             flush()
-            if section_open:
+            if marker[1] == 'SPEC_STREAM' and section_open:
                 parts.append('</section>')
                 section_open = False
-            parts.append(spec_stream)
-            i += 1; continue
-        if line == '<!-- KV_DECODE_PLAYER -->':
-            flush(); parts.append(kv_decode_player); i += 1; continue
-        if line == '<!-- POOL_WALK -->':
-            flush(); parts.append(pool_walk); i += 1; continue
-        if line == '<!-- POOL_PREFIX -->':
-            flush(); parts.append(pool_prefix); i += 1; continue
-        if filename := LAB_FRAGMENTS.get(line):
-            flush()
-            parts.append((ROOT / 'scripts' / filename).read_text(encoding='utf-8'))
+            parts.append(fragment(marker[1]))
             i += 1
             continue
-        if line == '<!-- DBO_PLAYER -->':
-            flush(); parts.append(dbo_player); i += 1; continue
-        if line == '<!-- OFFLOAD_LAB -->':
-            flush(); parts.append(offload_lab); i += 1; continue
-        if line == '<!-- EP_LAB -->':
-            flush(); parts.append(ep_lab); i += 1; continue
-        if line == '<!-- EP_TIMELINE -->':
-            flush(); parts.append(ep_timeline); i += 1; continue
-        if line in ('<!-- DPLB_LAB -->', '<!-- EPLB_LAB -->'):
-            flush(); parts.append(lb_panels.get('dplb' if 'DPLB' in line else 'eplb', '')); i += 1; continue
         if match := re.fullmatch(r'<!-- DETAILS: (.+) -->', line):
             flush(); parts.append('<details class="execution-source-details"><summary>' + html.escape(match.group(1)) + '</summary>'); i += 1; continue
         if line == '<!-- /DETAILS -->':
@@ -255,16 +204,19 @@ def render_markdown(source, key):
 
 
 # Each lab is loaded only on its own chapter. Script order matters for step controls.
-CHAPTER_LABS = {
-    'graph-mode': ('graph-replay', '逐步回放同一张四行图', ['lesson-steps.css', 'lesson-steps.js', 'graph-replay.css', 'graph-replay.js']),
-    'kv-pooling': ('pool-transfer', '逐跳对照 KV 的流向和字节', ['lesson-steps.css', 'lesson-steps.js', 'pool-transfer.css', 'pool-transfer.js', 'pool-timeline-model.js', 'pool-timeline.js']),
-    'speculation': ('rejection-lab', '逐次提议、接受与校正', ['rejection-lab.css', 'rejection-lab.js']),
-    'context-parallel': ('cp-merge', '逐步归并一行 Attention', ['lesson-steps.css', 'lesson-steps.js', 'cp-merge.js']),
-    'pd-disaggregation': ('pd-recovery', '逐步看坏页与请求恢复', ['pd-recovery.css', 'pd-recovery.js']),
-    'quantization': ('quant-calibration', '从校准样本走到部署输出', ['quant-calibration.css', 'quant-calibration.js']),
-    'tp-pp': ('pp-pipeline', '两段流水线的忙闲与等待', ['pp-pipeline.css', 'pp-pipeline.js']),
-    'serving-capacity': ('capacity-queue', '跟踪并发许可与首字等待', ['lesson-steps.css', 'lesson-steps.js', 'capacity-queue.js']),
-    'sampling-output': ('sampling-draw-lab', '用一个抽数选 Token', ['sampling-draw.css', 'sampling-draw.js']),
+ROW_LAB_ASSETS = ['lesson-steps.css', 'lesson-steps.js', 'row-labs.css', 'row-labs.js']
+CHAPTER_ASSETS = {
+    'execution': ROW_LAB_ASSETS + ['batch-rows.js'],
+    'model-layers': ROW_LAB_ASSETS + ['layer-mix.js'],
+    'graph-mode': ['lesson-steps.css', 'lesson-steps.js', 'graph-replay.css', 'graph-replay.js'],
+    'kv-pooling': ['lesson-steps.css', 'lesson-steps.js', 'pool-transfer.css', 'pool-transfer.js', 'pool-timeline-model.js', 'pool-timeline.js'],
+    'speculation': ['rejection-lab.css', 'rejection-lab.js'],
+    'context-parallel': ['lesson-steps.css', 'lesson-steps.js', 'cp-merge.js', 'cp-slots.css', 'cp-slots.js'],
+    'pd-disaggregation': ['pd-recovery.css', 'pd-recovery.js'],
+    'quantization': ['quant-calibration.css', 'quant-calibration.js', 'quant-unpack.css', 'quant-unpack.js'],
+    'tp-pp': ['pp-pipeline.css', 'pp-pipeline.js'],
+    'serving-capacity': ['lesson-steps.css', 'lesson-steps.js', 'capacity-queue.js'],
+    'sampling-output': ['sampling-draw.css', 'sampling-draw.js', 'lesson-steps.css', 'lesson-steps.js', 'sampling-stream.css', 'sampling-stream.js'],
 }
 
 
@@ -272,77 +224,63 @@ def build_chapters():
     for key, name, title, display_title in CHAPTERS:
         source = (ROOT / 'content' / name).read_text(encoding='utf-8')
         body, headings = render_markdown(source, key)
-        local_nav = ''.join(f'<a href="#{identifier}">{html.escape(label)}</a>' for identifier, label in headings)
+        local_nav = ''.join(f'<a href="#{identifier}">{html.escape(label.replace("`", ""))}</a>' for identifier, label in headings)
         if key == 'speculation':
-            player_links = '<a href="#spec-player">投机验证播放器</a><a href="#spec-stream">流式指标实验室</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("spec.css")}"><link rel="stylesheet" href="{asset_url("spec-scene.css")}"><script defer src="{asset_url("spec-model.js")}"></script><script defer src="{asset_url("spec-scene.js")}"></script><script defer src="{asset_url("spec-app.js")}"></script>'
             next_link = '<a href="graph-mode.html#graph-mode-1">继续：同样四行，为什么能复用图？ →</a>'
             action = '<a class="primary-button" href="#spec-player">逐步看接受与回退 →</a><a class="text-button" href="#spec-stream">对照 ITL 与 TPOT ↓</a>'
         elif key == 'graph-mode':
-            player_links = ''
             extra = ''
-            next_link = '<a href="ep-communication.html#ep-communication-6">继续：跨 DP 怎样统一图档位 →</a>'
+            next_link = '<a href="load-balancing.html">继续看请求与专家怎样分配 →</a>'
             action = '<a class="primary-button" href="#graph-mode-1">从一次图回放开始 →</a><a class="text-button" href="#target-draft-graphs">对照 Target 与 Draft ↓</a>'
         elif key == 'execution':
-            player_links = ''
             extra = ''
             next_link = '<a href="model-layers.html">继续：看一条 Token 怎样走过模型的一层 →</a>'
             action = '<a class="primary-button" href="#execution-1">跟三条请求走一轮 →</a><a class="text-button" href="#execution-5">看一份 tiling 计划怎么来 ↓</a>'
         elif key == 'model-layers':
-            player_links = ''
             extra = f'<link rel="stylesheet" href="{asset_url("model-layers.css")}">'
             next_link = '<a href="speculation.html">继续：投机解码与流式指标 →</a>'
-            action = '<a class="primary-button" href="#model-family-timeline">看各模型系列怎样演进 →</a><a class="text-button" href="#ascend-attention-operators">查 Ascend 后端与算子 ↓</a><a class="text-button" href="#model-layers-1">跟一条 Token 走完一层 ↓</a>'
+            action = '<a class="primary-button" href="#layer-one-row">先手算三个位置 →</a><a class="text-button" href="#model-family-timeline">比较六个模型系列 ↓</a><a class="text-button" href="#ascend-attention-operators">查 Ascend 后端与算子 ↓</a><a class="text-button" href="#model-layers-1">跟一条 Token 走完一层 ↓</a>'
         elif key == 'load-balancing':
-            player_links = '<a href="#dplb-lab">DPLB 请求分发</a><a href="#eplb-lab">EPLB rank 泳道</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("lb.css")}"><script defer src="{asset_url("lb-model.js")}"></script><script defer src="{asset_url("lb-app.js")}"></script>'
             next_link = '<a href="ep-communication.html">继续：EP 通信与计算重叠 →</a>'
             action = '<a class="primary-button" href="#dplb-lab">分发一批新请求 →</a><a class="text-button" href="#eplb-lab">对照专家放置与 rank 泳道 ↓</a>'
         elif key == 'sparse-offload':
-            player_links = '<a href="#offload-lab">TopK 缓存与地址实验室</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("offload.css")}"><script defer src="{asset_url("offload-model.js")}"></script><script defer src="{asset_url("offload-app.js")}"></script>'
             next_link = '<a href="kv-pooling.html">继续：KV 池化与跨机 PD →</a>'
             action = '<a class="primary-button" href="#offload-lab">解析一次 TopK →</a><a class="text-button" href="#sparse-offload-8">看 HiSparse 依赖泳道 ↓</a>'
         elif key == 'ep-communication':
-            player_links = '<a href="#ep-lab">专家任务与激活副本实验室</a><a href="#ep-timeline">MC2 / Fused-MC2 模拟 profiling</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("ep.css")}"><link rel="stylesheet" href="{asset_url("ep-timeline.css")}"><script defer src="{asset_url("ep-model.js")}"></script><script defer src="{asset_url("ep-app.js")}"></script><script defer src="{asset_url("ep-timeline-model.js")}"></script><script defer src="{asset_url("ep-timeline-app.js")}"></script>'
             next_link = '<a href="context-parallel.html">继续：上下文并行与 Attention 归并 →</a>'
             action = '<a class="primary-button" href="#ep-communication-1">看专家任务怎样分发 →</a><a class="text-button" href="#ep-timeline">对照 MC2 与 Fused-MC2 泳道 ↓</a>'
         elif key == 'context-parallel':
-            player_links = ''
             extra = ''
             next_link = '<a href="pd-disaggregation.html">继续：PD 分离系统与 KV 生命周期 →</a>'
             action = '<a class="primary-button" href="#context-parallel-1">看四张卡怎样分两组 KV →</a><a class="text-button" href="#context-parallel-7">手算两份 Attention 怎样合并 ↓</a>'
         elif key == 'pd-disaggregation':
-            player_links = ''
             extra = ''
             next_link = '<a href="kv-cache-layouts.html">继续：KV 缓存布局与递归状态 →</a>'
             action = '<a class="primary-button" href="#pd-disaggregation-1">跟一条请求找到两端的页 →</a><a class="text-button" href="#pd-disaggregation-3">看拉取式交接 ↓</a>'
         elif key == 'kv-cache-layouts':
-            player_links = '<a href="#kv-decode-player">KV 寻址播放器</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("kv-decode.css")}"><script defer src="{asset_url("kv-decode-model.js")}"></script><script defer src="{asset_url("kv-decode-app.js")}"></script>'
             next_link = '<a href="sparse-offload.html">继续：稀疏 KV 卸载与 HiSparse →</a>'
             action = '<a class="primary-button" href="#kv-cache-layouts-3">跟一个 Token 找到它的 KV 页 →</a><a class="text-button" href="#kv-cache-layouts-7">按后端查缓存形状 ↓</a>'
         elif key == 'kv-pooling':
-            player_links = '<a href="#pool-timeline">四种存取时序与等待</a><a href="#pool-handoff-clock">P 发布与 D 分片接收</a><a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV</a><a href="#pool-prefix">三块前缀能接上几块？</a><a href="#pool-routing">排队、远端取回或重算</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("pool-walk.css")}"><script defer src="{asset_url("pool-walk.js")}"></script><link rel="stylesheet" href="{asset_url("pool-routing.css")}"><script defer src="{asset_url("pool-routing.js")}"></script>'
             next_link = '<a href="quantization.html">继续阅读量化推理 →</a>'
             action = '<a class="primary-button" href="#kv-pooling-1">查看两台机器的共享 KV 池 →</a><a class="text-button" href="#pool-timeline">四种存取时序与等待</a><a href="#pool-handoff-clock">P 发布与 D 分片接收</a><a href="#pool-walk">两次 SQL 补全怎样复用前缀 KV ↓</a>'
         elif key == 'quantization':
-            player_links = ''
             extra = ''
             next_link = '<a href="dbo.html">继续阅读微批次流水与 DBO →</a>'
             action = '<a class="primary-button" href="#quantization-1">算一次量化点积 →</a><a class="text-button" href="#quantization-2">看线性层如何执行 ↓</a>'
         elif key == 'dbo':
-            player_links = '<a href="#dbo-player">两个微批的通信与计算</a>'
             extra = f'<link rel="stylesheet" href="{asset_url("dbo-player.css")}"><script defer src="{asset_url("dbo-player.js")}"></script>'
             next_link = '<a href="tp-pp.html">继续读一条请求怎样走过多张卡 →</a>'
             action = '<a class="primary-button" href="#dbo-1">看一个批次怎样拆开 →</a><a class="text-button" href="#dbo-player">逐步比较两批何时完成 ↓</a>'
         elif key in ('tp-pp', 'serving-capacity', 'sampling-output'):
-            player_links = extra = ''
+            extra = ''
             if key == 'serving-capacity':
                 extra = f'<link rel="stylesheet" href="{asset_url("goodput-lab.css")}"><script defer src="{asset_url("goodput-lab.js")}"></script>'
-                player_links = '<a href="#goodput-lab">调整服务目标</a>'
             first_action, following, next_label = {
                 'tp-pp': ('跟一行激活走过两张卡', 'serving-capacity.html', '算显存预算与达标请求数'),
                 'serving-capacity': ('从一张卡的 KV 预算算起', 'sampling-output.html', '看分数怎样变成文字'),
@@ -352,15 +290,16 @@ def build_chapters():
             next_link = f'<a href="{following}">{next_label} →</a>'
         else:
             raise ValueError(f'Unknown chapter: {key}')
-        if key in CHAPTER_LABS:
-            anchor, label, assets = CHAPTER_LABS[key]
-            player_links += f'<a href="#{anchor}">{label}</a>'
-            for asset in assets:
-                url = asset_url(asset)
-                if asset.endswith('.css'):
-                    extra += f'<link rel="stylesheet" href="{url}">'
-                else:
-                    extra += f'<script defer src="{url}"></script>'
+        player_links = ''.join(
+            f'<a href="#{anchor}">{html.escape(label)}</a>'
+            for anchor, label in (LABS[marker] for marker in MARKER.findall(source))
+        )
+        for asset in CHAPTER_ASSETS.get(key, []):
+            url = asset_url(asset)
+            if asset.endswith('.css'):
+                extra += f'<link rel="stylesheet" href="{url}">'
+            else:
+                extra += f'<script defer src="{url}"></script>'
         chapter_nav = chapter_navigation(key, player_links + local_nav)
         reading_css = asset_url('reading.css') if 'responsive-figure' in body else 'reading.css'
         page = f'''<!doctype html>

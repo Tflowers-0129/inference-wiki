@@ -28,8 +28,21 @@ test('cancellation preserves target pages while the last worker is still reading
   assert.match(cancel.lanes[2][3], /归还目标页/);
 });
 
-test('all four scenarios retain source references until producer completion and show five steps per lane', () => {
-  for (const mode of ['success', 'whole', 'partial', 'cancel']) {
+test('the same invalid pages can finish in error or lead to recomputation', () => {
+  const failed = recoveryPath('fail');
+  const retried = recoveryPath('whole');
+  assert.equal(failed.valid, retried.valid);
+  assert.equal(failed.start, null);
+  assert.deepEqual(failed.chunks, []);
+  assert.equal(retried.start, 0);
+  assert.deepEqual(failed.lanes[0], retried.lanes[0]);
+  assert.deepEqual(failed.lanes[1].slice(0, 3), retried.lanes[1].slice(0, 3));
+  assert.match(failed.notes[3], /FINISHED_ERROR/);
+  assert.match(failed.lanes[2][4], /无前向/);
+});
+
+test('all scenarios retain source references until producer completion and show five steps per lane', () => {
+  for (const mode of ['success', 'whole', 'partial', 'cancel', 'fail']) {
     const path = recoveryPath(mode);
     assert.match(path.lanes[0][1], /一份 DONE/);
     assert.match(path.notes[3], /finished_sending/);

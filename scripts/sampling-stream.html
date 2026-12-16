@@ -1,0 +1,35 @@
+<section class="lesson-steps" id="sampling-stream" aria-labelledby="sampling-stream-title">
+  <h3 id="sampling-stream-title">采到 ND 时，屏幕为什么只多了 K？</h3>
+  <p>提示词有 5 个位置，已指定停止串 END。每轮分开看采样、解码、发送三个时点。这里开启用量报告，按因果顺序逐项展示。假设每轮单独发出一条选择项，省略传输延迟和并行工作。</p>
+  <div data-step-controls hidden>
+    <label>第三轮与停止条件
+      <select name="stream-ending">
+        <option value="text">ND · 隐去 END</option>
+        <option value="include">ND · 保留 END</option>
+        <option value="eos">EOS · 特殊 ID 停止</option>
+        <option value="length">? · 长度上限为 3</option>
+        <option value="both">ND · 同时达到上限 3</option>
+      </select>
+    </label>
+    <div class="lesson-controls" role="group" aria-label="逐步查看输出事件">
+      <button type="button" data-step-prev>上一步</button>
+      <button type="button" data-step-play>播放</button>
+      <button type="button" data-step-next>下一步</button>
+    </div>
+    <div class="ss-progress">
+      <strong data-ss-heading></strong>
+      <input data-step-seek type="range" min="0" step="1" aria-label="定位到本次输出的某一步">
+    </div>
+    <div class="ss-positions" data-ss-positions></div>
+    <div class="ss-legend">蓝色实框已写 KV，橙色虚框已采到 ID，尚未作为输入写 KV。</div>
+    <div class="ss-states">
+      <div><span>解码器中的文本</span><b data-ss-text></b></div>
+      <div><span>暂扣的尾部</span><b data-ss-held></b></div>
+      <div><span>下一次待发</span><b data-ss-pending></b></div>
+      <div><span>屏幕上的全文</span><b data-ss-screen></b></div>
+    </div>
+    <div class="ss-log" aria-label="已送达客户端的 SSE 事件" data-ss-log></div>
+    <p role="status" aria-atomic="true" data-readout></p>
+  </div>
+  <noscript><p>隐去停止串时，先后收到的文字为「空、O、K」。保留停止串时，三次分别收到 OK、E、ND。两者都在匹配 END 后结束。</p></noscript>
+</section>

@@ -307,6 +307,13 @@ Scheduler 根据策略决定终止还是重新计算。本次 A5 实验使用默
 
 <!-- PD_RECOVERY -->
 
+**把播放器的前两个选项各走一遍。** 两次都是 D 的第二个 rank 读失败，P 都能收到两份 DONE。到第三步，D 的两次接收也都是 `2/2`，都报告四个坏块。区别从调度器处理失败时开始。
+
+- `kv_load_failure_policy="fail"` 时，`_handle_invalid_blocks()` 返回受影响的请求 ID。`update_from_output()` 把它加入错误集合，调用 `finish_requests(..., FINISHED_ERROR)`。本例返回给引擎上层的 `new_token_ids=[]`，D 不会自动补算。
+- `kv_load_failure_policy="recompute"` 时，异步加载失败的请求会被记在 `failed_recving_kv_req_ids`。本例有效前缀归零，接收收尾后才重新申请页。每轮预算 128，四轮依次算位置 0～127、128～255、256～383、384。算完位置 384 才能给位置 385 采样。
+
+要复核日志，可以先找出现错误的请求 ID，再查该请求走向 `FINISHED_ERROR` 还是重新调度。只看 P 的 DONE 数和 D 的完成数，这两个例子分不出来。这里限定为单缓存组、允许重算的配置。失败策略放在 `--kv-transfer-config` 的顶层，与 `kv_connector` 同级。[策略字段](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/kv_transfer.py#L88-L91) · [按策略处理坏块](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3356-L3436) · [输出错误与空 Token 列表](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2304-L2326)
+
 如果 D rank 0 先报错，rank 1 还在写，D 能立刻把目标页给别人吗？把错误粒度改成按请求 ID 上报，沿同一个 R 看两次 Worker 轮询。设需要两个 Worker 回报。第一次只有 rank 0 的本地任务结束，它返回 `finished_recving={R}, failed_recving={R}`。聚合器把 R 的剩余完成数从 2 减到 1，把错误请求放进待报告集合。交给 Scheduler 的请求级完成集和失败集都还是空的。D 继续持有目标页，此刻让别的请求复用会与 rank 1 的写入冲突。
 
 第二次 rank 1 返回 `finished_recving={R}`。剩余数从 1 到 0，R 进入本轮的完成集合，待报告失败集与完成集的交集也是 `{R}`，于是 D 的 Scheduler 同时拿到完成和失败。若 R 仍在等待远端且策略为 `recompute`，请求级错误将进度置零，接收收尾后先释放旧目标页，再重新申请。若客户端在两次轮询中间已经取消 R，Scheduler 会先标记结束、延迟归还目标页；等收齐完成回报后再归还，省去重算。单组的 `invalid_block_ids` 走另一条通道，聚合器直接并入各 rank 的无效块集合。这里交集等待适用于请求级失败。[收齐 Worker 完成数](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L63-L99) · [错误与完成集何时一起上报](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L168-L186) · [取消时延迟归还](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2699-L2710) · [已取消的接收收尾](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3222-L3235)

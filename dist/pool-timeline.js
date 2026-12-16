@@ -10,9 +10,10 @@
   function prefixScenario(root, field) {
     const plan = window.PoolTimeline.timeline({
       backend: field('backend'), layerwise: field('mode') === 'layer',
-      warm: field('round') === 'warm', slow: field('speed') === 'slow'
+      warm: field('round') === 'warm', slow: field('speed') === 'slow', delayed: field('queue') === 'late'
     });
     const { p, d, warm, layerwise, api } = plan;
+    root.querySelector('[name="queue"]').closest('label').hidden = !(layerwise && warm);
     root.querySelector('[data-plan-label]').textContent =
       api.name + ' · ' + (layerwise ? '逐层' : '整块') + ' · ' + (warm ? '池 → ' + p : p + ' → 池') +
       ' 64 KiB，' + p + ' → ' + d + ' 128 KiB';
@@ -45,25 +46,33 @@
 
   function handoffScenario(root, field) {
     const plan = window.PoolTimeline.handoffTimeline({
-      layerwise: field('mode') === 'layer', tokens: Number(field('tokens')), lag: field('lag') === 'late'
+      layerwise: field('mode') === 'layer', tokens: Number(field('tokens')), lag: field('lag') === 'late',
+      local: field('local') === 'hit', background: field('receive') === 'background'
     });
     const names = { p: 'P 两片', store: 'P → 池', control: '代理', A: '池 → A', B: '池 → B', other: 'D 其他', d: 'D 本次' };
+    for (const fieldName of ['lag', 'receive']) {
+      root.querySelector('[name="' + fieldName + '"]').disabled = !plan.missing;
+    }
     root.querySelector('[data-plan-label]').textContent =
       '每个分片 · P 写 ' + plan.saved + ' B，D 读 ' + plan.fetched + ' B，' +
-      (plan.readTail ? '读回完整块和尾对象。' : '只读完整块。');
+      plan.description + '。重算末位置之前，还需补 ' + plan.missing + ' 个位置。';
     root.querySelector('[data-pool-conclusion]').textContent =
-      'P 在边界 ' + plan.published + ' 完成发布。A 在 ' + plan.readyA + ' 收齐，B 在 ' +
-      plan.readyB + ' 收齐。本次请求从 ' + plan.readyB + ' 开始重算位置 ' + (plan.tokens - 1) + '。';
+      'P 在边界 ' + plan.published + ' 完成发布。' + (plan.missing
+        ? 'A 在 ' + plan.readyA + ' 收齐，B 在 ' + plan.readyB + ' 收齐。'
+        : 'D 处理交接信息即可，两片都不用读池，接收轨道留空。') +
+      '本次请求从 ' + plan.readyB + ' 开始重算位置 ' + (plan.tokens - 1) + '。';
     return { plan, names, snapshot: window.PoolTimeline.handoffAt, showStatus, finish };
     function showStatus(status, state) {
       status.replaceChildren(
         element('span', state.published ? 'P 已发布齐' : 'P 还未发布齐'),
         element('span', 'D 就绪 ' + state.ranks + ' / 2'),
-        element('span', 'D 合计已收 ' + state.received + ' B')
+        element('span', 'D 从池合计已收 ' + state.received + ' B')
       );
     }
     function finish(readout) {
-      readout.textContent = 'D 的两个分片已恢复本次所需的历史，末位置已重算。读取完成不会触发尾对象删除。';
+      readout.textContent = plan.missing
+        ? '两片已补齐本次所需的历史，末位置已重算。读取完成不会触发尾对象删除。'
+        : '本地 128 个位置已足够。D 没有发起 GET，已经用原输入重算位置 128。';
     }
   }
 

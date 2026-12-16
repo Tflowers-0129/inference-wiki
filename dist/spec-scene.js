@@ -71,12 +71,13 @@
     const validKvLength = 9 + accepted;
     const rejected = 3 - accepted;
     const query = ['t0', 'd1', 'd2', 'd3'];
-    const nextQuery = ['x', ...Array.from({length: nextK}, (_, i) => `e${i + 1}`)];
+    const anchor = result.extraToken.token;
+    const nextQuery = [anchor, ...Array.from({length: nextK}, (_, i) => `${accepted === 3 ? 'f' : 'e'}${i + 1}`)];
     const parts = [];
 
     const description = `单条请求的因果候选链。当前为${STEP_LABELS[phase]}。进入本轮前，Target KV 覆盖位置0至7；已确认输出t0位于8，但还没有自身Target KV。`
       + `Draft依次提议3个候选，Target一次处理t0与全部候选。连续接受${accepted}个后，提交${accepted + 1}个新输出，有效KV长度为${validKvLength}。`
-      + `x位于${validKvLength}，尚无自身Target KV，下一轮仍须输入x。下方按教学步骤排列Host、设备上的候选生成与目标模型验证，不表示独立物理stream或设备，也不表示实测耗时。`;
+      + `${anchor}位于${validKvLength}，尚无自身Target KV，下一轮仍须输入${anchor}。下方按教学步骤排列Host、设备上的候选生成与目标模型验证，不表示独立物理stream或设备，也不表示实测耗时。`;
     parts.push(`<svg class="spec-scene-svg" xmlns="http://www.w3.org/2000/svg" width="1100" height="760" viewBox="0 0 1100 760" role="img" aria-labelledby="spec-scene-svg-title spec-scene-svg-desc" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">`
       + `<title id="spec-scene-svg-title">单链投机：${escape(STEP_LABELS[phase])}</title>`
       + `<desc id="spec-scene-svg-desc">${escape(description)}</desc>`
@@ -106,7 +107,7 @@
       let tone = hasMetadata ? 'computed' : 'future';
       if (hasVerification) {
         detail = i < accepted ? `→ d${i + 1} 接受`
-          : i === accepted ? i === 3 ? '→ x（bonus）' : `→ x（拒 d${i + 1}）` : '不用于提交';
+          : i === accepted ? i === 3 ? '→ b（bonus）' : `→ x（拒 d${i + 1}）` : '不用于提交';
         tone = i <= accepted ? 'valid' : 'invalid';
       }
       parts.push(token(8 + i, 180, i <= proposed ? value : '·', detail, tone, hasMetadata ? 1 : 0.3, phase === 4 || phase === 5));
@@ -123,20 +124,20 @@
     parts.push(row(300, '本轮新提交输出', '不重复提交已经确认的 t0', phase === 6));
     if (committed) {
       for (let i = 0; i < accepted; i++) parts.push(token(9 + i, 300, `d${i + 1}`, '确认 · 有 KV', 'valid'));
-      parts.push(token(validKvLength, 300, 'x', accepted === 3 ? 'bonus · 无 KV' : '纠正 · 无 KV', 'anchor', 1, phase === 6));
+      parts.push(token(validKvLength, 300, anchor, accepted === 3 ? 'bonus · 无 KV' : '纠正 · 无 KV', 'anchor', 1, phase === 6));
     } else {
-      parts.push(text(GRID_X + 12, 331, '等待 Target 验证完成，再提交接受前缀与 x。', 13, '#8291a2'));
+      parts.push(text(GRID_X + 12, 331, '等待 Target 验证完成，再提交接受前缀与新采样的 Token。', 13, '#8291a2'));
     }
 
-    parts.push(row(360, '下一轮 Query', `下轮 K = ${nextK}，x 仍要计算自身 KV`, isNext));
+    parts.push(row(360, '下一轮 Query', `下轮 K = ${nextK}，${anchor} 仍要计算自身 KV`, isNext));
     if (committed) {
       nextQuery.forEach((value, i) => parts.push(token(validKvLength + i, 360, value,
         i ? '新候选 · 待验证' : '待输入 · 无 KV', isNext ? i ? 'draft' : 'anchor' : 'future', isNext ? 1 : 0.36, isNext && i === 0)));
     } else {
-      parts.push(text(GRID_X + 12, 391, '先确定有效 KV 边界，再从 x 接续；此处尚未执行。', 13, '#8291a2'));
+      parts.push(text(GRID_X + 12, 391, '先确定有效 KV 边界，再从新采样的 Token 接续。', 13, '#8291a2'));
     }
     const boundary = committed
-      ? `提交后有效 Target KV 长度：${validKvLength}　｜　回退候选位置：${rejected} 个　｜　x@${validKvLength} 尚无 Target KV${isNext ? `；新 Query 共 ${nextK + 1} 行，尚未运行 Target。` : '。'}`
+      ? `提交后有效 Target KV 长度：${validKvLength}　｜　回退候选位置：${rejected} 个　｜　${anchor}@${validKvLength} 尚无 Target KV${isNext ? `；新 Query 共 ${nextK + 1} 行，尚未运行 Target。` : '。'}`
       : hasVerification ? 'Target 已计算 4 行；验证结果将决定哪些候选的 KV 能在下一轮使用，随后才提交输出。'
         : '候选已被 Draft 提出，并不表示它已经拥有 Target KV，也不表示可以交给客户端。';
     parts.push(text(44, 430, boundary, 12.5, '#3b5d79', 500));
@@ -183,7 +184,7 @@
     task(4, 0, '组装 4 行', '位置 8–11', 'computed');
     task(5, 2, 'Target 前向', '一次验证 4 行', 'anchor');
     task(6, 0, committed ? `提交 ${accepted + 1} 个` : '提交输出', committed ? `有效 KV ${validKvLength}` : '更新有效边界', 'valid');
-    task(7, 0, '准备下一轮', `x + ${nextK} 个候选`, 'computed');
+    task(7, 0, '准备下一轮', `${anchor} + ${nextK} 个候选`, 'computed');
     ['起点', 'd1', 'd2', 'd3', '准备输入', '验证', '提交', '下一轮'].forEach((name, i) => {
       parts.push(text(timeX(i) + 41, 706, name, 11.5, i === phase ? '#2859a2' : '#7a8ca0', i === phase ? 700 : 400, 'middle'));
     });
@@ -223,7 +224,7 @@
       let prediction = hasMetadata ? '待验证' : '待组装';
       if (hasVerification) {
         if (i < accepted) prediction = `→ d${i + 1} 接受`;
-        else if (i === accepted) prediction = i === 3 ? '→ x（bonus）' : `→ x，拒 d${i + 1}`;
+        else if (i === accepted) prediction = i === 3 ? '→ b（bonus）' : `→ x，拒 d${i + 1}`;
         else prediction = '不用于提交';
       }
       const tone = committed ? retained ? 'valid' : 'invalid' : 'pending';
@@ -232,9 +233,9 @@
     }).join('');
 
     const output = committed ? emittedTokens.map((label, i) =>
-      chip(label, queryPositions[0] + 1 + i, label === 'x' ? 'anchor' : 'valid', label === 'x' && phase === 6)
+      chip(label, queryPositions[0] + 1 + i, label === extraToken.token ? 'anchor' : 'valid', label === extraToken.token && phase === 6)
     ).join('') : '';
-    const nextQuery = committed ? [extraToken.token, ...Array.from({length: nextK}, (_, i) => `e${i + 1}`)].map((label, i) =>
+    const nextQuery = committed ? [extraToken.token, ...Array.from({length: nextK}, (_, i) => `${accepted === 3 ? 'f' : 'e'}${i + 1}`)].map((label, i) =>
       chip(label, extraToken.position + i, isNext ? i ? 'draft' : 'anchor' : 'future', isNext && i === 0)
     ).join('') : '';
 
@@ -260,7 +261,7 @@
           <section class="spec-web-next${isNext ? ' is-active' : ''}">
             <header class="spec-web-card-head"><h5>下一轮输入</h5><span>${isNext ? '待执行' : '待准备'}</span></header>
             ${committed ? `<div class="spec-web-tokens">${nextQuery}</div>
-            <p><strong>x@${extraToken.position}</strong> 尚无 Target KV</p>` : '<p>提交后，从新采样的 x 接续。</p>'}
+            <p><strong>${extraToken.token}@${extraToken.position}</strong> 尚无 Target KV</p>` : '<p>提交后，从新采样的 Token 接续。</p>'}
           </section>
         </div>
       </div>

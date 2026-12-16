@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import runpy
 import zipfile
+from chapter_labs import portable_labs
 from image_assets import SOURCE_MANIFEST, image_dimensions, resolve_asset, rewrite_local_link, source_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +46,8 @@ def sync_content(manuscript=DEFAULT_MANUSCRIPT):
     for name, output in CHAPTER_DOWNLOADS.items():
         chapter = manuscript if name == DEFAULT_MANUSCRIPT.name else ROOT / 'content' / name
         markdown = chapter.read_text(encoding='utf-8')
-        web_markdown = bundle_markdown = markdown
+        page = 'index.html' if output == 'source.md' else Path(output).with_suffix('.html').name
+        web_markdown = bundle_markdown = portable_labs(markdown, page)
         for reference in re.findall(r'!\[[^\]]*\]\(([^)]+)\)', markdown):
             image_path = resolve_asset(reference, chapter.parent, ROOT / 'dist' / 'assets')
             image_dimensions(image_path)
@@ -70,7 +72,7 @@ def sync_content(manuscript=DEFAULT_MANUSCRIPT):
 - 想把一条生成请求放到多张卡上，跟着[张量并行与流水线并行](张量并行与流水线并行.md)走一次。部署时可再算[显存预算与达标请求数](显存预算与服务容量.md)，输出时可追[从 logits 到客户端文字](从logits到流式文本.md)。
 - 想估算算子成本，可以先[手算量化点积](量化推理与算子执行.md)，再看[两批工作怎样重叠](微批次流水与DBO.md)。
 
-解压时保留 `figures/` 目录。
+解压时保留 `figures/` 目录。正文、算式和图可离线阅读，点击「在线操作」可打开对应章节的播放器。
 `figures/*.svg` 是自包含的矢量图源，中文采用系统字体。
 `figures/*.png` 是随正文收录的原图；图源、上下文与解释范围见对应正文。
 `figures/profile-sources.json`（若有）保留素材来源清单；章节链接指向同包 Markdown。

@@ -351,6 +351,18 @@
   color: var(--kv-read);
 }
 
+.kv-decode-bytes {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: var(--kv-blue-fill);
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.kv-decode-bytes label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.kv-decode-bytes select { max-width: 100%; background: white; color: var(--kv-ink); border: 1px solid var(--kv-rule); padding: 6px; border-radius: 4px; font: inherit; }
+.kv-decode-player .kv-decode-bytes p { margin: 6px 0 0; font-size: inherit; line-height: 1.65; }
+
 .kv-decode-player .kv-decode-footnote {
   margin: 10px 0 0;
   color: var(--kv-muted);

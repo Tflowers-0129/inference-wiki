@@ -1,9 +1,10 @@
 (function () {
   'use strict';
 
-  function schedule(gemm) {
+  function schedule(gemm, secondDispatch = 4) {
     if (gemm !== 7 && gemm !== 10) throw new RangeError('小 GEMM 须为 7 格或 10 格');
 
+    if (secondDispatch !== 4 && secondDispatch !== 9) throw new RangeError('微批 1 的分发须为 4 格或 9 格');
     const events = [];
     function add(group, stage, batch, start, duration) {
       const end = start + duration;
@@ -15,14 +16,16 @@
     const wholeEnd = add('整批', 'C', '', wholeGemm, 6);
 
     const dispatch0 = add('拆批', 'D', '0', 0, 4);
-    const dispatch1 = add('拆批', 'D', '1', dispatch0, 4);
+    const dispatch1 = add('拆批', 'D', '1', dispatch0, secondDispatch);
     const gemm0 = add('拆批', 'G', '0', dispatch0, gemm);
     const gemm1 = add('拆批', 'G', '1', Math.max(dispatch1, gemm0), gemm);
     const combine0 = add('拆批', 'C', '0', Math.max(gemm0, dispatch1), 3);
     const splitEnd = add('拆批', 'C', '1', Math.max(gemm1, combine0), 3);
 
     const points = [...new Set(events.flatMap(event => [event.start, event.end]))].sort((a, b) => a - b);
-    return {events, points, wholeEnd, splitEnd};
+    const exposed = Math.max(0, dispatch1 - gemm0);
+    const covered = secondDispatch - 4 - exposed;
+    return {events, points, wholeEnd, splitEnd, exposed, covered};
   }
 
   function describe(schedule, group, time) {
@@ -36,7 +39,8 @@
     if (active.length === 2) return active.join('，同时进行') + '。';
     const event = current[0];
     const reason = {
-      D: '计算轨道等第一批专家输入。',
+      D: event.batch === '0' ? '计算轨道等第一批专家输入。' :
+        'G0 已完成。G1 还在等输入，C0 也要等 D1 用完通信轨道。',
       G: event.batch === '0' ? '两批均已分发，通信轨道等第一批计算完。' : '第 0 批已回传，通信轨道等第 1 批计算完。',
       C: '两批计算均已完成，最后一批回传结束后四行才全部就绪。'
     };
@@ -50,11 +54,12 @@
   const get = name => root.querySelector('[data-dbo-' + name + ']');
   const chart = get('chart');
   const select = get('duration');
+  const dispatch = get('dispatch');
   const prev = get('prev');
   const next = get('next');
   const play = get('play');
   const limit = 27;
-  let plan = schedule(Number(select.value));
+  let plan = schedule(Number(select.value), Number(dispatch.value));
   let step = 0;
   let timer = null;
 
@@ -103,6 +108,9 @@
     get('time').textContent = '第 ' + t + ' 格';
     get('whole').textContent = '整批　' + describe(plan, '整批', t);
     get('split').textContent = '拆批　' + describe(plan, '拆批', t);
+    get('delay').textContent = plan.exposed + plan.covered
+      ? 'D1 多用 5 格，G0 覆盖其中 ' + plan.covered + ' 格，最后就绪点推迟 ' + plan.exposed + ' 格。'
+      : '拆批后，第 ' + plan.splitEnd + ' 格两批全部就绪。把 D1 调到 9 格，看看这个时点怎么变。';
     prev.disabled = step === 0;
     next.disabled = step === plan.points.length - 1;
     play.textContent = timer ? '暂停' : next.disabled ? '重播' : '播放';
@@ -116,13 +124,15 @@
     step = Math.max(0, Math.min(plan.points.length - 1, step + delta));
     render();
   }
-  select.addEventListener('change', () => {
+  function updateSchedule() {
     stop();
-    plan = schedule(Number(select.value));
+    plan = schedule(Number(select.value), Number(dispatch.value));
     step = 0;
     drawChart();
     render();
-  });
+  }
+  select.addEventListener('change', updateSchedule);
+  dispatch.addEventListener('change', updateSchedule);
   prev.addEventListener('click', () => move(-1));
   next.addEventListener('click', () => move(1));
   play.addEventListener('click', () => {

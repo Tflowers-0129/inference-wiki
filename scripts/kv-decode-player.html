@@ -2,7 +2,7 @@
   <div data-region="interactive" hidden>
     <header class="kv-decode-heading">
       <h3 id="kv-decode-title">一次 Decode 的 KV 寻址</h3>
-      <span>请求 A · 单层 · 每页 4 个 Token</span>
+      <span>请求 A · 当前层 · 每页 4 个 Token</span>
     </header>
     <div class="kv-decode-caption" role="status" aria-atomic="true">
       <strong data-field="step-title"></strong>
@@ -30,6 +30,16 @@
       <div><dt>有效 KV</dt><dd data-field="kv-length"></dd></div>
       <div><dt>已读位置</dt><dd data-field="read-count"></dd></div>
     </dl>
+    <div class="kv-decode-bytes">
+      <label>两层共用同一张页表
+        <select data-control="layout" aria-label="选择底层 KV 布局">
+          <option value="LBHNC">LBHNC · 每层放 12 页</option>
+          <option value="BLHNC">BLHNC · 每页号放两层</option>
+        </select>
+      </label>
+      <p data-field="byte-count"></p>
+      <p data-field="byte-address"></p>
+    </div>
     <p class="kv-decode-footnote">读页动画沿页表逐项展开。播放顺序和间隔用于讲解寻址。</p>
   </div>
   <noscript><p>可展开下方的写入与分页读取静态图。</p></noscript>

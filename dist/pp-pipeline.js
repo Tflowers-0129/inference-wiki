@@ -100,7 +100,7 @@
       select('state').textContent = '第 ' + now + ' 格，' + first + '，' + second + waiting + '。';
       const aEnd = simulation.jobs[0].end;
       select('token').textContent = slot.aReady
-        ? '第 ' + aEnd + ' 格末，A 的 Token 41 已可回传。位置 7 最早能从第 ' + (aEnd + 1) + ' 格重新进入第一段，实际排入哪一批还由调度器决定。'
+        ? '第 ' + aEnd + ' 格末，A 的 Token 41 已可回传。若回传和状态更新不占时间，位置 7 最早能从第 ' + (aEnd + 1) + ' 格重新进入第一段。实际还要看接收队列、完成事件和调度结果。'
         : '到本格末，A 的位置 6 尚未走完第二段。第一段还拿不到位置 7 所需的 Token 41。';
       select('position').textContent = '第 ' + now + ' / ' + count + ' 格';
       prev.disabled = index === 0;

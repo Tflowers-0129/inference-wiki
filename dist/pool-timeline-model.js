@@ -28,7 +28,7 @@
     }
   };
 
-  function timeline({ backend, layerwise, warm, slow }) {
+  function timeline({ backend, layerwise, warm, slow, delayed = false }) {
     const api = profiles[backend];
     const unit = slow ? 3 : 1;
     const earlyTail = !warm && layerwise && backend === 'memcache';
@@ -74,9 +74,14 @@
 
     let firstReady = prepared;
     let secondReady = prepared;
+    let prefetchStart = prepared;
     if (warm) {
       firstReady = transfer('get0', prepared, layerwise ? 0 : null);
-      secondReady = layerwise ? transfer('get1', firstReady, 1) : firstReady;
+      prefetchStart = layerwise && delayed
+        ? add('queued', 'store', firstReady, 1, '排', '第 1 层已安排预取。这里假定计算流事件满足后，复制还要等 1 格才能取得传输资源，尚未搬入本层字节。',
+          'LayerLoadTask.load_gate → 等待可用资源（教学假设）', 'wait')
+        : firstReady;
+      secondReady = layerwise ? transfer('get1', prefetchStart, 1) : firstReady;
       add('wait0', 'compute', prepared, firstReady - prepared, layerwise ? '等0' : '等整块',
         layerwise ? '第 0 层缺自己的旧 KV。第 1 层即使已入队，也要等预取门打开。' : '第 0 层须等整个 GET 成功。这里使用 load_async=false。',
         layerwise ? 'wait_for_layer_load → layer_load_finished_events[0]' : 'start_load_kv → m_store.get', 'wait');
@@ -125,7 +130,11 @@
     add('decode', 'decode', received, 1, '算', d + ' 收齐两页。本例满命中后进度从 129 退到 128，重算末输入 ' + (warm ? '500' : '100') + ' 来取得 logits。',
       'get_transfer_results → 调度放行 → 重算末位置', 'compute');
     const end = Math.max(received + 1, published);
-    const hidden = layerwise ? Math.min(2, unit) : 0;
+    // Warm: overlap GET1 with compute0. Cold: count only PUT0 vs compute1.
+    // MemCache's early tail PUT1, if any, is explained separately.
+    const hidden = !layerwise ? 0 : warm
+      ? Math.max(0, Math.min(firstDone, secondReady) - prefetchStart)
+      : Math.min(2, unit);
     return { events, end, published, received, firstReady, secondReady, secondStart, forwardDone, hidden, earlyTail, p, d, api, warm, layerwise };
   }
 
@@ -139,12 +148,15 @@
 
   // Separate contract: LayerwisePoolConnector, two independent TP shards.
   // Times are illustrative. Each per-shard count excludes control messages.
-  function handoffTimeline({ layerwise, tokens, lag }) {
+  function handoffTimeline({ layerwise, tokens, lag, local = false, background = true }) {
     const events = [];
     const tail = tokens - 128;
-    const readTail = tokens - 1 > 128;
+    const missing = Math.max(0, tokens - 1 - (local ? 128 : 0));
+    const readTail = missing > 0 && tokens - 1 > 128;
     const saved = 65536 + tail * 512;
-    const fetched = readTail ? saved : 65536;
+    const fetched = (local ? 0 : 65536) + (readTail ? tail * 512 : 0);
+    const description = !missing ? '本地已有全部所需历史，跳过 GET'
+      : local ? '只读含两个位置的尾对象' : readTail ? '读完整块和尾对象' : '只读完整块，跳过单位置尾对象';
     function add(id, lane, start, end, label, note, call, kind) {
       events.push({ id, lane, start, end, label, note, call, kind });
     }
@@ -175,21 +187,29 @@
     const start = published + 1;
     add('proxy', 'control', published, start, '交', '代理转交协议、长度和交接标识。D 用本地布局重建对象键。',
       'PoolPDScheduler.request_finished → kv_transfer_params', 'control');
-    const readyA = start + 2;
-    const readyB = readyA + (lag ? 2 : 0);
-    for (const [lane, end] of [['A', readyA], ['B', readyB]]) {
-      add('get' + lane, lane, start, end, readTail ? '两件' : '一件',
-        'D 分片 ' + lane + ' 按请求读取' + (readTail ? '完整块和两个位置的尾对象' : '一个完整块，跳过单位置尾对象') +
-        '，共 ' + fetched + ' B。整次读取成功返回后再报完成。',
-        'start_load → _restore → _plans → backend.get → take_results', 'copy');
+    const readyA = missing ? start + 2 : start;
+    const readyB = readyA + (missing && lag ? 2 : 0);
+    if (missing) {
+      for (const [lane, end] of [['A', readyA], ['B', readyB]]) {
+        add('get' + lane, lane, start, end, readTail && !local ? '两件' : '一件',
+          'D 分片 ' + lane + ' ' + description + '，共 ' + fetched + ' B。整次读取成功返回后再报完成。',
+          'start_load → ' + (background ? 'receiver.submit → ' : '') + '_restore → _plans → backend.get → take_results', 'copy');
+      }
+      if (background) {
+        add('others', 'other', start, readyA, '可算', '若已有就绪请求，D 可以在后台接收期间继续为它们计算。这一行只示意可用的机会。',
+          'background_pd_receive=true → receiver.submit', 'compute');
+      } else {
+        add('blocking', 'other', start, readyB, '等读', 'D 的两个执行线程各自直接进入读取。假设下一批也需要两片，较慢的线程返回前不能由两端一起提交这批工作。已提交的设备工作仍可进行。',
+          'background_pd_receive=false → start_load → _restore', 'wait');
+      }
+      add('wait-d', 'd', start, readyB, '等齐', '新请求还未获准前向，必须等两个分片都成功。',
+        'WAITING_FOR_REMOTE_KVS → 汇总 finished_recving', 'wait');
     }
-    add('others', 'other', start, readyA, '可算', '若已有就绪请求，D 可以在后台接收期间继续为它们计算。这一行只示意可用的机会。',
-      'background_pd_receive=true → receiver.submit', 'compute');
-    add('wait-d', 'd', start, readyB, '等齐', '新请求还未获准前向，必须等两个分片都成功。',
-      'WAITING_FOR_REMOTE_KVS → 汇总 finished_recving', 'wait');
-    add('resume', 'd', readyB, readyB + 1, '算', '新请求以 ' + (tokens - 1) + ' 个位置为历史，重算位置 ' +
-      (tokens - 1) + '，得到用于采样的 logits。', 'Scheduler → 模型前向', 'compute');
-    return { events, end: readyB + 1, readyA, readyB, published, saved, fetched, readTail, tokens, layerwise };
+    add('resume', 'd', readyB, readyB + 1, '算',
+      (missing ? '' : 'D 已在本地命中 128 个位置，跳过接收，只处理交接引用。') +
+      '新请求以 ' + (tokens - 1) + ' 个位置为历史，重算位置 ' + (tokens - 1) + '，得到用于采样的 logits。',
+      missing ? 'Scheduler → 模型前向' : 'count=0 → releases → _release_handoff · 本地前向', 'compute');
+    return { events, end: readyB + 1, readyA, readyB, published, saved, fetched, readTail, tokens, layerwise, local, background, missing, description };
   }
 
   function handoffAt(plan, tick) {

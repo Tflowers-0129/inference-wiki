@@ -13,7 +13,7 @@ test('each accepted prefix preserves KV/output boundaries and candidate conserva
     assert.equal(result.invalidTailLength, 3 - a);
     assert.equal(result.validKvLength + result.invalidTailLength, result.provisionalKvLength);
     assert.equal(result.acceptedTokens.length + result.rejectedTokens.length, 3);
-    assert.deepEqual(result.emittedTokens, [...['d1', 'd2', 'd3'].slice(0, a), 'x']);
+    assert.deepEqual(result.emittedTokens, [...['d1', 'd2', 'd3'].slice(0, a), a === 3 ? 'b' : 'x']);
     assert.equal(result.emittedCount, a + 1);
     assert.equal(result.extraToken.position, result.validKvLength);
     assert.equal(result.extraToken.hasTargetKv, false);
@@ -58,7 +58,7 @@ test('continuation metadata addresses each valid query row across the block boun
   for (let a = 0; a <= 3; a++) {
     for (let nextK = 0; nextK <= 3; nextK++) {
       const next = model.continuation(a, nextK);
-      assert.deepEqual(next.queryTokens, ['x', ...['e1', 'e2', 'e3'].slice(0, nextK)]);
+      assert.deepEqual(next.queryTokens, (a === 3 ? ['b','f1','f2','f3'] : ['x','e1','e2','e3']).slice(0, nextK + 1));
       assert.deepEqual(next.queryPositions, Array.from({length: nextK + 1}, (_, i) => 9 + a + i));
       assert.deepEqual(next.queryOffsets, [0, nextK + 1]);
       assert.equal(next.seqLength, 10 + a + nextK);
@@ -77,7 +77,7 @@ test('zero next candidates still schedules the confirmed anchor to build its KV'
   for (let a = 0; a <= 3; a++) {
     const next = model.continuation(a, 0);
     assert.equal(next.previous.extraToken.hasTargetKv, false);
-    assert.deepEqual(next.queryTokens, ['x']);
+    assert.deepEqual(next.queryTokens, [a === 3 ? 'b' : 'x']);
     assert.deepEqual(next.queryPositions, [next.previous.extraToken.position]);
     assert.deepEqual(next.queryOffsets, [0, 1]);
     assert.equal(next.seqLength, next.previous.validKvLength + 1);

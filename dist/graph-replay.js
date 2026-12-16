@@ -14,11 +14,25 @@
     });
     return { corrected, rows, length: first + rows.length, replay: rows.length === 4 };
   }
-  if (typeof module === 'object' && module.exports) module.exports = { plan };
+  // One ordinary speculative chain, with no early stop and no output truncation.
+  function verify(input, acceptedNow) {
+    const candidates = input.rows.length - 1;
+    if (!Number.isInteger(acceptedNow) || acceptedNow < 0 || acceptedNow > candidates) {
+      throw new RangeError('Invalid accepted prefix');
+    }
+    const kept = input.rows.slice(0, 1 + acceptedNow);
+    const rejected = input.rows.slice(1 + acceptedNow);
+    const nextPosition = input.length - rejected.length;
+    const extra = rejected.length ? 'y' : 'z';
+    const emitted = [...kept.slice(1).map(r => r.token), extra];
+    return {kept, rejected, nextPosition, extra, emitted};
+  }
+  if (typeof module === 'object' && module.exports) module.exports = { plan, verify };
   if (typeof document === 'undefined') return;
   const root = document.getElementById('graph-replay');
   const accepted = root.querySelector('[name=accepted]');
   const proposals = root.querySelector('[name=proposals]');
+  const acceptedNow = root.querySelector('[name=acceptedNow]');
   const phasesRow = root.querySelector('[data-gr-phases]');
   const slots = root.querySelector('[data-gr-slots]');
   function cell(label) {
@@ -28,7 +42,11 @@
   }
   phasesRow.append(...phases.map(cell));
   function paint(step) {
-    const { corrected, rows, length, replay } = plan(+accepted.value, +proposals.value);
+    const input = plan(+accepted.value, +proposals.value);
+    const { corrected, rows, length, replay } = input;
+    const verified = step === phases.length - 1;
+    acceptedNow.parentElement.hidden = !verified;
+    const result = verify(input, Number(acceptedNow.value));
     const width = rows.length;
     const chosen = replay ? '命中四行图' : '没有两行档，走 eager';
     const positions = rows.map(r => r.pos).join(', ');
@@ -38,7 +56,11 @@
       'R 到来，起点和候选一共 ' + width + ' 行。' + chosen + '。' + (corrected ? '上轮 d3 被拒绝，槽 39 可以重写。' : '上轮 d3 被接受，槽 39 属于有效历史。'),
       (replay ? '将本轮值填入图绑定的输入缓冲。' : '按本轮两行准备输入。') + '写槽表现在只是计划，设备尚未为本轮写 KV。',
       (replay ? '回放同一张图。' : '逐个提交本轮前向算子。') + '起点和新候选的 KV 写进指定的物理槽。候选还要经过验证。',
-      '本例在图外做词表投影和采样。起点已经确认，新候选还要由本轮验证决定去留。seq_lens 包含本轮参与前向的行，不能用它推断接受数。'
+      '图外投影和采样。本轮新增输出 [' + result.emitted.join(', ') + ']。起点 ' + rows[0].token +
+      ' 上轮已确认，这次只补算它的 KV。本轮写了 ' + width + ' 行，保留 ' + result.kept.length +
+      ' 行，有效 KV 长度为 ' + length + ' − ' + result.rejected.length + ' = ' + result.nextPosition +
+      '。' + (result.rejected.length ? '校正 Token ' : '额外的 bonus Token ') + result.extra + '@' +
+      result.nextPosition + ' 要到下一次前向才有自己的 KV。'
     ];
     [...phasesRow.children].forEach((node, i) => node.classList.toggle('gr-highlight', i === step));
     const text = step < 2 ? '启动档位 · 请求槽 1，Query 宽度 4'
@@ -56,13 +78,26 @@
         value = (step === 3 ? '拟写 ' : '已写 ') + row.token;
         item.className = step === 3 ? 'gr-pending' : 'gr-written';
       }
+      if (verified && row) {
+        const stale = result.rejected.includes(row);
+        value = (stale ? '弃 ' : '留 ') + row.token;
+        item.className = stale ? 'gr-rejected' : 'gr-kept';
+      }
       if (kept && step >= 2) item.className = 'gr-kept';
       item.append(cell('位 ' + pos), cell('槽 ' + physicalSlot(pos)), cell(value));
       slots.append(item);
     }
     root.querySelector('[data-readout]').textContent = labels[step];
   }
+  function choices() {
+    const n = +proposals.value;
+    acceptedNow.replaceChildren(...Array.from({length:n + 1}, (_,i) =>
+      new Option(i + ' 个' + (i === n ? '，全接受' : ''), String(i))));
+    acceptedNow.value = '1';
+  }
+  choices();
   const reset = window.WikiSteps.mount(root, () => phases.length - 1, paint);
   accepted.addEventListener('change', reset);
-  proposals.addEventListener('change', reset);
+  proposals.addEventListener('change', () => { choices(); reset(); });
+  acceptedNow.addEventListener('change', () => paint(phases.length - 1));
 })();

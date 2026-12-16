@@ -1,6 +1,24 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_STEP, stateAt } = require('../dist/kv-decode-model.js');
+const { MAX_STEP, stateAt, byteView } = require('../dist/kv-decode-model.js');
+
+test('the same slot maps to different layer offsets while reserved and valid bytes stay fixed', () => {
+  for (const layout of ['LBHNC', 'BLHNC']) {
+    const [initial, reserved, written] = [0, 1, 2].map(step => byteView(stateAt(step), layout));
+    assert.deepEqual(initial.offsets, []);
+    assert.equal(initial.allocated, 2048);
+    assert.equal(reserved.valid, 2048);
+    assert.equal(reserved.allocated, 3072);
+    assert.equal(written.valid, 2304);
+    assert.equal(written.allocated, 3072);
+    assert.deepEqual(reserved.offsets, written.offsets);
+    assert.equal(written.blockStride, layout === 'LBHNC' ? 1024 : 2048);
+    assert.deepEqual(written.offsets, layout === 'LBHNC'
+      ? [{k:9216, v:9344}, {k:21504, v:21632}]
+      : [{k:18432, v:18560}, {k:19456, v:19584}]);
+    for (let step = 3; step <= MAX_STEP; step++) assert.deepEqual(byteView(stateAt(step), layout), written);
+  }
+});
 
 test('allocation maps position 8 to slot 36 before the KV write', () => {
   const history = stateAt(0);

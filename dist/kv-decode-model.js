@@ -52,5 +52,31 @@
     };
   }
 
-  return { MAX_STEP, stateAt };
+  // A compact, unpadded BF16 example. Within each row, 64 K elements precede 64 V elements.
+  function byteView(state, layout) {
+    if (!['LBHNC', 'BLHNC'].includes(layout)) throw new RangeError('unknown KV layout');
+    const layers = 2;
+    const blocks = 12;
+    const componentBytes = 64 * 2;
+    const pageBytes = state.blockSize * 2 * componentBytes;
+    const slot = state.writeSlot;
+    const offsets = [];
+    if (slot !== null) {
+      const block = Math.floor(slot / state.blockSize);
+      const inBlock = (slot % state.blockSize) * 2 * componentBytes;
+      for (let layer = 0; layer < layers; layer++) {
+        const index = layout === 'LBHNC' ? layer * blocks + block : block * layers + layer;
+        const k = index * pageBytes + inBlock;
+        offsets.push({ k, v: k + componentBytes });
+      }
+    }
+    return {
+      offsets,
+      blockStride: pageBytes * (layout === 'LBHNC' ? 1 : layers),
+      allocated: state.blockTable.length * pageBytes,
+      valid: state.pages.flatMap(page => page.slots).filter(i => i !== null).length * 2 * componentBytes,
+    };
+  }
+
+  return { MAX_STEP, stateAt, byteView };
 });

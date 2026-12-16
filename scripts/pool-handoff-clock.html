@@ -1,11 +1,13 @@
 <section class="lesson-steps pool-clock" id="pool-handoff-clock" aria-labelledby="pool-handoff-clock-title">
   <h3 id="pool-handoff-clock-title">两个 D 分片，谁先拿到最后一段历史？</h3>
-  <p>实验性 MemCache 池内交接。固定 P、D 各两个 TP 分片，D 本地全冷，后台接收开启。先看 P 的发布，再看 D 的两个接收线程。</p>
+  <p>实验性 MemCache 池内交接。固定 P、D 各两个 TP 分片。先让 D 从空页开始，再让 D 保留完整第一页。每格只演示依赖关系。</p>
   <div data-step-controls hidden>
     <div class="pool-transfer-settings">
       <label>P 怎样写入<select name="mode"><option value="layer">逐层写</option><option value="bulk">非逐层写</option></select></label>
       <label>这次输入多长<select name="tokens"><option value="129">129，尾部只有 1 个位置</option><option value="130">130，尾部有 2 个位置</option></select></label>
       <label>D 分片 B 的接收<select name="lag"><option value="late">比 A 晚 2 格</option><option value="same">与 A 同时完成</option></select></label>
+      <label>D 本地前缀<select name="local"><option value="cold">两片显存都没有命中</option><option value="hit">两片都已命中前 128 个位置</option></select></label>
+      <label>D 在哪里接收<select name="receive"><option value="background">后台线程</option><option value="inline">当前执行线程</option></select></label>
     </div>
     <p class="pc-method" data-plan-label></p>
     <div class="pc-chart" data-pool-chart></div>

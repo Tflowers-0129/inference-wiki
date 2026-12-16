@@ -1,16 +1,17 @@
 <section class="recover-lab" id="pd-recovery" aria-labelledby="recover-title">
   <h3 id="recover-title">385 个位置的交接在哪一步恢复？</h3>
-  <p>普通单缓存组，D 的目标页依次为 [7, 2, 9, 4]，两个 rank 各读自己的一份 KV。这里启用 recompute，假设没有其他前缀命中，分块 Prefill 每轮可算 128 个输入。</p>
+  <p>普通单缓存组，D 的目标页依次为 [7, 2, 9, 4]，两个 rank 各读自己的一份 KV。先用 recompute，再切到 fail 看同一次故障。假设没有其他前缀命中，分块 Prefill 每轮可算 128 个输入。</p>
   <div class="recover-controls" data-recover-controls hidden>
     <label>这次交接 <select data-recover-mode>
-      <option value="whole">四页任务失败</option><option value="partial">只报告坏块 2（对照）</option>
+      <option value="whole">四页失败 · recompute</option><option value="fail">四页失败 · fail</option>
+      <option value="partial">只报告坏块 2（对照）</option>
       <option value="success">两份 READ 都成功</option><option value="cancel">第一份回报后取消</option>
     </select></label>
     <div role="group" aria-label="切换交接步骤"><button type="button" data-recover-prev>上一步</button><button type="button" data-recover-next>下一步</button></div>
   </div>
   <div class="recover-table" role="region" aria-label="交接事件泳道" tabindex="0">
     <table><caption>四页任务失败。横向是教学事件顺序。</caption>
-      <thead><tr><th scope="col">谁在推进</th><th scope="col">分配</th><th scope="col">首次回报</th><th scope="col">收齐</th><th scope="col">恢复调度</th><th scope="col">本地前向</th></tr></thead>
+      <thead><tr><th scope="col">谁在推进</th><th scope="col">分配</th><th scope="col">首次回报</th><th scope="col">收齐</th><th scope="col">调度决定</th><th scope="col">本地前向</th></tr></thead>
       <tbody>
         <tr><th scope="row">P 源页</th><td>保留引用</td><td>只到一份 DONE</td><td>两份 DONE</td><td>可归还</td><td>无需再读 P</td></tr>
         <tr><th scope="row">D 接收</th><td>0/2 完成</td><td>1/2 完成</td><td>2/2，报告四个坏块</td><td>任务已收尾</td><td>本地计算</td></tr>

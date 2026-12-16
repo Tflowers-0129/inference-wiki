@@ -2,8 +2,8 @@
 
 .chapter-article .execution-source-details{margin:20px 0;padding:16px 18px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}.chapter-article .execution-source-details summary{cursor:pointer;font-size:14px;font-weight:600;color:#334155;line-height:1.8}.chapter-article .execution-source-details[open] summary{margin-bottom:16px}
 
-#offloadPageControl { margin-top: 16px; }
-#offloadPageState { width: fit-content; }
+#offloadPageControl, #offloadRoundControl { margin-top: 16px; }
+#offloadPageState, #offloadRound { width: fit-content; }
 @media (max-width: 600px) {
   .offload-lab .offload-table { min-width: 0; font-size: 13px; }
   .offload-lab .offload-table :is(td, th) { padding: 8px 4px; }

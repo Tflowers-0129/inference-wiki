@@ -1,0 +1,22 @@
+#cp-slots .cs-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem 1.5rem; }
+#cp-slots .cs-controls label { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; }
+#cp-slots .cs-controls input { max-width:100%; accent-color:#207967; }
+#cp-slots .cs-ranks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; margin-top:1rem; }
+#cp-slots .cs-rank { background:white; border:1px solid #bbcddb; border-radius:.45rem; padding:.7rem; }
+#cp-slots .cs-rank strong { font-size:1rem; }
+#cp-slots .cs-current { border-color:#178169; box-shadow:inset 0 0 0 1px #178169; }
+#cp-slots .cs-page { display:grid; grid-template-columns:2.5em repeat(4,minmax(0,1fr)); gap:.3rem; margin-top:.45rem; align-items:center; font-size:.875rem; }
+#cp-slots .cs-slot { text-align:center; padding:.25rem 0; border-radius:.25rem; background:#f0f3f6; color:#586879; line-height:1.5; }
+#cp-slots .cs-slot span { display:block; }
+#cp-slots .cs-filled { background:#e2edff; color:#254a7d; }
+#cp-slots .cs-written { background:#c6f1e3; color:#104839; font-weight:650; outline:2px solid #178169; }
+#cp-slots .cs-total { display:block; margin-top:.55rem; color:#40586b; font-size:.9rem; }
+#cp-slots .cs-value { margin:.6rem 0; font-size:1rem; color:#145f54; }
+#cp-slots small { display:block; color:#415972; line-height:1.7; }
+@media(max-width:720px){ #cp-slots .cs-ranks { grid-template-columns:1fr; } }
+@media(max-width:410px){
+  #cp-slots .cs-controls label:last-child { width:100%; }
+  #cp-slots .cs-controls input { flex:1 1 55px; min-width:55px; }
+  #cp-slots .cs-rank { padding:.5rem; }
+  #cp-slots .cs-page { font-size:.8rem; grid-template-columns:2.2em repeat(4,minmax(0,1fr)); }
+}

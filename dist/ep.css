@@ -10,3 +10,11 @@
 @media(max-width:760px){.ep-lab{padding:19px 15px}.ep-controls{align-items:flex-start;flex-direction:column;gap:10px}.ep-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ep-matrices{grid-template-columns:1fr}.ep-lab header h4{font-size:21px}.ep-matrix{padding:12px}.ep-lab th,.ep-lab td{padding:8px 6px}.ep-token-detail label{flex-wrap:wrap}}
 
 .chapter-article .technical-figure img[src*="moe-graph-rank-streams.svg"]{width:100%;min-width:900px;max-width:none}
+
+.ep-exchange { margin:1rem 0; border-left:3px solid #2c7872; background:#eaf5f2; padding:.8rem 1rem; }
+.ep-exchange label { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; font-size:.9rem; font-weight:600; }
+.ep-exchange select { max-width:100%; padding:.3rem .45rem; color:#143850; background:white; font:inherit; border:1px solid #9cb8c3; border-radius:.35rem; }
+.ep-exchange p { margin:.7rem 0 0; overflow-wrap:anywhere; }
+.ep-matrix td.ep-sending { background:#eaf2ff; box-shadow:inset 0 -2px #5e8bc4; }
+.ep-matrix td.ep-receiving { background:#fff3dc; border-inline:2px solid #d8a551; }
+.ep-matrix td.ep-receiving.ep-sending { background:#d9f2e9; }

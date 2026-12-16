@@ -4,9 +4,9 @@
   const byId = id => document.getElementById(id);
   if (!model || !byId('spec-player') || !byId('spec-stream')) return;
 
-  const events = model.frames(2);
-  const {accepted, draftCount} = events[0].result;
-  const next = model.continuation(accepted, draftCount);
+  let accepted = Number(byId('spec-accepted').value);
+  let events = model.frames(accepted);
+  let next = model.continuation(accepted, Number(byId('spec-next-k').value));
   let index = 0;
   let timer = null;
   const scene = globalThis.WikiSpecScene;
@@ -46,7 +46,7 @@
     pairs.forEach(([term, value]) => list.append(node('dt', '', term), node('dd', '', value)));
     byId('spec-continuation-metadata').replaceChildren(list);
     byId('spec-continuation-correction').textContent =
-      `本轮拒绝 ${previous.draftCount} − ${previous.accepted} = ${previous.invalidTailLength} 个候选，临时 KV 长度从 ${previous.provisionalKvLength} 回退到 ${previous.validKvLength}。下一轮从 x@${previous.validKvLength} 开始，再带上 ${next.nextK} 个新候选，共 ${next.queryTokens.length} 行 Query。`;
+      `未保留的候选有 ${previous.draftCount} − ${previous.accepted} = ${previous.invalidTailLength} 个，临时 KV 长度 ${previous.provisionalKvLength}，提交后有效长度 ${previous.validKvLength}。下一轮从 ${previous.extraToken.token}@${previous.validKvLength} 开始，再带上 ${next.nextK} 个新候选，共 ${next.queryTokens.length} 行 Query。`;
     byId('spec-continuation-address').textContent = next.queryPositions.map((position, i) => {
       const logicalBlock = Math.floor(position / next.blockSize);
       return `${next.queryTokens[i]}@${position} → 页表下标 ${logicalBlock} → 物理页 ${next.blockTable[logicalBlock]}，slot_mapping=${next.slotMapping[i]}`;
@@ -64,6 +64,7 @@
     sceneHost.innerHTML = draw(events[index], next.nextK);
     sceneHost.dataset.layout = fullScene ? 'full' : 'compact';
     sceneHost.tabIndex = fullScene ? 0 : -1;
+    byId('spec-scroll-hint').hidden = !fullScene;
     sceneHost.setAttribute('aria-label', fullScene
       ? '完整角色泳道，可横向滚动' : '当前步骤的候选、验证与输出');
   }
@@ -110,7 +111,7 @@
     const output = byId('spec-output');
     if (frame.committed) {
       output.replaceChildren(...result.acceptedTokens.map((label, i) => token(label, i + 9, 'valid', '已提交 · 有 KV')),
-        token('x', result.extraToken.position, 'next', result.extraToken.kind === 'bonus' ? 'bonus · 无 KV' : '纠正 · 无 KV'));
+        token(result.extraToken.token, result.extraToken.position, 'next', result.extraToken.kind === 'bonus' ? 'bonus · 无 KV' : '纠正 · 无 KV'));
     } else {
       output.replaceChildren(node('span', 'spec-empty', frame.hasVerification ? '验证结果已确定，下一步提交。' : '尚未提交本轮输出。'));
     }
@@ -135,9 +136,19 @@
       stat('无效候选 KV 尾部', frame.committed ? result.invalidTailLength : '待验证', frame.committed ? '个位置，无须清零' : '')
     );
     byId('spec-kv-boundary').textContent = frame.committed
-      ? `提交后下一位置是 ${result.extraToken.position}：这里的 x 已确认输出，但没有 Target KV。${result.invalidTailLength ? '它将替换同一逻辑位置上被拒绝的候选，后续无效位置也不能作为历史读取。' : '它在最后一个已接受候选之后，留待下一轮计算。'}`
+      ? `提交后下一位置是 ${result.extraToken.position}，${result.extraToken.token} 已确认输出，但没有 Target KV。${result.invalidTailLength ? '它将替换同一逻辑位置上被拒绝的候选，后续无效位置也不能作为历史读取。' : '它在最后一个已接受候选之后，留待下一轮计算。'}`
       : '本例始终区分三件事：候选已提出、Target 已计算 KV、输出已确认提交。';
   }
+  function changeScenario() {
+    stop();
+    accepted = Number(byId('spec-accepted').value);
+    events = model.frames(accepted);
+    next = model.continuation(accepted, Number(byId('spec-next-k').value));
+    render();
+    renderContinuation();
+  }
+  byId('spec-accepted').addEventListener('change', changeScenario);
+  byId('spec-next-k').addEventListener('change', changeScenario);
   sceneToggle.addEventListener('click', () => {
     fullScene = !fullScene;
     sceneToggle.setAttribute('aria-pressed', String(fullScene));
@@ -145,7 +156,12 @@
   });
   byId('spec-prev').addEventListener('click', () => {stop(); index = Math.max(0, index - 1); render();});
   byId('spec-next').addEventListener('click', () => {stop(); index = Math.min(events.length - 1, index + 1); render();});
-  byId('spec-reset').addEventListener('click', () => {stop(); index = 0; render();});
+  byId('spec-reset').addEventListener('click', () => {
+    byId('spec-accepted').value = '2';
+    byId('spec-next-k').value = '3';
+    index = 0;
+    changeScenario();
+  });
   byId('spec-progress').addEventListener('input', event => {stop(); index = Number(event.target.value); render();});
   byId('spec-play').addEventListener('click', () => {
     if (timer !== null) {stop(); return;}

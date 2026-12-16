@@ -9,6 +9,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 import zipfile
+from chapter_labs import SITE, LABS, MARKER
 from image_assets import SOURCE_MANIFEST, image_dimensions, resolve_asset, source_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +66,9 @@ def main():
     pages = {p.resolve():Page(p) for p in DIST.glob('*.html')}
 
     def check_reference(reference, base, current=None):
+        if reference.startswith(SITE):
+            reference = reference[len(SITE):]
+            base = DIST
         parsed = urlsplit(reference)
         if parsed.scheme or parsed.netloc:
             return
@@ -100,7 +104,14 @@ def main():
             for identifier in re.findall(r"(?:\$|byId)\(['\"]([^'\"]+)['\"]\)",js.read_text(encoding='utf-8')):
                 if identifier not in page.ids:
                     errors.append(f'{path.name} 的 {script} 引用缺失 DOM：{identifier}')
-    for filename, anchors in {'index.html':['scheduler','pdPlayer'],'graph-mode.html':['graph-replay'],'speculation.html':['spec-player','spec-stream','rejection-lab','spec-rejection'],'sampling-output.html':['sampling-draw-lab','sampling-draw'],'load-balancing.html':['dplb-lab','eplb-lab'],'sparse-offload.html':['offload-lab'],'kv-cache-layouts.html':['kv-decode-player'],'kv-pooling.html':['pool-walk','pool-prefix','pool-routing','pool-transfer','pool-timeline','pool-handoff-clock','pool-pd-critical','pool-deployment','pool-dualpath','pool-bytes'],'dbo.html':['dbo-player'],'serving-capacity.html':['goodput-lab','capacity-queue'],'context-parallel.html':['cp-merge'],'pd-disaggregation.html':['pd-recovery'],'quantization.html':['quant-calibration'],'tp-pp.html':['pp-pipeline'],'ep-communication.html':['ep-lab','ep-timeline']}.items():
+    # Manually maintained sections. Generated players are checked against their
+    # manuscript markers below, in both the web page and each downloadable copy.
+    for filename, anchors in {
+        'index.html': ['first-three', 'simulator', 'scheduler', 'pdPlayer'],
+        'speculation.html': ['spec-rejection'],
+        'sampling-output.html': ['sampling-draw'],
+        'kv-pooling.html': ['pool-pd-critical', 'pool-deployment', 'pool-dualpath', 'pool-bytes'],
+    }.items():
         page = pages.get((DIST/filename).resolve())
         if not page or any(anchor not in page.ids for anchor in anchors):
             errors.append(f'{filename} 缺少播放器入口')
@@ -108,7 +119,22 @@ def main():
         for reference in re.findall(r'url\(\s*["\']?([^"\')]+)',css.read_text(encoding='utf-8')):
             check_reference(reference.strip(),css.parent)
 
+    def check_download(body, filename, manuscript):
+        page, entries = player_entries[manuscript]
+        for anchor in entries:
+            if (body.count(f'<a id="{anchor}"></a>') != 1
+                    or body.count(f']({SITE}{page}#{anchor})') != 1):
+                errors.append(f'{filename} 应包含一个本地锚点和在线入口 {anchor}')
+        anchors = set(re.findall(r'<a id="([^"]+)"', body))
+        for label in re.findall(r'\]\(#([^)]+)\)', body):
+            if label not in anchors:
+                errors.append(f'{filename} 本地阅读锚点缺失 {label}')
+        if MARKER.search(body):
+            errors.append(f'{filename} 未转换的播放器占位符')
+
     all_images, manuscripts = set(), {}
+    markers = Counter()
+    player_entries = {}
     for name, download in DOWNLOADS.items():
         expected = None
         for path in (ROOT/'content'/name,DIST/download):
@@ -116,6 +142,18 @@ def main():
                 errors.append(f'缺少正文 {path.name}；请运行 sync-content.py')
                 continue
             body = path.read_text(encoding='utf-8')
+            if path.parent == DIST:
+                if name in player_entries:
+                    check_download(body, path.name, name)
+            else:
+                names = MARKER.findall(body)
+                markers.update(names)
+                filename = 'index.html' if download == 'source.md' else Path(download).with_suffix('.html').name
+                entries = [LABS[key][0] for key in names if key in LABS]
+                player_entries[name] = (filename, entries)
+                page = pages.get((DIST / filename).resolve())
+                if not page or any(anchor not in page.ids for anchor in entries):
+                    errors.append(f'{filename} 与正文的播放器入口不一致')
             if LEGACY_RUNNER.search(body):
                 errors.append(f'{path.name} 教学调用链应使用 ModelRunnerV2')
             if re.search(r'\bv\d+\.\d+(?:\.\d+)?|\b[0-9a-f]{40}\b',body):
@@ -137,6 +175,11 @@ def main():
                     errors.append(f'{path.name} 图源路径无效：{error}')
             for reference in re.findall(r'(?<!!)\[[^\[\]\n]*\]\(([^)]+)\)',body)+images:
                 check_reference(reference,path.parent)
+    for name in markers.keys() - LABS.keys():
+        errors.append(f'未知播放器标记 {name}')
+    for name in LABS:
+        if markers[name] != 1:
+            errors.append(f'{name} 需要一个对应的正文入口')
     for image in all_images:
         try:
             image_dimensions(DIST/'assets'/image)
@@ -157,6 +200,7 @@ def main():
                 if name not in bundle.namelist():
                     errors.append(f'源包缺少 {name}')
                     continue
+                check_download(bundle.read(name).decode('utf-8'), name, name)
                 refs = re.findall(r'!\[[^\]]*\]\(([^)]+)\)',bundle.read(name).decode('utf-8'))
                 if {Path(ref).name for ref in refs} != expected:
                     errors.append(f'源包 {name} 图源不一致')
@@ -184,7 +228,7 @@ def main():
     if errors:
         print('\n'.join('错误：'+error for error in errors),file=sys.stderr)
         return 1
-    print(f'检查通过：{len(pages)} 篇网页、{len(DOWNLOADS)} 篇 Markdown、{len(all_images)} 张图源，跨页锚点及播放器 DOM 引用有效。')
+    print(f'检查通过：{len(pages)} 篇网页、{len(DOWNLOADS)} 篇 Markdown、{len(all_images)} 张图源，{len(markers)} 个播放器的网页与下载入口一致，跨页锚点及 DOM 引用有效。')
     return 0
 
 

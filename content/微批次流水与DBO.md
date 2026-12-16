@@ -68,17 +68,23 @@ Attention 还要知道去哪里读写历史。块表按请求取行，因此微�
 
 ### 一条请求跨过切点，两批会看到相同长度的历史吗？
 
-把纯 Decode 换成一轮含 Prefill 的教学批次。把含 Prefill 的门槛也调到 6。设两卡各有 6 行且都允许拆批，这个 rank 的 A、P、B 分别有 1、4、1 行，无填充。A 和 B 分别处理一个 Decode 位置。P 已有 100 个位置的 KV，本轮要写位置 100～103。全批 query 边界是 `[0,1,5,6]`，在第 3 行之前切开，正好落在 P 内部。[门槛按批次类型选择](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L140-L148) · [按累计行数求请求切片](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L176-L206)
+把纯 Decode 换成一轮含 Prefill 的教学批次。把含 Prefill 的门槛也调到 6。设两卡各有 6 行且都允许拆批，无填充。这个 rank 的调度结果按 A、P、B 列出 1、4、1 行。A、B 各处理一个 Decode 位置。P 的提示词一共 104 个位置，其中前 100 个已有 KV，这轮要写完 100～103。[门槛按批次类型选择](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L140-L148)
+
+先看 Runner 怎么摆这 6 行。这里没有草稿，`decode_query_len=1`。`sort_batch_req_ids` 会把恰好 1 行的 A、B 排在 P 前面。于是本轮从第 0 行开始，依次是 `A、B、P100、P101、P102、P103`。每个请求占的行数累加起来，全批的 query 边界是 `[0,1,2,6]`。按 `6÷2=3`，切点落在 P100 和 P101 之间。[Runner 取执行顺序](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1289-L1299) · [排序条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L2435-L2447) · [按累计行数求请求切片](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatch_utils.py#L176-L206)
 
 | 本批得到什么 | 微批 0，原行 [0,3) | 微批 1，原行 [3,6) |
 | --- | --- | --- |
-| 请求及本批 query | A 的 1 行，P 的前 2 行 | P 的后 2 行，B 的 1 行 |
-| 本批 query 起止数组 | [0,1,3] | [0,2,3] |
-| P 的原始位置 | 100、101 | 102、103 |
-| P 在本批末尾的有效序列长度 | 104 − 2 = 102 | 104 |
-| 若每页 4 个位置，P 的第 25 号逻辑页映射到物理页 9 | 写槽 36、37 | 写槽 38、39 |
+| 请求及本批 query | A、B 各 1 行，P 的第 1 行 | P 剩下的 3 行 |
+| 本批 query 起止数组 | [0,1,2,3] | [0,3] |
+| P 的原始位置 | 100 | 101、102、103 |
+| P 在本批末尾的有效序列长度 | 104 − 3 = 101 | 104 |
+| 若每页 4 个位置，P 的第 25 号逻辑页映射到物理页 9 | 写槽 36 | 写槽 37、38、39 |
 
-以微批 1 的第 0 行为例。它属于 P，原位置是 102。逻辑页号为 `102÷4` 向下取整得到 25，页内偏移为 2，故写入槽 `9×4+2=38`。这一批只新增 P 的两个 query，仍要看得到之前的历史，包含本层前一微批刚写的 100、101。源码只从序列长度中扣掉**本批末尾之后**的行。Attention 再按因果关系限制每个 query 能读到的位置，例如 102 这一行最远读到自身。若直接把 P 的可见长度写成 2，先前的历史也会丢掉。[V2 的 query 边界与序列长度截断](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L202-L238) · [微批的 KV 地址切片](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L353-L385)
+微批 1 只包含 P。取出它原来的边界 `[2,6]`，减掉批首的行号 3，得到 `[−1,3]`。负数表示 P 比这一批早开始了一行，把它截到 0，就得到本批的 `[0,3]`。本批第 0 行对应位置 101，逻辑页号是 `101÷4` 向下取整得到的 25，页内偏移为 1，写入槽 `9×4+1=37`。[V2 的 query 边界与序列长度截断](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L202-L238) · [微批的 KV 地址切片](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L353-L385)
+
+**这 3 行能读到谁？** 两个微批共用计算流。Runner 先唤醒微批 0，按交接顺序提交工作，到本层微批 1 要用位置 100 时，前一批已经在这层写过槽 36。因此计算 P 的序列长度时，只扣掉**本批末尾之后**还没写的行。微批 0 扣 3，微批 1 一行也不用扣。Attention 还会做因果遮挡。位置 101 可以读到 0～101，不能提前读 102、103。[共用计算流](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L458-L465) · [启动与合并](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L510-L527) · [线程交接](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/ubatching.py#L92-L103)
+
+**P 的两段会各采一次吗？** 在这里，每个请求只取一行来算下一个 token 的分数。看全批各请求的结束边界 `[1,2,6]`，各减 1 就得到 `logits_indices=[0,1,5]`。两批前向结果合并后，普通采样路径用这三个下标取 A、B 和 P103 的隐藏状态。P100 虽然排在微批 0 末尾，仍只是提示词中间的一行。[从 query 末尾倒推采样行](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/input_batch.py#L423-L443) · [保留全批索引](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/ubatch_utils.py#L89-L100) · [按索引取隐藏状态](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1613-L1616)
 
 ## 一批在通信时，另一批能做什么？
 
@@ -142,6 +148,8 @@ Combine 解决的是**一层之内**专家结果回到哪一行。到整个模�
 拆批后，`[4,8)` 的分发和 `[11,14)` 的回传各有一段被计算覆盖，合计 7 格。GEMM 加起来却多花 `7+7−12=2` 格，所以专家段缩短 5 格。头上的 4 格和尾部的 3 格依然暴露在关键路径上。如果小 GEMM 要 10 格，两批计算改为 `[4,14)` 和 `[14,24)`，最后一批到第 27 格才就绪。此时同样有重叠，整个专家段反而长 1 格。这个例子只验证依赖与算术。完整 DeepEP 执行顺序及整轮是否更快，需要把 Attention、共享专家、Host 交接和通信资源争用一并放回实际 Trace。
 
 还可以反推播放器里的临界点。保持上述通信顺序，把每批小 GEMM 改成相同的 g 格，先限于 g 至少 4 格。第一批最早从第 4 格开始算。到 `4+g` 时，第二批的 Dispatch 在第 8 格已经结束，计算轨道可以直接交给第二批。第一批的 3 格 Combine 也能在第二批计算期间做完。于是最后一批结束于 `4+2g+3`。与整批 26 格打平时，g 是 9.5；若只取整数格，每批用 9 格时还有 1 格收益，10 格时会多用 1 格。这个临界点只适用于刚才指定的两条轨道和耗时。
+
+再把播放器中**微批 1 的分发**从 4 格改成 9 格，其他用时不动。这是单独给 D1 加 5 格延迟的假设，用它找出哪里会等。先选 7 格的小 GEMM，走到第 11 格。G0 已完成，D1 却要到第 13 格才结束。G1 等输入，C0 等通信轨道空出来。新增的 5 格中有 3 格和 G0 一起走完，剩余 2 格把最后就绪点从 21 推到了 23。换成 10 格的小 GEMM，G0 本来就要算到第 14 格，D1 增加的 5 格全在它里面，最后就绪点仍为 27。读 Trace 时只看到 D1 变长，还要找它结束后最早受影响的那项工作。
 
 设备验证要让关闭和开启 DBO 的两组使用同一权重、后端、请求序列、并发和图配置。先核对输出及逐请求归属，在关闭 profiler 时重复测量吞吐、TTFT 和相邻可见文本事件的间隔。再对同条件下的一轮采集所有相关 rank 的 Host、计算、通信和同步事件，按微批配对 Dispatch、专家计算与 Combine，核对通信和计算重叠后整轮还有多少等待。跨 rank 对齐需要校准时钟。若只有独立起点，只能比较各 rank 本地的事件与依赖。[项目实操流程](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/README.md#特性前后对照的固定流程)
 

@@ -12,3 +12,9 @@
 .gr-slots .gr-written { background: #d9eafc; }
 .gr-slots .gr-pending { background: #ffefd6; }
 #graph-replay [data-gr-plan] { overflow-wrap: anywhere; }
+.gr-slots .gr-rejected { background: #fff1de; border-color: #d5a164; color: #884716; }
+#graph-replay .gr-verify { display:flex; gap:.55rem; align-items:center; flex-wrap:wrap; margin:.6rem 0; }
+#graph-replay .gr-verify[hidden] { display:none; }
+@media(max-width:500px) {
+  #graph-replay .gr-phases { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); text-align:center; }
+}

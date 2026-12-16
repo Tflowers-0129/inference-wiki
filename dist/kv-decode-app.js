@@ -2,7 +2,7 @@
   'use strict';
 
   const player = document.getElementById('kv-decode-player');
-  const { MAX_STEP, stateAt } = window.KVDecodeModel;
+  const { MAX_STEP, stateAt, byteView } = window.KVDecodeModel;
   const delay = 2200;
   const steps = [
     ['前八个位置已占满两页', 'a8 是本轮输入。位置 0～7 的 K/V 已在物理页 7、2。'],
@@ -21,6 +21,7 @@
   const next = control('next');
   const play = control('play');
   const seek = control('seek');
+  const layout = control('layout');
   const finalState = stateAt(MAX_STEP);
   const physicalOrder = finalState.pages.map(page => page.physicalBlock).sort((a, b) => a - b);
 
@@ -83,6 +84,13 @@
       (count, page) => count + page.slots.filter(position => position !== null).length, 0
     );
     field('read-count').textContent = readPositions.size;
+    const bytes = byteView(state, layout.value);
+    field('byte-count').textContent = `当前层分给 A 的容量 ${bytes.allocated} B，已写入的有效 KV ${bytes.valid} B。`;
+    field('byte-address').textContent = bytes.offsets.length
+      ? `槽 ${state.writeSlot} 相对存储起点的偏移（B） · ` +
+        bytes.offsets.map(({ k, v }, layer) => `第 ${layer} 层 K ${k}、V ${v}`).join('。') +
+        `。同一层相邻页的起点相隔 ${bytes.blockStride} B。`
+      : 'a8 还没有写入槽。分配下一页后，可在同一步切换布局，比较两层的写入地址。';
 
     entries.forEach((entry, index) => {
       const block = state.blockTable[index];
@@ -141,6 +149,7 @@
   previous.addEventListener('click', () => goTo(step - 1));
   next.addEventListener('click', () => goTo(step + 1));
   seek.addEventListener('input', () => goTo(Number(seek.value)));
+  layout.addEventListener('change', () => goTo(step));
   play.addEventListener('click', () => {
     if (timer !== null) {
       pause();

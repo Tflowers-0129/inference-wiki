@@ -2,9 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {schedule, describe} = require('../dist/dbo-player.js');
 
-for (const [gemm, expectedEnd] of [[7, 21], [10, 27]]) {
-  test('小 GEMM 用 ' + gemm + ' 格时，泳道顺序、依赖和就绪点一致', () => {
-    const plan = schedule(gemm);
+for (const [gemm, d1, expectedEnd, expectedOverlap] of [
+  [7, 4, 21, 7], [10, 4, 27, 7], [7, 9, 23, 10], [10, 9, 27, 12]
+]) {
+  test('小 GEMM 用 ' + gemm + ' 格、D1 用 ' + d1 + ' 格时，泳道顺序、依赖和就绪点一致', () => {
+    const plan = schedule(gemm, d1);
     assert.equal(plan.wholeEnd, 26);
     assert.equal(plan.splitEnd, expectedEnd);
     const split = plan.events.filter(e => e.group === '拆批');
@@ -26,7 +28,13 @@ for (const [gemm, expectedEnd] of [[7, 21], [10, 27]]) {
       if (busy.length === 2) overlap++;
       assert.ok(!describe(plan, '拆批', t).includes('已全部返回'));
     }
-    assert.equal(overlap, 7);
+    assert.equal(overlap, expectedOverlap);
+    assert.equal(plan.exposed, plan.splitEnd - schedule(gemm).splitEnd);
+    assert.equal(plan.exposed + plan.covered, d1 - 4);
+    if (plan.exposed) {
+      assert.match(describe(plan, '拆批', 11), /G1 还在等输入，C0 也要等/);
+      assert.match(describe(plan, '拆批', 13), /同时进行/);
+    }
     assert.match(describe(plan, '拆批', expectedEnd), /已全部返回/);
   });
 }

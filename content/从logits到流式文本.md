@@ -160,6 +160,24 @@ for ids in ([11380, 36, 8575], [163, 234, 104]):
 
 EOS 是词表里一个特殊 ID，GPT-2 使用 `<|endoftext|>`。服务不需要看到文本里出现字面上的“EOS”才停止。对照第一行，三个普通 ID 就能在文本端拼出一个停止串。匹配成功时，输出处理器设置 `finish_reason=stop` 并记录 `stop_reason="END"`；如果 EngineCore 仍把请求当作活跃请求，输出端会请求终止它。长度上限的路径则返回 `finish_reason=length`。这两个停止位置也解释了为什么最终文本只有两个字符，模型却已经生成了三个 ID。[Scheduler 检查 EOS、停止 ID 和长度](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/utils.py#L99-L119) · [输出端处理文本匹配](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/output_processor.py#L765-L795) · [结束时通知引擎](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/output_processor.py#L799-L824)
 
+<!-- SAMPLING_STREAM -->
+
+先在「隐去 END」中前进到第二轮发送。屏幕上只有 O，解码器里已有 OKE，KV 则写到了位置 5。现在只改 `include_stop_str_in_output=true`，选「保留 END」再走两轮。解码器仍要检查停止串，既然允许显示匹配内容，便无需提前扣住两个字符。第一轮发 OK，第二轮发 E，第三轮发 ND，同时报告 `stop`。两次都采了同样三个 ID，用户第一次见字的轮次却不同。[何时将缓冲长度置零](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/detokenizer.py#L83-L94) · [保留停止串时怎样决定截断位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/detokenizer.py#L342-L370)
+
+### 第三个 ID 同时撞上长度上限和停止串，最终报什么？
+
+仍让第三轮选 ND，改回隐去 END，再把 `max_tokens` 调成 3。在播放器里选「同时达到上限 3」，先停在第三轮采样。Scheduler 看到第三个输出 ID 是 8575，既非 EOS，也没被列入要停的 ID。此时输出数已经到 3，所以引擎消息带着 `length`。接下来同一个 ID 还会经过文本检查。
+
+```text
+EngineCoreOutput          new_token_ids=[8575]，finish_reason=length
+OutputProcessor           detokenizer.update([8575], stop_terminated=False)
+解码器                     OKE + ND → OKEND → 匹配 END，截到 OK
+OutputProcessor           finish_reason=stop，stop_reason="END"
+发送给客户端的选择项          text="K"，finish_reason="stop"
+```
+
+为什么第二行传的是 False？这个参数问的是「引擎是否因停止 ID 结束」。长度到顶时，最后一个普通 ID 仍要解码。输出处理器拿到匹配的停止串后会改写原因。这里引擎已经结束，不必再请求它中止。若长度上限还早，检测到相同的 END 时引擎可能仍在运行，才会把请求 ID 放进待中止列表。这两条路径的屏幕文字和最后一条选择项相同，查日志时要同时看引擎消息和输出处理器的结果。[按 ID 和长度判断](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/utils.py#L99-L119) · [解码时怎样处理末 ID](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/detokenizer.py#L96-L155) · [改写原因和按需中止](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/engine/output_processor.py#L765-L820)
+
 ## SSE 里的第一条消息和第一个可见字符各在哪一轮？
 
 回到原来的 `OK`、`E`、`ND` 路径。服务端把每次增量写进 `choices[0].text`，序列化为 SSE 的 `data:` 事件。这里选文本补全接口。聊天接口组织消息的字段另见[投机篇的客户端采集口径](投机解码与流式指标.md)。只列本例要观察的三个字段，假设每轮独立送到客户端，并开启 `stream_options.include_usage`。

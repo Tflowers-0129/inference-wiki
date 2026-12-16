@@ -142,6 +142,21 @@ Ascend AllToAllV 按专家任务展开行，同一远端 rank 上的双专家各
 
 三种路由下，每个 rank 承担的专家任务数相同，源 rank 发往各目标 rank 的数据量却不同。评估 EPLB 布局时，两种分布都要核对。
 
+### 全组少传了数据，最忙的卡会更快吗？
+
+在[实验室](../dist/ep-communication.html#ep-lab)选「每个专家任务一份」，再选 rank 1，先看「同 rank 双专家」。rank 1 发 20 行给 rank 2，从 rank 0 收 20 行，E2、E3 各处理十行。四张卡的 80 行全部跨卡。这时只改 Router，换成「只选 E2 和 E3」。所有输入都找 rank 1，先猜一下远端数据量往哪个方向变。
+
+| 看 rank 1 的同一张定向路由矩阵 | 同 rank 双专家 | 只选 E2 和 E3 |
+| --- | --- | --- |
+| 横读源 1 那一行，`input_splits` | `[0,0,20,0]` | `[0,20,0,0]` |
+| 竖读目标 1 那一列，`output_splits` | `[20,0,0,0]` | `[20,20,20,20]` |
+| 按本地专家分组，E2、E3 各做几行 | `[10,10]` | `[40,40]` |
+| 全组跨卡的有效输入 | `80×8=640 KiB` | `60×8=480 KiB` |
+
+第二种路由，rank 1 自己的十个 Token 展开成 20 行，都在本地用。其他三张卡各送来 20 行。收数据的缓冲要装 `20+3×20=80` 行，跨卡的只有 60 行。按 BF16、4096 列算，**rank 1 的接收张量要容纳 640 KiB，整个组的远端输入却只有 480 KiB**。两种计数恰好差了 20 行本地输入。
+
+切到 rank 0 再看。它没有收到任何专家任务，却有 20 行发给了 rank 1，回传时要接回对应的 20 行结果。只看本地专家计算，它早就没活了。看原请求能否继续，它得等 rank 1 算完所需的那部分。全组少传四分之一的远端输入，最忙 rank 的计算却从 20 行增到 80 行。实际先卡在接收容量、专家计算还是结果回传，要结合算子的容量检查和同轮多卡 Trace 才能确定。这里统计有效行，算子若另留对齐行或工作区，需另计。
+
 ### 把 Dispatch 改成 INT8，为什么往返仍接近一兆字节？
 
 仍取刚才全部送往远端的 80 行，每行 4096 个特征。固定 AllToAllV、不开 LoRA、普通逐行 INT8 动态量化、专家输出 BF16。开关只改变输入传输。四个源 rank 分别用 `_dispatch_preprocess` 按专家展开和排列自己的 20 行；量化每行后产生 4096 个 INT8 和一个 FP32 尺度。代码先用同一组 split 交换尺度并等待，再交换整数激活并等待。若接收者有多位专家，接下来按专家重新分组时连同行尺度一起重排。[尺度与激活的两次交换](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L522-L573) · [接收侧同步重排](https://github.com/vllm-project/vllm-ascend/blob/1bf75989/vllm_ascend/ops/fused_moe/token_dispatcher.py#L695-L715) · [INT8 与逐行尺度的类型](https://github.com/Ascend/op-plugin/blob/255eb455/docs/zh/custom_APIs/torch_npu/torch_npu-npu_dynamic_quant.md#L80-L89)
@@ -288,6 +303,17 @@ CPU 实验先启动两个进程，用 Gloo 通信验证上述协调规则。测�
 CPU 实验中，五种场景各独立启动两次，共得到 `5 场景×2 rank×2 次=20` 条记录，返回模式和行数全部符合预期。全空闲案例只检查辅助函数返回零行，不表示真实引擎还会执行一次空模型前向。这组 CPU 结果验证了 AllReduce、描述符匹配和回退，没有捕获设备图。[CPU 逐 rank 结果](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/parallel-graph/results/dp-protocol-cpu.json)
 
 A5 双卡实验沿用从同一版源码的抽象语法树（AST）中提取的函数和相同的捕获档位。两个进程先在 CPU 上用 Gloo 协调 DP，再运行 HCCL 设备通信与 `NPUGraph`。图内把激活和目标专家编号 AllGather 到两侧，每个 rank 用一个标量专家处理属于自己的行，最后 AllReduce 合并结果。每行包含 4 个 FP32 值，两个专家分别乘以 1 和 2；它用于核对通信与回放，不是实际 MoE 层。
+
+这次实验特意保留了「一张卡没有自己的请求」的场景。打开 `empty_partner_dummy`，rank 0 收到 0 条请求，rank 1 有 5 条。协调时给 rank 0 报 1 行占位，把两边都派到容量 8。进设备图之前，脚本先把每边的 `x[8,4]` 清零，`destinations[8]` 全填 −1，再写入各自真实行。rank 0 连一行真实输入都没有，怎么证明它确实替别人算过？[输入与参考值](https://github.com/Tflowers-0129/inference-wiki/blob/11e4cf76/experiments/parallel-graph/parallel_graph_probe.py#L25-L57) · [按真实行填入固定缓冲](https://github.com/Tflowers-0129/inference-wiki/blob/11e4cf76/experiments/parallel-graph/parallel_graph_probe.py#L221-L252)
+
+跟住 rank 1 的第 1 号行，从 0 开始数。两边先收集激活和目标编号。rank 0 占前八行，rank 1 占后八行，所以这条输入在两边收集后的全局行号都是 `8+1=9`。只有 `destinations[9]` 指定的那一侧给出非零贡献，另一侧写零。下面用脚本的造数公式复算两次输入，未从 Trace 读取单行值。
+
+| 回放编号 | rank 1 本地行 1 | 目标 `(行号+源 rank+回放编号)%2` | 两侧结果相加后的全局行 9 |
+| --- | --- | --- | --- |
+| 0 | `[12,13,14,15]` | `(1+1+0)%2=0` | rank 0 乘 1，得到 `[12,13,14,15]` |
+| 1 | `[112,113,114,115]` | `(1+1+1)%2=1` | rank 1 乘 2，得到 `[224,226,228,230]` |
+
+假如第一次 rank 0 只发空输入、完全跳过专家计算，rank 1 那边该行的目标又不等于 1，合起来就只剩四个零。这条真实输出能与参考相等，正好检查了空 rank 对另一侧的贡献。注意探针用 AllReduce，两边得到的都是完整 16 行，然后各自截回自己的 8 行。rank 0 验收自己那一段仍应全零。前文生产路径的 ReduceScatter 在通信里就完成了结果分段，读探针时不要把两种收尾混在一起。[设备图里的通信与掩码](https://github.com/Tflowers-0129/inference-wiki/blob/11e4cf76/experiments/parallel-graph/parallel_graph_probe.py#L187-L199) · [分段取回与校验](https://github.com/Tflowers-0129/inference-wiki/blob/11e4cf76/experiments/parallel-graph/parallel_graph_probe.py#L262-L273)
 
 两个 rank 都完成容量 1、2、4、8 的捕获及零输入回放，共 8 条捕获记录。五种场景共留下 10 条逐 rank 记录，全部符合上表；全空闲不运行设备计算。其余场景各用两组输入，16 次逐 rank 输出检查全部通过，其中 8 次为图回放、8 次为 eager，输出与 Python 参考逐元素相等，padding 为零，缓冲地址保持不变。
 

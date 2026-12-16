@@ -13,6 +13,7 @@
   const HIDDEN_SIZE = 4096;
   const BYTES_PER_ELEMENT = 2;
   const SCENARIOS = Object.freeze({
+    hotspot: Object.freeze({label: '只选 E2 和 E3', description: '四个源的每一行都选 rank 1 的 E2、E3。只改变 Router 输出，激活和专家槽容量不变。'}),
     paired: Object.freeze({label: '同 rank 双专家', description: '每个 token 选择下一个 rank 上的两个专家。'}),
     split: Object.freeze({label: '两个目标 rank', description: '每个 token 从后续两个 rank 上各选一个专家，每个目标 rank 都需要一份激活。'}),
     mixed: Object.freeze({label: '混合', description: '每个源 rank 的前五个 token 选择本地的两个专家，后五个 token 从后续两个 rank 上各选一个专家。'})
@@ -30,7 +31,8 @@
       const next = (sourceRank + 1) % RANKS;
       const afterNext = (sourceRank + 2) % RANKS;
       let experts;
-      if (scenario === 'paired') experts = [2 * next, 2 * next + 1];
+      if (scenario === 'hotspot') experts = [2,3];
+      else if (scenario === 'paired') experts = [2 * next, 2 * next + 1];
       else if (scenario === 'mixed' && localIndex < 5) experts = [2 * sourceRank, 2 * sourceRank + 1];
       else experts = [2 * next, 2 * afterNext + 1];
       return {id: `R${sourceRank}:T${localIndex}`, sourceRank, experts};
@@ -108,5 +110,16 @@
     return crossNode;
   }
 
-  return {RANKS, TOKENS_PER_RANK, TOP_K, HIDDEN_SIZE, BYTES_PER_ELEMENT, SCENARIOS, buildTokens, countDispatch, compare, crossNodeCopies};
+  // Split counts include rows retained on the same rank. Network payload excludes them.
+  function exchangeForRank(result, rank, perExpert) {
+    if (!Number.isInteger(rank) || rank < 0 || rank >= RANKS) throw new RangeError('Invalid rank');
+    const rows = (perExpert ? result.perExpert : result.routed).matrix;
+    const send = rows[rank].slice();
+    const receive = rows.map(row => row[rank]);
+    const localExperts = result.expertTasks.slice(2*rank, 2*rank+2);
+    const received = receive.reduce((a,b) => a+b,0);
+    return {send, receive, received, fromPeers:received-receive[rank], localExperts};
+  }
+
+  return {exchangeForRank, RANKS, TOKENS_PER_RANK, TOP_K, HIDDEN_SIZE, BYTES_PER_ELEMENT, SCENARIOS, buildTokens, countDispatch, compare, crossNodeCopies};
 });

@@ -165,7 +165,9 @@ P1 用**对象键**查找副本，无需知道这页 KV 在 P0 的显存里曾�
 
 慢读时可直接沿刻度复算。整块读从边界 2 到 8，两层依次算到 10、12。逐层读先到 5，第 0 层计算到 7，第 1 层旧 KV 要到 8 才到齐，所以后者从 8 算到 10。两条路都读了 64 KiB。**第 1 层开算时刻＝第 0 层计算结束和第 1 层读完两者中较晚的那个。** 逐层这条路的等待为 `max(0, 8−7)＝1` 格。这里把预取开始放在本层计算窗口的起点。若它更晚才获得资源，能遮住的传输就会更少。
 
-换到 R1 慢写。第 0 层在边界 4 交出源数据。逐层发送线程从 4 写到 7，P0 在 4～6 算第 1 层。第 1 层虽在 6 算完，同一发送线程还在忙，第二次写从 7 开始，到 10 结束，11 才发布。与此同时，P0 已经能交出本次直连需要的源页，D0 在本例的边界 9 就收齐了。此时另一个 P 若抢先查池，还不能把在写的块算作命中。**D 已收齐、前缀可复用、P 源页可再次分配，分别看各自的完成条件。**
+**任务排进队列时，传输已经开始了吗？** 保持 R2、逐层、每 32 KiB 用 3 格，把「第 1 层预取何时能搬」改为「还要排队 1 格」。第 0 层依然在 5～7 计算。第 1 层的读取任务虽然已经入队，假设通过计算流事件后还要等到 6 才有传输资源，就要到 9 才能交付。真正同时做的工作只有 6～7 这一格，计算流从 7 等到 9。拖回边界 5，能看到「排」和「算 0」同时出现，已读回的容量仍是 32 KiB。若每次读取只需 1 格，延后到 4 开始也能在 5 赶上第 0 层算完。这是为了模拟资源争用加的一格，不对应任何配置开关。[预取任务入队和事件](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1695-L1749)
+
+换到 R1 逐层慢写。第 0 层在边界 4 交出源数据。逐层发送线程从 4 写到 7，P0 在 4～6 算第 1 层。第 1 层虽在 6 算完，同一发送线程还在忙，第二次写从 7 开始，到 10 结束，11 才发布。与此同时，P0 已经能交出本次直连需要的源页，D0 在本例的边界 9 就收齐了。此时另一个 P 若抢先查池，还不能把在写的块算作命中。**D 已收齐、前缀可复用、P 源页可再次分配，分别看各自的完成条件。**
 
 ### 四种配置究竟改了哪条调用？
 
@@ -326,11 +328,11 @@ D   start_load → 交给接收线程或在本线程调用 _restore
 
 ### 只增加一个输入位置，D 多读多少？
 
-把刚才的交接暂停在 D 已分配接收页的时刻。假设两边各用两个张量并行分片，记为 A、B。它们分别保存不同的 KV 头。这里的 A、B 只标分片，不指开头的两台主机。为方便计算，每个分片仍取两层、每层每个位置 256 B，普通稠密 KV，无压缩、无复制，完整块长 128。P 冷算一次，D 从零恢复。这次 `store_tp_size=2`，两端 TP 都是 2，P 使用 eager。池内交接有自己的共享布局，前一个播放器的预取深度与末层提前提交都不带入。[共享布局校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L122-L154) · [逐层入口和交接分工](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/connector.py#L145-L184)
+把刚才的交接暂停在 D 已分配接收页的时刻。假设两边各用两个张量并行分片，记为 A、B。它们分别保存不同的 KV 头。这里的 A、B 只标分片，不指开头的两台主机。为方便计算，每个分片仍取两层、每层每个位置 256 B，普通稠密 KV，无压缩、无复制，完整块长 128。P 冷算一次，D 默认从零恢复，稍后再给 D 留一页本地前缀。这次 `store_tp_size=2`，两端 TP 都是 2，P 使用 eager。池内交接有自己的共享布局，前一个播放器的预取深度与末层提前提交都不带入。[共享布局校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L122-L154) · [逐层入口和交接分工](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/connector.py#L145-L184)
 
 <!-- POOL_HANDOFF_CLOCK -->
 
-按一个分片算，完整块是 `128 × 2 × 256 = 65,536 B`。尾对象只保存有效部分。P 和 D 要做的决定不同。P 按算出的长度写，D 看重算末位置之前还缺哪些对象。[按每个头的有效位置截取尾部](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_layout.py#L501-L534)
+先保持「两片显存都没有命中」。按一个分片算，完整块是 `128 × 2 × 256 = 65,536 B`。尾对象只保存有效部分。P 和 D 要做的决定不同。P 按算出的长度写，D 看重算末位置之前还缺哪些对象。[按每个头的有效位置截取尾部](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_layout.py#L501-L534)
 
 | 输入长度 | P 每个分片写入 | D 需要的历史 | D 每个分片实际读取 | D 两片合计 |
 | --- | --- | --- | --- | --- |
@@ -341,7 +343,20 @@ D   start_load → 交给接收线程或在本线程调用 _restore
 
 再按刻度走一遍。固定每层计算 2 格、逐层写每层 2 格。P 在 2～4 算第 1 层时，后台传第 0 层。4～6 写第 1 层，收尾要等发送队列排空。再用一格表示完整块和尾对象的发布，到 7 才能交接。非逐层算到 4 才进入整步保存，这里给完整块复制及发布 3 格、尾对象复制及发布 2 格，到 9 才能交接。两种演算的复制与收尾合计都按 5 格，差别来自哪一段能和计算同时做。为了单看依赖，两个输入长度沿用相同的假设时长。这里重新从 P 开算计时，刻度与前一播放器分别起算。[逐层提交和整步排空](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L795-L859) · [完整块之后的尾对象](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L208-L224) · [发布后产生交接信息](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/scheduler.py#L197-L224)
 
-选逐层，代理从 7 到 8 转交信息。D 的 A 分片在 10 完成，B 在 12 才完成。在 10 暂停，状态栏显示「D 就绪 1 / 2」。A 手里已经有两层数据，但这条请求还缺 B 的那部分头，必须等到 12。图中 8～10 的「D 其他」表示后台接收期间有机会继续算已就绪的请求。把 `background_pd_receive` 关掉，`_restore` 会回到当前执行线程，原本能同时做的工作就受到了限制。`load_async=false` 是共享池对普通读的配置要求，D 的 PD 接收线程另由 `background_pd_receive` 控制。[选择接收线程](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/connector.py#L66-L73) · [同步与后台两条入口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L155-L170) · [回收接收结果及取消](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L242-L262) · [所有分片完成后准入](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L179-L189)
+选逐层，代理从 7 到 8 转交信息。D 的 A 分片在 10 完成，B 在 12 才完成。在 10 暂停，状态栏显示「D 就绪 1 / 2」。A 手里已经有两层数据，但这条请求还缺 B 的那部分头，必须等到 12。图中 8～10 的「D 其他」假设已经有一批就绪请求，执行线程可以在后台接收期间给它们提交两格计算。切到「当前执行线程」，即 `background_pd_receive=false`，`start_load` 会在调用它的线程上直接执行 `_restore`。假设这批新工作也需要 A、B 两片一起提交，B 忙到 12 才返回，便没有刚才那两格机会。已经提交给设备的工作仍可能继续执行。这里固定了两次读取各自的时长，所以切换线程不会改变本请求收齐的边界。`load_async=false` 是共享池对普通读的配置要求，D 的 PD 接收线程另由 `background_pd_receive` 控制。[选择接收线程](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/connector.py#L66-L73) · [同步与后台两条入口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L155-L170) · [回收接收结果及取消](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L242-L262) · [所有分片完成后准入](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L179-L189)
+
+### D 已有完整第一页，P 还要写尾对象吗？
+
+把播放器里的「D 本地前缀」改成「两片都已命中前 128 个位置」。两端仍按两片均分，缓存组、头归属、哈希粒度不变，P 的池中仍无旧对象。**只改变 D 显存里的内容**。P 没有拿到 D 的本地页表，仍按本次输入发布完整块和尾对象。
+
+在 D 的 `PoolPDScheduler.get_num_new_matched_tokens()` 中，`length` 是输入长度，`num_computed_tokens` 是本地已能接上的长度。实际要补的位置数是 `count=max(0, length−1−num_computed_tokens)`。这个减一发生在 D 制订接收计划时。对照直连拉取，那里按 129 个位置收齐后才回退到 128。两条路最终都重算位置 128，中间实际读的范围不同。[核对协议与长度、计算补量](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/scheduler.py#L68-L118)
+
+| 改变输入长度 | D 的调度器怎样算 | D 的 Worker 收到什么任务 | 两个分片共从池读取 |
+| --- | --- | --- | --- |
+| 129 | `129−1−128=0` | 只处理交接引用，跳过 GET，然后在本地算位置 128 | 0 B |
+| 130 | `130−1−128=1` | 完整页已命中，取回含 128、129 两个位置的尾对象，重算 129 | `2×2×512=2048 B` |
+
+为什么第一行连「等齐」都消失了？`count=0` 时不要求异步接收，`update_state_after_alloc()` 把请求放进 `releases`。Worker 在 `start_load()` 里调用 `_release_handoff()`，无需向接收线程提交读取，所以切换哪片较慢、在哪个线程读都没有作用。第二行会进入 `receives`。`_plans()` 根据实际分到的未命中块跳过已缓存的整页，仍要给尾对象提供本请求可写的目标页。D 各片的 `Pool PD GET` 成功日志在第二行应能对上 `objects=1 bytes=1024`。第一行没有走 `_restore()`，因此不会出现一次写着 `bytes=0` 的同类日志。这里推演的是单组、无草稿、两片都命中同一完整页的成功分支。[分配后选择接收或释放](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/scheduler.py#L86-L118) · [按组筛选目标页和尾部](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L75-L121) · [释放、读取和成功日志](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L155-L207)
 
 ## 逐层传输与 Decode 端暂存
 
@@ -605,7 +620,7 @@ curl -fsS http://127.0.0.1:9000/v1/completions \
 
 ### 第三步，分开验证池命中和本次 P/D 交接
 
-要验证本章 R1/R2 的跨实例复用，再启动 P1：用另一组足够的设备，沿用 P0 的 `kv_producer` 配置、模型、tokenizer、租户与 Master，改为 P1 自己的 `LOCAL_IP`。可以在第三台 NPU 主机用同样的 API 端口 8100。另起一个仅绑定 P1、仍绑定 D0 的代理，端口设为 9001。这样 R1 经 9000 固定到 P0，R2 经 9001 固定到 P1，无需猜两次请求被路由到了哪台 P。P1 的设备缓存起初是空的。先让 R1 的完整前缀成功进入池，再发 R2。[Store 的请求统计字段](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L346-L377)
+要验证本章 R1/R2 的跨实例复用，再启动 P1：用另一组足够的设备，沿用 P0 的 `kv_producer` 配置、模型、tokenizer、租户与 Master，改为 P1 自己的 `LOCAL_IP`。例如第三台 NPU 主机地址为 `192.0.2.30`，在 P 的角色配置里改用 `LOCAL_IP=192.0.2.30`，仍可用端口 8100。`P_HOST` 保持 `192.0.2.10`，否则新生成的 JSON 会把 P1 指向另一台 Master。另起一个仅绑定 P1、仍绑定 D0 的代理，端口设为 9001。这样 R1 经 9000 固定到 P0，R2 经 9001 固定到 P1，无需猜两次请求被路由到了哪台 P。P1 的设备缓存起初是空的。先让 R1 的完整前缀成功进入池，再发 R2。[Store 的请求统计字段](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L346-L377)
 
 ```bash
 # 第二个代理终端，P1_HOST 换成新的 P1；D_HOST 沿用 D0
@@ -717,17 +732,19 @@ export MMC_META_CONFIG_PATH=/srv/kvpool/mmc-meta.conf
 python -c "from memcache_hybrid import MetaService; MetaService.main()"
 ```
 
-**第三步。** 在 A、B 各准备两份 Local 配置。两份都含下面各项。provider 文件 `mmc-provider.conf` 另写 `ock.mmc.local_service.dram.size = 4GB`；引擎文件 `mmc-worker.conf` 必须显式写 `ock.mmc.local_service.dram.size = 0GB`。4 GB/节点是演示容量，现场按注册资源重算。两边 `world_size` 是全池 LocalService 数量**上限**，示例 16 要能覆盖 provider、Worker 和后续扩容；两份文件必须保持一致。[LocalService 字段与单位](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L887-L901) · [A3 worker 零容量校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/memcache_backend.py#L74-L96)
+**第三步。** 在 A、B 各准备两份 Local 配置。两份都含下面各项。provider 文件 `mmc-provider.conf` 另写 `ock.mmc.local_service.dram.size = 4GB`；引擎文件 `mmc-worker.conf` 必须显式写 `ock.mmc.local_service.dram.size = 0GB`。4 GB/节点是演示容量，现场按注册资源重算。`world_size` 是全池 LocalService 数量**上限**。本例统一填 32，为后面的 TP8 两端各 8 个 Worker 和 2 个 provider 留足名额。A、B 两机的 provider 和 worker 配置都要填相同的值。[LocalService 字段与单位](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L887-L901) · [A3 worker 零容量校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/memcache_backend.py#L74-L96)
 
 ```ini
 ock.mmc.meta_service_url = tcp://10.0.0.10:5000
 ock.mmc.local_service.config_store_url = tcp://10.0.0.10:6000
-ock.mmc.local_service.world_size = 16
+ock.mmc.local_service.world_size = 32
 ock.mmc.local_service.protocol = device_sdma
 ock.mmc.local_service.max.dram.size = 4GB
 ock.mmc.local_service.hbm.size = 0GB
 ock.mmc.local_service.storage.enabled = false
 ```
+
+这里有三个容易混淆的数。两台机器各有 1 个 provider，各贡献 4 GiB，池中注册的 DRAM 合计 8 GiB。两个单卡引擎各有 1 个 Worker，若每个 Worker 启动一个 LocalService，加上 provider 一共用掉 `2+1+1=4` 个名额。改成 P、D 各 TP8、DP1、PP1 时，同样的两份 DRAM 要服务 `2+8+8=18` 个 LocalService。此时 `world_size=16` 就不够了，即使池里的 KV 一块都没存。这里按示例进程数估算，现场还要数上同池的其他 LocalService。已连接后修改这个上限需要重启 Meta，所以先在独立测试池规划好再启动。[数量上限和重启条件](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L891-L897) · [provider 与引擎如何合计](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1142-L1148)
 
 A、B 分别在已加载本机 CANN 环境的终端启动独立 provider，保留进程；这里的设备 0 是该进程能看到的本地 ID。
 
@@ -847,27 +864,34 @@ provider 使用哪个设备？官方的 A3 指南将 provider 与推理进程分
 }
 ```
 
-以下脚本各运行一次，保存为 `run-role.sh`。使用当前 vLLM-Ascend 镜像已配置的 CANN/ATB 环境，必要时先按实装路径 source 配套的 `set_env.sh`。安装地址由相同 Python 环境中的包定位。示例只使用一张可见卡，实际设备号依本机映射填写。
+将下面的脚本保存为 `run-role.sh`。默认使用刚才的双连接器和单卡配置，后面做池内交接时再换用 `pool-p` 和 `pool-d`。使用当前 vLLM-Ascend 镜像已配置的 CANN/ATB 环境，必要时先按实装路径 source 配套的 `set_env.sh`。安装地址由相同 Python 环境中的包定位。`p`、`d` 各用一张可见卡，`pool-p`、`pool-d` 各用八张卡。设备号依本机映射填写。
 
 ```bash
 #!/usr/bin/env bash
 set -eu
 : "${MODEL_PATH:?set MODEL_PATH to the same checkpoint on both hosts}"
-role="${1:?usage: run-role.sh p-or-d local-ip}"
+role="${1:?usage: run-role.sh p|d|pool-p|pool-d local-ip}"
 export VLLM_HOST_IP="${2:?set a reachable IP for this node}"
 case "$role" in
-  p) api_port=8100 ;;
-  d) api_port=8200 ;;
+  p|pool-p) api_port=8100 ;;
+  d|pool-d) api_port=8200 ;;
   *) exit 2 ;;
 esac
-export ASCEND_RT_VISIBLE_DEVICES="${ASCEND_RT_VISIBLE_DEVICES:-0}"
+case "$role" in
+  pool-p|pool-d)
+    tp=8
+    export VLLM_USE_V2_MODEL_RUNNER=1
+    : "${ASCEND_RT_VISIBLE_DEVICES:?set eight visible device IDs for TP8}"
+    ;;
+  *) tp=1; export ASCEND_RT_VISIBLE_DEVICES="${ASCEND_RT_VISIBLE_DEVICES:-0}" ;;
+esac
 export ACL_OP_INIT_MODE=1 ASCEND_ENABLE_USE_FABRIC_MEM=1 PYTHONHASHSEED=0
 export MMC_LOCAL_CONFIG_PATH=/srv/kvpool/mmc-worker.conf
 mmc_lib=$(python -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec("memcache_hybrid").origin).parent / "lib")')
 py_lib=$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')
 export LD_LIBRARY_PATH="$mmc_lib:$py_lib:${LD_LIBRARY_PATH:-}"
 vllm serve "$MODEL_PATH" --served-model-name pool-demo \
-  --host "$VLLM_HOST_IP" --port "$api_port" --tensor-parallel-size 1 \
+  --host "$VLLM_HOST_IP" --port "$api_port" --tensor-parallel-size "$tp" \
   --enforce-eager --enable-prefix-caching --block-size 128 \
   --kv-transfer-config "$(cat "/srv/kvpool/$role.json")"
 ```
@@ -899,17 +923,35 @@ P、D、Proxy 各独立监听；Meta metrics 的 8300 也单独保留。请求�
 
 先完成 MemCache 的 MetaService、容量提供者和两个引擎的零容量客户端配置。在源码快照 `c8c0106b`，两端直接选择 `LayerwisePoolConnector`，替换普通「P2P 直连＋共享前缀」的两个子项。下面固定 P、D 均为 TP8、PP1，两个方向的上下文并行度都是 1，同一模型权重和缓存布局，使用这个源码配套的 ModelRunnerV2。把各自 JSON 交给本机 `--kv-transfer-config`。本例让 P 加 `--enforce-eager`，按层复制、收尾时发布。D 按请求恢复本次交接所需的对象。连接器名中有 Layerwise，D 的 PD 接收依然要等各分片都完成。可以回到[两个 D 分片的演算](#pool-handoff-clock)看准入条件。[实际参数校验](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L87-L152) · [部署约束与所需上游接口](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L175-L201)
 
+P 端保存为 `/srv/kvpool/pool-p.json`。
+
 ```json
 {"kv_connector":"LayerwisePoolConnector","kv_role":"kv_producer",
  "kv_connector_extra_config":{"backend":"memcache","cache_prefix":"demo-weights-r1",
  "store_tp_size":8,"lookup_rpc_port":"0","load_async":false,"use_layerwise":true}}
 ```
 
+D 端保存为 `/srv/kvpool/pool-d.json`。
+
 ```json
 {"kv_connector":"LayerwisePoolConnector","kv_role":"kv_consumer",
  "kv_connector_extra_config":{"backend":"memcache","cache_prefix":"demo-weights-r1",
  "store_tp_size":8,"lookup_rpc_port":"1","load_async":false,"use_layerwise":false}}
 ```
+
+这组 TP8 实验和前面的单卡实验各自独立。先核对两端导入的 vLLM 都已包含所需 StoreLayout 和缓存规格接口。使用支持八路张量并行、两端一致的因果全量 Attention 模型和未量化 KV，按实际卡号修改可见设备列表。假设 8100、8200、8000 均空闲，Meta 和两个 provider 已经就绪。在两台机器分别设置好 `MODEL_PATH`，把上面的两个 JSON 放在各自的主机上，沿用 `run-role.sh`。[上游接口依赖](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L179-L203) · [可用缓存规格检查](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L172-L206)
+
+```bash
+# P 机，另检查 pool-p.json 中是 kv_producer
+ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 bash run-role.sh pool-p 10.0.0.10
+
+# D 机的另一个终端，pool-d.json 中是 kv_consumer
+ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 bash run-role.sh pool-d 10.0.0.11
+```
+
+两个服务健康检查通过后，沿用[上节的代理启动命令](#pool-memcache-pd)。代理还走之前的 HTTP 接口。发送完整输入时把生成上限设到大于 1，便于观察 D 接手后的生成。先从 P 的 `Pool PD handoff` 日志核对提示长度，再按同一请求的各 D rank 日志核对 `Pool PD GET` 的对象数和字节数。本例有八个分片，不能套播放器两片的总字节。真实模型要代入本地层数、KV 头数和宽度。[生成交接字段和日志](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/scheduler.py#L197-L226) · [校验每个对象后记录 GET](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/worker.py#L172-L202)
+
+**把 P 改成非逐层时**，在 `pool-p.json` 里将 `use_layerwise` 改为 `false` 并重启对应的测试服务。D 的 `background_pd_receive` 默认是 `true`，要看「当前执行线程」分支，在 `pool-d.json` 的 `kv_connector_extra_config` 内加 `"background_pd_receive":false`。两端的 `load_async` 都保持 `false`。这套共享布局按 `use_layerwise` 与 `enforce_eager` 同时为真才走逐层回调。若把普通逐层 Store 例子里的 `layerwise_prefetch_layers=1` 也抄进来，`validate_shared_pool()` 会直接拒绝该配置。这里让每次实验从同样的缓存初态开始，避免前一次写好的对象改变下一次读取范围。[逐层条件与不兼容的字段](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/shared_transfer.py#L87-L152) · [D 端接收线程默认值](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/connector.py#L67-L73)
 
 `cache_prefix` 是两个引擎共同约定的缓存命名前缀。更换会改变 KV 的权重或布局时要隔离旧对象。`store_tp_size` 决定池按几份逻辑分片组织数据，P 上等于 P 的 TP，这个值必须是 D 本地 TP 的整数倍。Proxy 转发的是交接协议、长度和 ID，数据的对象键由 D 在本地重建。P 发布后 D 各 rank 按对象取回，在所有必需的 KV 和状态完整后才放行。若缺一块，本次接收可能失败。当前实现的软固定尚未向 SDK 真正申请交接期间的保护，做实验要记录淘汰及接收失败。已合入记录、单元测试、适配镜像和带压服务的交付验证分别回答不同问题。[合入记录](https://github.com/vllm-project/vllm-ascend/pull/21000) · [实际交接及接收失败边界](https://github.com/vllm-project/vllm-ascend/blob/c8c0106b/vllm_ascend/distributed/kv_transfer/pd_pool/README.md#L73-L104)
 

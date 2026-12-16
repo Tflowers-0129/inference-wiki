@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="315" viewBox="0 0 348 315" role="img" aria-labelledby="title desc">
+<title id="title">三个输入，三个输出，只有五个位置有 KV</title>
+<desc id="desc">每轮新选的 ID 由下一轮输入。发出最后一个输出 50 时，位置 5 还没有 KV。</desc>
+<style>
+text{font:13px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;fill:#203d53;text-anchor:middle}
+.left{text-anchor:start}.title{font-weight:650;font-size:15px}.muted{fill:#485e72;font-size:12px}
+.old{fill:#e5edf4;stroke:#b2c4d3}.new{fill:#d5e9ff;stroke:#6195ca}.pick{fill:#cdf2e7;stroke:#3e9b87}
+</style>
+<defs><rect id="cell" width="37" height="30" rx="5"/><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path fill="#257562" d="M0 0 6 3 0 6z"/></marker></defs>
+<rect width="348" height="315" rx="10" fill="#f5f9fc"/>
+<text x="14" y="25" class="left title">采到 31 时，为什么还没算它的 KV？</text>
+<g class="muted"><text x="40" y="56">位置</text><text x="94" y="56">0</text><text x="138" y="56">1</text><text x="182" y="56">2</text><text x="226" y="56">3</text><text x="270" y="56">4</text><text x="314" y="56">5</text></g>
+<g transform="translate(0 67)"><text x="40" y="20">第 1 轮</text>
+<use href="#cell" x="75" class="new"/><use href="#cell" x="119" class="new"/><use href="#cell" x="163" class="new"/><use href="#cell" x="207" class="pick"/>
+<text x="94" y="20">17</text><text x="138" y="20">42</text><text x="182" y="20">9</text><text x="226" y="20">31</text></g>
+<g transform="translate(0 123)"><text x="40" y="20">第 2 轮</text>
+<use href="#cell" x="75" class="old"/><use href="#cell" x="119" class="old"/><use href="#cell" x="163" class="old"/><use href="#cell" x="207" class="new"/><use href="#cell" x="251" class="pick"/>
+<text x="94" y="20">17</text><text x="138" y="20">42</text><text x="182" y="20">9</text><text x="226" y="20">31</text><text x="270" y="20">8</text></g>
+<g transform="translate(0 179)"><text x="40" y="20">第 3 轮</text>
+<use href="#cell" x="75" class="old"/><use href="#cell" x="119" class="old"/><use href="#cell" x="163" class="old"/><use href="#cell" x="207" class="old"/><use href="#cell" x="251" class="new"/><use href="#cell" x="295" class="pick"/>
+<text x="94" y="20">17</text><text x="138" y="20">42</text><text x="182" y="20">9</text><text x="226" y="20">31</text><text x="270" y="20">8</text><text x="314" y="20">50</text></g>
+<path stroke="#257562" stroke-width="1.6" marker-end="url(#arrow)" d="M226 100v19"/><path stroke="#257562" stroke-width="1.6" marker-end="url(#arrow)" d="M270 156v19"/>
+<path fill="none" stroke="#6086a5" d="M75 216v6h213v-6"/>
+<text x="180" y="241">有效 KV 覆盖 5 个位置</text><text x="314" y="241" class="muted">无 KV</text>
+<rect x="15" y="260" width="14" height="14" class="old"/><text x="36" y="272" class="left">旧 KV</text>
+<rect x="102" y="260" width="14" height="14" class="new"/><text x="123" y="272" class="left">本轮输入</text>
+<rect x="215" y="260" width="14" height="14" class="pick"/><text x="236" y="272" class="left">本轮新选 ID</text>
+<text x="14" y="299" class="left muted">箭头表示送回下一轮。灰格标出历史对应的 ID。</text></svg>

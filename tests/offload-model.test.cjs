@@ -13,6 +13,20 @@ test('logical IDs, Host rows and resident slots remain distinct', () => {
   const r = m.example('lru').rows.find(r => r.token === 13);
   assert.deepEqual([r.token, r.hostSlot, r.slot], [13, 21, 0]);
 });
+test('a repeated selection protects stable rows and follows the previous LRU order for the rewritten suffix', () => {
+  const first = m.example('lru');
+  const hit = m.example('lru', false, 'repeat');
+  const verify = m.example('lru', false, 'verify');
+  assert.deepEqual(first.nextOrder, [4, 5, 0, 3, 1, 2]);
+  assert.deepEqual(hit.slots, first.slots);
+  assert.deepEqual(hit.misses, []);
+  assert.deepEqual(verify.beforeFill, [13, 5, 9, null, 18, null]);
+  assert.deepEqual(verify.slots, [13, 5, 9, null, 20, null]);
+  assert.deepEqual(verify.misses, [{token:20, slot:4, evicted:18}]);
+  assert.equal(verify.rows.at(-1).hostSlot, 24);
+  assert.deepEqual(verify.rows.map(r => r.slot), [1, 2, 0, 4]);
+  assert.deepEqual(m.example('hisparse', false, 'verify'), m.example('hisparse'));
+});
 test('request reassignment and unstable suffix invalidate cached rows', () => {
   assert.equal(m.lruPlan([1, 5], [0, 1], [5], 5).misses.length, 1);
   assert.equal(m.lruPlan([1, 5], [0, 1], [1], Infinity, true).misses.length, 1);

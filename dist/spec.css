@@ -143,3 +143,7 @@
   #spec-player .spec-stage-list button,
   #spec-toggle-view { min-height: 40px; }
 }
+
+.spec-scenarios { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; margin:.8rem 0; }
+.spec-scenarios select { display:block; background:white; color:#183c5d; border:1px solid #829cb1; border-radius:.36rem; font:inherit; padding:.35rem; margin-top:.22rem; width:100%; }
+@media(max-width:540px){ .spec-scenarios { grid-template-columns:minmax(0,1fr); } }

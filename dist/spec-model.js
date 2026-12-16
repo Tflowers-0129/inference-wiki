@@ -16,6 +16,7 @@
     if (!Number.isInteger(accepted) || accepted < 0 || accepted > DRAFT_COUNT) {
       throw new RangeError('Accepted prefix length must be an integer from 0 to 3');
     }
+    const extraId = accepted === DRAFT_COUNT ? 'b' : 'x';
     const acceptedTokens = CANDIDATES.slice(0, accepted);
     const validKvLength = BASE_KV_LENGTH + 1 + accepted;
     return {
@@ -32,10 +33,10 @@
       invalidPositions: Array.from({length: DRAFT_COUNT - accepted}, (_, i) => validKvLength + i),
       acceptedTokens,
       rejectedTokens: CANDIDATES.slice(accepted),
-      emittedTokens: [...acceptedTokens, 'x'],
+      emittedTokens: [...acceptedTokens, extraId],
       emittedCount: accepted + 1,
       extraToken: {
-        token: 'x',
+        token: extraId,
         kind: accepted === DRAFT_COUNT ? 'bonus' : 'correction',
         position: validKvLength,
         hasTargetKv: false
@@ -50,7 +51,7 @@
     }
     const blockSize = 4;
     const blockTable = [7, 2, 9, 10];
-    const queryTokens = ['x', ...Array.from({length: nextK}, (_, i) => `e${i + 1}`)];
+    const queryTokens = [previous.extraToken.token, ...Array.from({length: nextK}, (_, i) => `${previous.extraToken.kind === 'bonus' ? 'f' : 'e'}${i + 1}`)];
     const queryPositions = queryTokens.map((_, i) => previous.validKvLength + i);
     const slotMapping = queryPositions.map(position =>
       blockTable[Math.floor(position / blockSize)] * blockSize + position % blockSize);
@@ -76,11 +77,11 @@
       ['metadata', '打包四行', '⑤ 把 t0 和候选打包为一次 Target 输入',
         '输入为 [t0,d1,d2,d3]，位置 8–11，query_start_loc=[0,4]，临时序列长度 12。t0 必须进入这次前向，才能产生用于验证 d1 的分布；每行读取已有历史 KV，以及截至该行的本轮输入，因果掩码屏蔽后面的候选。'],
       ['verify', 'Target 验证', '⑥ Target 一次前向计算四行，再检查候选',
-        `贪心采样器用每行分数最高的 Token 与下一位置的候选比对，连续接受 ${accepted} 个。${accepted === 3 ? '全部匹配后，由 d3 行再选出 bonus x。' : `${result.queryTokens[accepted]} 行在位置 ${result.extraToken.position} 给 x 的分数最高。x 的 ID 与候选 ${CANDIDATES[accepted]} 不同，采样器拒绝该候选，写入 x。`}`],
+        `贪心采样器用每行分数最高的 Token 与下一位置的候选比对，连续接受 ${accepted} 个。${accepted === 3 ? '全部匹配后，由 d3 行再选出 bonus b。' : `${result.queryTokens[accepted]} 行在位置 ${result.extraToken.position} 给 x 的分数最高。x 的 ID 与候选 ${CANDIDATES[accepted]} 不同，采样器拒绝该候选，写入 x。`}`],
       ['commit', '提交与回退', '⑦ 提交输出，标出可以继续读取的 Target KV',
-        `本轮新输出 [${result.emittedTokens.join(',')}]，共 ${result.emittedCount} 个。有效 Target KV 长度为 ${result.validKvLength}，${result.invalidTailLength ? `位置 ${result.invalidPositions.join('、')} 的候选 KV 不再有效。` : '没有无效候选尾部。'}x@${result.validKvLength} 已确认输出，但尚无自己的 Target KV；t0 不重复发送。`],
-      ['next', '接下一轮', '⑧ 把 x 作为下一轮输入，继续生成',
-        `下一轮从 x@${result.validKvLength} 开始。展开下方的 metadata，可以核对输入位置、Query 边界和 KV 写入地址。x 的 KV 要等下一次 Target 前向计算后才产生。`]
+        `本轮新输出 [${result.emittedTokens.join(',')}]，共 ${result.emittedCount} 个。有效 Target KV 长度为 ${result.validKvLength}，${result.invalidTailLength ? `位置 ${result.invalidPositions.join('、')} 的候选 KV 不再有效。` : '没有无效候选尾部。'}${result.extraToken.token}@${result.validKvLength} 已确认输出，但尚无自己的 Target KV；t0 不重复发送。`],
+      ['next', '接下一轮', `⑧ 把 ${result.extraToken.token} 作为下一轮输入，继续生成`,
+        `下一轮从 ${result.extraToken.token}@${result.validKvLength} 开始。展开下方的 metadata，可以核对输入位置、Query 边界和 KV 写入地址。${result.extraToken.token} 的 KV 要等下一次 Target 前向计算后才产生。`]
     ];
     return definitions.map(([key, shortTitle, title, note], i) => ({
       key, shortTitle, title, note, result,

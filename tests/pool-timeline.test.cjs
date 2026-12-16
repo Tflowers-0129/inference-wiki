@@ -45,6 +45,56 @@ for (const backend of ['mooncake', 'memcache']) {
 }
 
 const { handoffTimeline, handoffAt } = require('../dist/pool-timeline-model.js');
+test('resource queueing reduces true prefetch overlap while the gate and byte totals stay fixed', () => {
+  for (const backend of ['mooncake', 'memcache']) {
+    const options = {backend, warm: true, layerwise: true, slow: true};
+    const immediate = timeline(options);
+    const queued = timeline({...options, delayed: true});
+    assert.equal(queued.firstReady, 5);
+    assert.deepEqual([immediate.secondReady, queued.secondReady], [8,9]);
+    assert.deepEqual([immediate.hidden, queued.hidden], [2,1]);
+    assert.deepEqual([immediate.secondStart, queued.secondStart], [8,9]);
+    assert.equal(at(queued, 5).active.some(e => e.id === 'queued'), true);
+    assert.equal(at(queued, 5).storeKiB, 32);
+    assert.equal(at(queued, 9).storeKiB, 64);
+    assert.equal(queued.received - immediate.received, 1);
+    const fast = timeline({...options, slow:false, delayed:true});
+    assert.equal(fast.secondStart, fast.firstReady + 2);
+    assert.equal(fast.hidden, 1);
+    for (const override of [{warm:false}, {layerwise:false}]) {
+      assert.deepEqual(timeline({...options,...override, delayed:true}), timeline({...options,...override}));
+    }
+  }
+});
+
+test('a full local first page skips all reads at 129 and only skips the full object at 130', () => {
+  for (const layerwise of [false, true]) {
+    for (const background of [false, true]) {
+      const base = {layerwise, lag:true, background, local:true};
+      const full = handoffTimeline({...base, tokens:129});
+      assert.equal(full.saved, 66048);
+      assert.equal(full.fetched, 0);
+      assert.equal(full.missing, 0);
+      assert.equal(full.readyA, full.published + 1);
+      assert.equal(full.readyA, full.readyB);
+      assert.equal(full.events.some(e => ['A', 'B', 'other'].includes(e.lane) || e.id === 'wait-d'), false);
+      assert.equal(handoffAt(full, full.end).received, 0);
+      assert.equal(handoffAt(full, full.published).canRun, false);
+      assert.equal(handoffAt(full, full.published + 1).canRun, true);
+      const tail = handoffTimeline({...base, tokens:130});
+      assert.equal(tail.saved, 66560);
+      assert.equal(tail.fetched, 1024);
+      assert.equal(tail.missing, 1);
+      assert.equal(handoffAt(tail, tail.readyA).received, 1024);
+      assert.equal(handoffAt(tail, tail.end).received, 2048);
+      assert.equal(tail.events.some(e => e.id === 'others'), background);
+      assert.equal(tail.events.some(e => e.id === 'blocking'), !background);
+      assert.equal(tail.events.find(e => e.id === 'getA').call.includes('receiver.submit'), background);
+      assert.equal(tail.readyB - tail.readyA, 2);
+    }
+  }
+});
+
 for (const layerwise of [true, false]) {
   test('MemCache PD waits for publication and both TP ranks, layerwise=' + layerwise, () => {
     for (const tokens of [129, 130]) {

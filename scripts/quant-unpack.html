@@ -1,0 +1,18 @@
+<section class="quant-unpack" id="quant-unpack" aria-labelledby="quant-unpack-title">
+  <h3 id="quant-unpack-title">换一个输入特征，两处取码一起变吗？</h3>
+  <p>这里取同一份检查点第 0 层 o_proj 的前 9 个输出通道。每个格上方是十六进制码，下方是编号。先点 63，再点 64，最后只换输出通道。</p>
+  <div data-unpack-controls hidden>
+    <label>输出通道 j <select name="unpack-channel"></select></label>
+    <div data-unpack-words></div>
+    <div class="qu-zero">
+      <span data-unpack-zero-label></span>
+      <div class="qu-row" data-unpack-zero></div>
+    </div>
+    <div class="qu-result" role="status" aria-atomic="true">
+      <strong data-unpack-target></strong>
+      <div data-unpack-shifts></div>
+      <div data-unpack-result></div>
+    </div>
+  </div>
+  <noscript><p>j=0 时 k=63 取 C，零点 8。k=64 换到另一个字，取 7，零点也换成 7，所以恢复为 0。</p></noscript>
+</section>

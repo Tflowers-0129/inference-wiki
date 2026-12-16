@@ -150,3 +150,37 @@ test('the standalone browser script exposes the same public API as CommonJS', ()
   assert.equal(context.LoadBalanceModel.routeNext(context.LoadBalanceModel.initialDplbState(), 'kv').lastTarget, 1);
   assert.equal(context.LoadBalanceModel.expertLoads(context.LoadBalanceModel.NEW_PLACEMENT).total, 80);
 });
+
+test('Rank-aware replica lookup conserves every logical expert count in both row orders', () => {
+  for (const placement of [model.OLD_PLACEMENT,model.NEW_PLACEMENT]) {
+    for (const shifted of [false,true]) for (const swapped of [false,true]) {
+      const traced = model.traceRows(placement,shifted,swapped);
+      const counts = Array(8).fill(0);
+      traced.slotLoads.forEach((n,slot) => counts[placement.flat()[slot]] += n);
+      assert.deepEqual(counts, shifted ? model.SHIFTED_HEAT : model.HEAT);
+      assert.equal(traced.total,80);
+      assert.equal(traced.rows.length,40);
+      for (const item of traced.rows) {
+        assert.deepEqual(item.slots.map(slot => placement.flat()[slot]),item.logical);
+      }
+      assert.ok(traced.distinct.every((n,i) => n <= traced.remote[i]));
+    }
+  }
+});
+
+test('A single swap changes integer assignments while the equal-share prediction is fixed', () => {
+  const original = model.traceRows(model.OLD_PLACEMENT);
+  assert.deepEqual(original.remote,[0,20,17,12]);
+  assert.deepEqual(original.distinct,[0,10,10,11]);
+  const ordered = model.traceRows(model.NEW_PLACEMENT);
+  assert.deepEqual(ordered.rows[10].slots, [3,1]);
+  assert.deepEqual(ordered.rows[23].slots, [6,5]);
+  assert.deepEqual(ordered.rankLoads,[20,20,20,20]);
+  assert.deepEqual(ordered.remote,[11,11,12,6]);
+  const swapped = model.traceRows(model.NEW_PLACEMENT,false,true);
+  assert.deepEqual(swapped.rows[24].slots, [0,2]);
+  assert.deepEqual(swapped.rankLoads,[22,19,19,20]);
+  assert.deepEqual(swapped.remote,[11,11,13,6]);
+  assert.deepEqual(swapped.distinct,ordered.distinct);
+  assert.deepEqual(swapped.distinct,[10,10,12,6]);
+});
