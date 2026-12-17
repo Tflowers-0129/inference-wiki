@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 348 464" width="348" height="464" role="img" aria-labelledby="title desc">
+  <title id="title">输入 FROM 时，哪些行要重新投影？</title>
+  <desc id="desc">不留缓存要投影三个位置，保留缓存只需投影 FROM。当前查询对三个位置的权重都是五分之二、五分之一、五分之二，两种路径输出相同。</desc>
+  <style>
+    text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#18334e;font-size:15px;text-anchor:middle}
+    .heading{font-size:18px;font-weight:650;text-anchor:start}
+    .token{font-weight:600;fill:#213b5a}
+    .new{fill:#e9f1ff;stroke:#4674b6}.old{fill:#def5ee;stroke:#18806e}
+    .put{fill:#164896;font-weight:600}.reuse{fill:#096555;font-weight:600}
+    .weight{fill:#994412;font-weight:650}
+    .label{text-anchor:start;font-size:14px;fill:#425973}
+    .join{fill:none;stroke:#566d88;stroke-width:1.6}
+  </style>
+  <rect width="100%" height="100%" rx="12" fill="#f7fafd"/>
+  <text x="14" y="33" class="heading">输入 FROM，要重新投影几行？</text>
+  <text x="62" y="72" class="token">0 · SELECT</text>
+  <text x="174" y="72" class="token">1 · name</text>
+  <text x="286" y="72" class="token">2 · FROM</text>
+  <text x="14" y="102" class="label">从头算 · 投影 3 行</text>
+  <rect x="12" y="112" width="100" height="48" rx="7" class="new" stroke-width="1.4"/>
+  <text x="62" y="142" class="put">算 Q K V</text>
+  <rect x="124" y="112" width="100" height="48" rx="7" class="new" stroke-width="1.4"/>
+  <text x="174" y="142" class="put">算 Q K V</text>
+  <rect x="236" y="112" width="100" height="48" rx="7" class="new" stroke-width="1.4"/>
+  <text x="286" y="142" class="put">算 Q K V</text>
+  <text x="14" y="194" class="label">留 KV · 投影 1 行</text>
+  <rect x="12" y="204" width="100" height="48" rx="7" class="old" stroke-width="1.4"/>
+  <text x="62" y="234" class="reuse">复用 K、V</text>
+  <rect x="124" y="204" width="100" height="48" rx="7" class="old" stroke-width="1.4"/>
+  <text x="174" y="234" class="reuse">复用 K、V</text>
+  <rect x="236" y="204" width="100" height="48" rx="7" class="new" stroke-width="1.4"/>
+  <text x="286" y="234" class="put">算 Q K V</text>
+  <path d="M14 270 H334" stroke="#c6d4e2"/>
+  <text x="14" y="295" class="label">两种路径都用 FROM 的 Q 给三行打分</text>
+  <text x="62" y="333" class="weight">2 / 5</text>
+  <text x="62" y="363">× [5, 0]</text>
+  <text x="174" y="333" class="weight">1 / 5</text>
+  <text x="174" y="363">× [0, 5]</text>
+  <text x="286" y="333" class="weight">2 / 5</text>
+  <text x="286" y="363">× [5, 5]</text>
+  <path class="join" d="M62 374 v10 H286 v-10 M174 374 v23 m-5 -6 5 6 5 -6"/>
+  <rect x="14" y="403" width="320" height="42" rx="7" fill="#e1eaf5"/>
+  <text x="174" y="430" class="token">[2, 0] + [0, 1] + [2, 2] = [4, 3]</text>
+</svg>

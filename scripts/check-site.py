@@ -18,13 +18,13 @@ DOWNLOADS = {
     'LLM推理调度与执行.md': 'source.md',
     '从一轮调度到一次前向.md': 'execution.md',
     '模型层中的Attention与MoE.md': 'model-layers.md',
+    'KV缓存布局与递归状态.md': 'kv-cache-layouts.md',
     '投机解码与流式指标.md': 'speculation.md',
     '图模式与异步执行.md': 'graph-mode.md',
     '负载均衡与专家并行.md': 'load-balancing.md',
     'EP通信与通算融合.md': 'ep-communication.md',
     '上下文并行与Attention归并.md': 'context-parallel.md',
     'PD分离系统与KV生命周期.md': 'pd-disaggregation.md',
-    'KV缓存布局与递归状态.md': 'kv-cache-layouts.md',
     '稀疏KV卸载与HiSparse.md': 'sparse-offload.md',
     'KV池化与跨机PD.md': 'kv-pooling.md',
     '量化推理与算子执行.md': 'quantization.md',
@@ -87,7 +87,7 @@ def main():
     for path, page in pages.items():
         if LEGACY_RUNNER.search(path.read_text(encoding="utf-8")):
             errors.append(f"{path.name} 教学调用链应使用 ModelRunnerV2")
-        expected_order = ['index', 'execution', 'model-layers', 'speculation', 'graph-mode', 'load-balancing', 'ep-communication', 'context-parallel', 'pd-disaggregation', 'kv-cache-layouts', 'sparse-offload', 'kv-pooling', 'quantization', 'dbo', 'tp-pp', 'serving-capacity', 'sampling-output']
+        expected_order = ['index', 'execution', 'model-layers', 'kv-cache-layouts', 'speculation', 'graph-mode', 'load-balancing', 'ep-communication', 'context-parallel', 'pd-disaggregation', 'sparse-offload', 'kv-pooling', 'quantization', 'dbo', 'tp-pp', 'serving-capacity', 'sampling-output']
         if page.chapter_order != expected_order:
             errors.append(f'{path.name} 学习篇章顺序不一致，预期为 {", ".join(expected_order)}')
         if page.expanded_chapters != [path.stem]:

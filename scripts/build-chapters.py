@@ -17,13 +17,13 @@ DIST = ROOT / 'dist'
 CHAPTERS = [
     ('execution', '从一轮调度到一次前向.md', '从一轮调度到一次前向', '从一轮调度<br><span>到一次前向</span>'),
     ('model-layers', '模型层中的Attention与MoE.md', '模型的一层：Attention、FFN 与 MoE', '一条 Token 怎样走过模型的一层<br><span>Attention、FFN 与 MoE</span>'),
+    ('kv-cache-layouts', 'KV缓存布局与递归状态.md', 'KV Cache：从计算原理到系统设计', 'KV Cache<br><span>从计算原理到系统设计</span>'),
     ('speculation', '投机解码与流式指标.md', '投机解码：调度、元数据与流式时延', '投机解码<br><span>与流式指标</span>'),
     ('graph-mode', '图模式与异步执行.md', '图模式：捕获、回放与异步执行', '图模式<br><span>捕获、回放与异步执行</span>'),
     ('load-balancing', '负载均衡与专家并行.md', '负载均衡：DPLB 与 EPLB', '负载均衡<br><span>DPLB 与 EPLB</span>'),
     ('ep-communication', 'EP通信与通算融合.md', 'EP 通信与计算重叠：算子选择与融合执行', 'EP 通信与计算重叠<br><span>算子选择与融合执行</span>'),
     ('context-parallel', '上下文并行与Attention归并.md', '上下文并行：KV 分片与 Attention 归并', '上下文并行<br><span>KV 分片与 Attention 归并</span>'),
     ('pd-disaggregation', 'PD分离系统与KV生命周期.md', 'PD 分离系统：请求交接与 KV 生命周期', 'PD 分离系统<br><span>请求交接与 KV 生命周期</span>'),
-    ('kv-cache-layouts', 'KV缓存布局与递归状态.md', 'KV 缓存布局与递归状态', 'KV 缓存布局<br><span>与递归状态</span>'),
     ('sparse-offload', '稀疏KV卸载与HiSparse.md', '稀疏 KV：Decode Offload 与 HiSparse', '稀疏 KV 卸载<br><span>与 HiSparse</span>'),
     ('kv-pooling', 'KV池化与跨机PD.md', 'KV 池化：单机混部与跨机 PD', 'KV 池化<br><span>单机混部与跨机 PD</span>'),
     ('quantization', '量化推理与算子执行.md', '量化推理：位宽、尺度与算子执行', '量化推理<br><span>位宽、尺度与算子执行</span>'),
@@ -208,6 +208,7 @@ ROW_LAB_ASSETS = ['lesson-steps.css', 'lesson-steps.js', 'row-labs.css', 'row-la
 CHAPTER_ASSETS = {
     'execution': ROW_LAB_ASSETS + ['batch-rows.js'],
     'model-layers': ROW_LAB_ASSETS + ['layer-mix.js'],
+    'kv-cache-layouts': ['lesson-steps.js', 'kv-cache-lab.css', 'kv-cache-model.js', 'kv-cache-lab.js'],
     'graph-mode': ['lesson-steps.css', 'lesson-steps.js', 'graph-replay.css', 'graph-replay.js'],
     'kv-pooling': ['lesson-steps.css', 'lesson-steps.js', 'pool-transfer.css', 'pool-transfer.js', 'pool-timeline-model.js', 'pool-timeline.js'],
     'speculation': ['rejection-lab.css', 'rejection-lab.js'],
@@ -239,7 +240,7 @@ def build_chapters():
             action = '<a class="primary-button" href="#execution-1">跟三条请求走一轮 →</a><a class="text-button" href="#execution-5">看一份 tiling 计划怎么来 ↓</a>'
         elif key == 'model-layers':
             extra = f'<link rel="stylesheet" href="{asset_url("model-layers.css")}">'
-            next_link = '<a href="speculation.html">继续：投机解码与流式指标 →</a>'
+            next_link = '<a href="kv-cache-layouts.html">继续看 KV Cache 怎样省掉历史计算 →</a>'
             action = '<a class="primary-button" href="#layer-one-row">先手算三个位置 →</a><a class="text-button" href="#model-family-timeline">比较六个模型系列 ↓</a><a class="text-button" href="#ascend-attention-operators">查 Ascend 后端与算子 ↓</a><a class="text-button" href="#model-layers-1">跟一条 Token 走完一层 ↓</a>'
         elif key == 'load-balancing':
             extra = f'<link rel="stylesheet" href="{asset_url("lb.css")}"><script defer src="{asset_url("lb-model.js")}"></script><script defer src="{asset_url("lb-app.js")}"></script>'
@@ -259,12 +260,12 @@ def build_chapters():
             action = '<a class="primary-button" href="#context-parallel-1">看四张卡怎样分两组 KV →</a><a class="text-button" href="#context-parallel-7">手算两份 Attention 怎样合并 ↓</a>'
         elif key == 'pd-disaggregation':
             extra = ''
-            next_link = '<a href="kv-cache-layouts.html">继续：KV 缓存布局与递归状态 →</a>'
+            next_link = '<a href="sparse-offload.html">继续：稀疏 KV 卸载与 HiSparse →</a>'
             action = '<a class="primary-button" href="#pd-disaggregation-1">跟一条请求找到两端的页 →</a><a class="text-button" href="#pd-disaggregation-3">看拉取式交接 ↓</a>'
         elif key == 'kv-cache-layouts':
             extra = f'<link rel="stylesheet" href="{asset_url("kv-decode.css")}"><script defer src="{asset_url("kv-decode-model.js")}"></script><script defer src="{asset_url("kv-decode-app.js")}"></script>'
-            next_link = '<a href="sparse-offload.html">继续：稀疏 KV 卸载与 HiSparse →</a>'
-            action = '<a class="primary-button" href="#kv-cache-layouts-3">跟一个 Token 找到它的 KV 页 →</a><a class="text-button" href="#kv-cache-layouts-7">按后端查缓存形状 ↓</a>'
+            next_link = '<a href="speculation.html">继续看投机解码怎样保留和回退 KV →</a>'
+            action = '<a class="primary-button" href="#kv-cache-lab">打开 KV Cache 实验室 →</a><a class="text-button" href="#kv-decode-player">查一次分页地址 ↓</a><a class="text-button" href="#kv-diagnosis">排查性能问题 ↓</a>'
         elif key == 'kv-pooling':
             extra = f'<link rel="stylesheet" href="{asset_url("pool-walk.css")}"><script defer src="{asset_url("pool-walk.js")}"></script><link rel="stylesheet" href="{asset_url("pool-routing.css")}"><script defer src="{asset_url("pool-routing.js")}"></script>'
             next_link = '<a href="quantization.html">继续阅读量化推理 →</a>'

@@ -1,0 +1,90 @@
+<section class="kvl" id="kv-cache-lab" aria-labelledby="kvl-title">
+  <header class="kvl-head">
+    <h3 id="kvl-title">KV Cache 实验室</h3>
+    <span>教学推算 · 全量 Attention</span>
+  </header>
+  <div data-kvl-body hidden>
+    <div class="kvl-examples" role="group" aria-label="载入一组参数并查看写入结果">
+      <button type="button" data-example="shared">两条请求共享一页</button>
+      <button type="button" data-example="long">Qwen3-8B · 4096 行</button>
+      <button type="button" data-example="split">两卡分 9 行</button>
+    </div>
+    <details class="kvl-settings" open>
+      <summary>调整模型、长度和并发</summary>
+      <div class="kvl-controls">
+        <label>模型结构
+          <select name="model">
+            <option value="toy">小模型 · 2 层</option>
+            <option value="mha">MHA · 32 头</option>
+            <option value="gqa">GQA · Qwen3-8B</option>
+            <option value="mqa">MQA · 1 头</option>
+            <option value="mla">MLA · 512 + 64</option>
+          </select>
+        </label>
+        <label>写入后长度 T
+          <input type="number" name="length" min="2" max="131072" step="1" inputmode="numeric" required>
+        </label>
+        <label>并发请求数
+          <select name="requests">
+            <option>1</option><option>2</option><option>3</option><option>4</option>
+            <option>5</option><option>6</option><option>7</option><option>8</option>
+          </select>
+        </label>
+        <label>相同前缀长度
+          <input type="number" name="prefix" min="0" step="1" inputmode="numeric" required>
+        </label>
+        <label>每卡页长
+          <select name="block">
+            <option>4</option><option>8</option><option>16</option><option>32</option><option>64</option><option>128</option>
+          </select>
+        </label>
+        <label>KV 精度
+          <select name="bytes"><option value="2">BF16</option><option value="1">8 位载荷</option></select>
+        </label>
+        <label>TP 卡数<select name="tp"></select></label>
+        <label>DCP 分片数<select name="dcp"></select></label>
+      </div>
+    </details>
+    <div class="kvl-error" role="alert" hidden></div>
+    <p class="kvl-config" data-out="config"></p>
+    <div class="kvl-steps" data-step-controls hidden>
+      <div role="group" aria-label="控制请求进度">
+        <button type="button" data-first>回到开头</button>
+        <button type="button" data-step-prev>上一步</button>
+        <button type="button" data-step-play>播放</button>
+        <button type="button" data-step-next>下一步</button>
+      </div>
+      <select aria-label="跳到请求阶段" data-stage></select>
+      <input type="range" min="0" step="1" data-step-seek aria-label="请求进度">
+    </div>
+    <div class="kvl-event" role="status" aria-atomic="true" data-out="event"></div>
+    <div class="kvl-heading">
+      <label>查看卡号 <select name="rank"></select></label>
+      <span data-out="shard"></span>
+    </div>
+    <dl class="kvl-metrics">
+      <div><dt>每个本地位置</dt><dd data-out="local"></dd></div>
+      <div><dt>占用页容量</dt><dd data-out="capacity"></dd></div>
+      <div><dt>有效 KV</dt><dd data-out="payload"></dd></div>
+      <div><dt>Decode 逻辑读量</dt><dd data-out="read"></dd></div>
+    </dl>
+    <div class="kvl-meter" aria-hidden="true"></div>
+    <div class="kvl-legend" data-out="legend"></div>
+    <div class="kvl-heading">
+      <strong>物理页与引用</strong>
+      <span data-out="counts"></span>
+    </div>
+    <div class="kvl-map" data-out="map"></div>
+    <p class="kvl-summary" data-out="summary"></p>
+    <details class="kvl-math">
+      <summary>展开本卡算式和各卡明细</summary>
+      <p data-out="equation"></p>
+      <div class="kvl-table"><table>
+        <thead><tr><th>卡号</th><th>页容量</th><th>有效 KV</th><th>逻辑读量</th></tr></thead>
+        <tbody data-out="table"></tbody>
+      </table></div>
+    </details>
+  </div>
+  <noscript><p>交互需要 JavaScript。下文用同一组请求逐步复算。</p></noscript>
+  <p class="kvl-note">T 包含本轮新写的 1 行。页号为示例。每个查询对本卡可见的每份记录计一次，含当前行。只在读写这一步统计 Decode 逻辑读量。8 位只计数据，不含尺度、对齐或元数据。实际显存与 HBM 流量需另测。</p>
+</section>

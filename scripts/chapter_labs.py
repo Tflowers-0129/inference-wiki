@@ -18,6 +18,7 @@ LABS = {
     'CP_SLOTS': ('cp-slots', 'DCP 把 KV 写到哪张卡？'),
     'CP_MERGE': ('cp-merge', '逐步归并一行 Attention'),
     'PD_RECOVERY': ('pd-recovery', 'KV 传输失败后怎样恢复请求？'),
+    'KV_CACHE_LAB': ('kv-cache-lab', 'KV Cache 实验室 · 算容量、读量与页引用'),
     'KV_DECODE_PLAYER': ('kv-decode-player', '跟着一个位置查 KV 地址'),
     'OFFLOAD_LAB': ('offload-lab', 'TopK 缓存与地址实验室'),
     'POOL_WALK': ('pool-walk', '两次 SQL 补全怎样复用前缀 KV'),

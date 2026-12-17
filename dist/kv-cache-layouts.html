@@ -1,17 +1,178 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="KV 缓存布局与递归状态：结合源码、图解和算例，说明推理时的数据流与执行顺序。"><title>KV 缓存布局与递归状态 · Inference Wiki</title><link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="reading.css"><link rel="stylesheet" href="chapters.css?rev=6ac3bc55"><script defer src="chapter.js?rev=910cf680"></script><link rel="stylesheet" href="kv-decode.css?rev=acb69e5c"><script defer src="kv-decode-model.js?rev=d5a07e09"></script><script defer src="kv-decode-app.js?rev=5d1b5c83"></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="KV Cache：从计算原理到系统设计：结合源码、图解和算例，说明推理时的数据流与执行顺序。"><title>KV Cache：从计算原理到系统设计 · Inference Wiki</title><link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="reading.css?rev=53dc3c05"><link rel="stylesheet" href="chapters.css?rev=6ac3bc55"><script defer src="chapter.js?rev=910cf680"></script><link rel="stylesheet" href="kv-decode.css?rev=acb69e5c"><script defer src="kv-decode-model.js?rev=d5a07e09"></script><script defer src="kv-decode-app.js?rev=5d1b5c83"></script><script defer src="lesson-steps.js?rev=6af587b4"></script><link rel="stylesheet" href="kv-cache-lab.css?rev=cab5e867"><script defer src="kv-cache-model.js?rev=e714c1fb"></script><script defer src="kv-cache-lab.js?rev=18fc9673"></script></head>
 <body><div class="reading-progress" id="readingProgress"></div>
-<aside class="sidebar" id="sidebar"><a class="brand" href="index.html"><span class="brand-mark"><i></i><i></i><i></i></span><span>Inference<span class="brand-sub">图解推理系统</span></span><b>WIKI</b></a><button class="search-trigger" data-search>搜索本章 <kbd>⌘ K</kbd></button><div class="nav-group-label">学习篇章</div><nav class="main-nav wiki-chapters" aria-label="学习篇章"><a class="wiki-chapter-link" data-nav-chapter="index" href="index.html"><span><span class="chapter-number">01</span>调度、PD 与 KV</span></a><a class="wiki-chapter-link" data-nav-chapter="execution" href="execution.html"><span><span class="chapter-number">02</span>从一轮调度到一次前向</span></a><a class="wiki-chapter-link" data-nav-chapter="model-layers" href="model-layers.html"><span><span class="chapter-number">03</span>模型的一层：Attention、FFN 与 MoE</span></a><a class="wiki-chapter-link" data-nav-chapter="speculation" href="speculation.html"><span><span class="chapter-number">04</span>投机解码：调度、元数据与流式时延</span></a><a class="wiki-chapter-link" data-nav-chapter="graph-mode" href="graph-mode.html"><span><span class="chapter-number">05</span>图模式：捕获、回放与异步执行</span></a><a class="wiki-chapter-link" data-nav-chapter="load-balancing" href="load-balancing.html"><span><span class="chapter-number">06</span>负载均衡：DPLB 与 EPLB</span></a><a class="wiki-chapter-link" data-nav-chapter="ep-communication" href="ep-communication.html"><span><span class="chapter-number">07</span>EP 通信与计算重叠：算子选择与融合执行</span></a><a class="wiki-chapter-link" data-nav-chapter="context-parallel" href="context-parallel.html"><span><span class="chapter-number">08</span>上下文并行：KV 分片与 Attention 归并</span></a><a class="wiki-chapter-link" data-nav-chapter="pd-disaggregation" href="pd-disaggregation.html"><span><span class="chapter-number">09</span>PD 分离系统：请求交接与 KV 生命周期</span></a><details class="wiki-chapter-current" data-nav-chapter="kv-cache-layouts" open><summary aria-current="page"><span><span class="chapter-number">10</span>KV 缓存布局与递归状态</span></summary><nav class="main-nav chapter-nav" aria-label="本章目录"><a href="#kv-decode-player">跟着一个位置查 KV 地址</a><a href="#kv-cache-layouts-1">启动时怎样建立页池并选择 Attention 后端？</a><a href="#kv-cache-layouts-2">一条请求怎样取得、保留和归还 KV 页？</a><a href="#kv-cache-layouts-3">请求 A 写满两页后，怎样分配和使用第三页？</a><a href="#kv-cache-layouts-4">为什么多层可以共用一张页表？</a><a href="#kv-cache-layouts-5">管理器和算子的页大小为什么可能不同？</a><a href="#kv-cache-layouts-6">同一张页表，BLHNC 和 LBHNC 怎样寻址？</a><a href="#kv-cache-layouts-7">GQA 的 K/V 投影、缓存视图与写入</a><a href="#kv-cache-layouts-8">MLA 的 576 维记录怎样供多个 Q heads 使用？</a><a href="#kv-cache-layouts-9">稀疏 MLA 的 Indexer 与主缓存寻址</a><a href="#kv-cache-layouts-10">压缩 DSA 的页覆盖范围和物理布局</a><a href="#kv-cache-layouts-11">Mamba、GDN 和 KDA 下一轮要用哪些状态？</a><a href="#kv-cache-layouts-12">Paged Attention 读取请求 A 的三页 KV</a></nav></details><a class="wiki-chapter-link" data-nav-chapter="sparse-offload" href="sparse-offload.html"><span><span class="chapter-number">11</span>稀疏 KV：Decode Offload 与 HiSparse</span></a><a class="wiki-chapter-link" data-nav-chapter="kv-pooling" href="kv-pooling.html"><span><span class="chapter-number">12</span>KV 池化：单机混部与跨机 PD</span></a><a class="wiki-chapter-link" data-nav-chapter="quantization" href="quantization.html"><span><span class="chapter-number">13</span>量化推理：位宽、尺度与算子执行</span></a><a class="wiki-chapter-link" data-nav-chapter="dbo" href="dbo.html"><span><span class="chapter-number">14</span>微批次流水：两批 MoE 工作怎样重叠</span></a><a class="wiki-chapter-link" data-nav-chapter="tp-pp" href="tp-pp.html"><span><span class="chapter-number">15</span>张量并行与流水线并行</span></a><a class="wiki-chapter-link" data-nav-chapter="serving-capacity" href="serving-capacity.html"><span><span class="chapter-number">16</span>显存预算与服务容量</span></a><a class="wiki-chapter-link" data-nav-chapter="sampling-output" href="sampling-output.html"><span><span class="chapter-number">17</span>从 logits 到流式文本</span></a></nav></aside>
-<div class="page-shell"><header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="展开目录" aria-expanded="false">☰</button><div class="breadcrumb"><a href="index.html">推理系统</a><span>/</span><strong>KV 缓存布局与递归状态</strong></div><a class="source-link" href="kv-cache-layouts.md" download>下载本章 Markdown ↗</a></header>
-<main><header class="chapter-hero"><h1>KV 缓存布局<br><span>与递归状态</span></h1><div class="hero-actions"><a class="primary-button" href="#kv-cache-layouts-3">跟一个 Token 找到它的 KV 页 →</a><a class="text-button" href="#kv-cache-layouts-7">按后端查缓存形状 ↓</a></div></header><div class="article-layout"><article class="chapter-article"><p>请求 A 的历史写满了两页。下一轮只多一个 Token，需要把前两页搬到一起，才能接着存吗？只要页表记得各页放在哪，就能留着两页原地不动，再分配一页存新的 KV。</p>
-<p>先记住 A 刚采样出的一个 Token，记作 <code>a8</code>。这里的 8 表示它在请求中的位置，从 0 数起，它是第九个。即使它碰巧和第一个 Token 的词表 ID 相同，两次出现的位置和前文也不同，仍要各自保存 KV。上轮刚选出 <code>a8</code> 时，只有位置 0～7 的 KV 已经写好。本轮输入 <code>a8</code>，模型各层才陆续为它生成要保存的向量。</p>
-<p>假设每页放 4 个位置。页表按输入顺序记录 A 分到的页号，一开始是 <code>[7,2]</code>。接着拿到空页 9，页表变成 <code>[7,2,9]</code>。本轮只往新页写第一个位置，Attention 却要从三页分别读出 4、4、1 个位置。可以先<a class="inline-source" href="#kv-decode-player">跟着 a8 查一次页表</a>，再回来看启动时需要给这样的请求预留多少设备内存。<a class="inline-source" href="execution.html">输入 Token 与 KV 的关系</a></p>
-<p>同样是物理页 9，里面放什么由该层决定。普通 Attention 保存各位置的 K、V，MLA 保存压缩向量，稀疏 Attention 会先挑出要读的位置，有些模型还会把多个位置压成一条记录。Mamba 和 KDA 则保留下一轮接着计算所需的状态。</p>
-<blockquote class="chapter-scope"><p>本章的执行主线采用 ModelRunnerV2：上游 <code>vllm/v1/worker/gpu/model_runner.py</code> 和 Ascend <code>worker/v2/model_runner.py</code>。<code>attention_v1.py</code>、<code>mla_v1.py</code>、<code>sfa_v1.py</code> 是这条路径会调用的 backend 文件名。A 的教学算例使用缩小的块长，无投机、无上下文分片；模型形状按各自固定来源核对。A5 数据仍沿用原实验记录的配置，本章没有据此新增 V2 实测结论。</p></blockquote>
+<aside class="sidebar" id="sidebar"><a class="brand" href="index.html"><span class="brand-mark"><i></i><i></i><i></i></span><span>Inference<span class="brand-sub">图解推理系统</span></span><b>WIKI</b></a><button class="search-trigger" data-search>搜索本章 <kbd>⌘ K</kbd></button><div class="nav-group-label">学习篇章</div><nav class="main-nav wiki-chapters" aria-label="学习篇章"><a class="wiki-chapter-link" data-nav-chapter="index" href="index.html"><span><span class="chapter-number">01</span>调度、PD 与 KV</span></a><a class="wiki-chapter-link" data-nav-chapter="execution" href="execution.html"><span><span class="chapter-number">02</span>从一轮调度到一次前向</span></a><a class="wiki-chapter-link" data-nav-chapter="model-layers" href="model-layers.html"><span><span class="chapter-number">03</span>模型的一层：Attention、FFN 与 MoE</span></a><details class="wiki-chapter-current" data-nav-chapter="kv-cache-layouts" open><summary aria-current="page"><span><span class="chapter-number">04</span>KV Cache：从计算原理到系统设计</span></summary><nav class="main-nav chapter-nav" aria-label="本章目录"><a href="#kv-cache-lab">KV Cache 实验室 · 算容量、读量与页引用</a><a href="#kv-decode-player">跟着一个位置查 KV 地址</a><a href="#kv-reuse">只缓存 K、V，下一轮还能算出同一个结果吗？</a><a href="#kv-size">一个 Token 要留多少字节？</a><a href="#kv-experiments">两条请求读同一页，存几份、读几次？</a><a href="#kv-cache-layouts-1">启动时怎样建立页池并选择 Attention 后端？</a><a href="#kv-cache-layouts-2">一条请求怎样取得、保留和归还 KV 页？</a><a href="#kv-cache-layouts-3">请求 A 写满两页后，怎样分配和使用第三页？</a><a href="#kv-cache-layouts-4">为什么多层可以共用一张页表？</a><a href="#kv-cache-layouts-5">管理器和算子的页大小为什么可能不同？</a><a href="#kv-cache-layouts-6">同一张页表，BLHNC 和 LBHNC 怎样寻址？</a><a href="#kv-cache-layouts-7">GQA 的 K/V 投影、缓存视图与写入</a><a href="#kv-cache-layouts-8">MLA 的 576 维记录怎样供多个 Q heads 使用？</a><a href="#kv-cache-layouts-9">稀疏 MLA 的 Indexer 与主缓存寻址</a><a href="#kv-cache-layouts-10">压缩 DSA 的页覆盖范围和物理布局</a><a href="#kv-cache-layouts-11">Mamba、GDN 和 KDA 下一轮要用哪些状态？</a><a href="#kv-cache-layouts-12">Paged Attention 读取请求 A 的三页 KV</a><a href="#kv-optimizations">一条请求用了好几种优化，分别省在哪儿？</a><a href="#kv-diagnosis">KV 出了问题，先查哪一段？</a><a href="#kv-spec-boundary">页 9 写满了，为什么下一轮还要覆盖最后一格？</a></nav></details><a class="wiki-chapter-link" data-nav-chapter="speculation" href="speculation.html"><span><span class="chapter-number">05</span>投机解码：调度、元数据与流式时延</span></a><a class="wiki-chapter-link" data-nav-chapter="graph-mode" href="graph-mode.html"><span><span class="chapter-number">06</span>图模式：捕获、回放与异步执行</span></a><a class="wiki-chapter-link" data-nav-chapter="load-balancing" href="load-balancing.html"><span><span class="chapter-number">07</span>负载均衡：DPLB 与 EPLB</span></a><a class="wiki-chapter-link" data-nav-chapter="ep-communication" href="ep-communication.html"><span><span class="chapter-number">08</span>EP 通信与计算重叠：算子选择与融合执行</span></a><a class="wiki-chapter-link" data-nav-chapter="context-parallel" href="context-parallel.html"><span><span class="chapter-number">09</span>上下文并行：KV 分片与 Attention 归并</span></a><a class="wiki-chapter-link" data-nav-chapter="pd-disaggregation" href="pd-disaggregation.html"><span><span class="chapter-number">10</span>PD 分离系统：请求交接与 KV 生命周期</span></a><a class="wiki-chapter-link" data-nav-chapter="sparse-offload" href="sparse-offload.html"><span><span class="chapter-number">11</span>稀疏 KV：Decode Offload 与 HiSparse</span></a><a class="wiki-chapter-link" data-nav-chapter="kv-pooling" href="kv-pooling.html"><span><span class="chapter-number">12</span>KV 池化：单机混部与跨机 PD</span></a><a class="wiki-chapter-link" data-nav-chapter="quantization" href="quantization.html"><span><span class="chapter-number">13</span>量化推理：位宽、尺度与算子执行</span></a><a class="wiki-chapter-link" data-nav-chapter="dbo" href="dbo.html"><span><span class="chapter-number">14</span>微批次流水：两批 MoE 工作怎样重叠</span></a><a class="wiki-chapter-link" data-nav-chapter="tp-pp" href="tp-pp.html"><span><span class="chapter-number">15</span>张量并行与流水线并行</span></a><a class="wiki-chapter-link" data-nav-chapter="serving-capacity" href="serving-capacity.html"><span><span class="chapter-number">16</span>显存预算与服务容量</span></a><a class="wiki-chapter-link" data-nav-chapter="sampling-output" href="sampling-output.html"><span><span class="chapter-number">17</span>从 logits 到流式文本</span></a></nav></aside>
+<div class="page-shell"><header class="topbar"><button class="mobile-menu" id="menuToggle" aria-label="展开目录" aria-expanded="false">☰</button><div class="breadcrumb"><a href="index.html">推理系统</a><span>/</span><strong>KV Cache：从计算原理到系统设计</strong></div><a class="source-link" href="kv-cache-layouts.md" download>下载本章 Markdown ↗</a></header>
+<main><header class="chapter-hero"><h1>KV Cache<br><span>从计算原理到系统设计</span></h1><div class="hero-actions"><a class="primary-button" href="#kv-cache-lab">打开 KV Cache 实验室 →</a><a class="text-button" href="#kv-decode-player">查一次分页地址 ↓</a><a class="text-button" href="#kv-diagnosis">排查性能问题 ↓</a></div></header><div class="article-layout"><article class="chapter-article"><p>上一章算到 <code>SELECT name FROM</code>，模型用 <code>FROM</code> 这一行去看三个位置，得到了 <code>[4,3]</code>。如果下一轮又要看这三个位置，刚才算过的哪些数可以留下来？把 <code>[4,3]</code> 存起来够不够？</p>
+<p>先拿这三个词算两遍。再到 <a class="inline-source" href="#kv-cache-lab">KV Cache 实验室</a> 给第二条请求分配缓存，看看两条请求读到同一页时，显存和计算各省了多少。要查具体地址，可以直接<a class="inline-source" href="#kv-decode-player">跟着第九个位置查页表</a>。</p>
+<section class="lesson observed" id="kv-reuse" data-title="只缓存 K、V，下一轮还能算出同一个结果吗？"><h2>只缓存 K、V，下一轮还能算出同一个结果吗？</h2>
+<p>沿用<a class="inline-source" href="model-layers.html#layer-one-row">上一章的单头算例</a>，假设每个词各占一个位置。请求 A 的提示词是 <code>SELECT name</code>。模型先读入这两行，这一步叫 Prefill。假设采样器选中了 <code>FROM</code>。到这里我们知道位置 2 的词表 ID，模型还没把它当输入算过。接下来才轮到 Decode 输入 <code>FROM</code>，预测它后面的词。</p>
+<p>每个位置进入这一层时有一行隐藏状态。用这行分别乘三组权重，得到一行查询 Q、用来打分的键 K 和供查询取用的值 V。为了能从头复算，给上一章的 K、V 配一组简单的输入和权重。只算这一个头，省略归一化和位置编码，令 <code>c = √2 × ln 2</code>。</p>
+<pre class="source-code"><code>             隐藏状态 H       W_Q          W_K        W_V
+0  SELECT      [1, 0]       [c,  c]      [1, 0]     [5, 0]
+1  name        [0, 1]       [0, −c]      [0, 1]     [0, 5]
+2  FROM        [1, 1]
+
+           Q = H × W_Q     K = H × W_K   V = H × W_V
+0  SELECT      [c,  c]        [1, 0]        [5, 0]
+1  name        [0, −c]        [0, 1]        [0, 5]
+2  FROM        [c,  0]        [1, 1]        [5, 5]</code></pre>
+<p><strong>第一遍，轮与轮之间什么也不存。</strong> Prefill 算过前两行，得到 <code>FROM</code> 之后，再把三个词都送进去。上面三行 Q、K、V 都要重新投影。普通因果 Attention 中，第 0 行只能看自己，第 1 行能看前两行，第 2 行能看全部三行。只看我们关心的第 2 行，它的查询是 <code>[1,1] × W_Q = [c,0]</code>。和三行 K 分别做点积，再除以 √2，分数是 <code>[ln 2, 0, ln 2]</code>。取指数得到 <code>[2,1,2]</code>，除以总和 5 就是三个权重。</p>
+<pre class="source-code"><code>FROM 这一行的输出 = (2 × [5,0] + 1 × [0,5] + 2 × [5,5]) ÷ 5
+                  = [20,15] ÷ 5 = [4,3]</code></pre>
+<p><strong>第二遍，Prefill 后留下前两行 K、V。</strong> Decode 只投影 <code>[1,1]</code>，得到 <code>Q₂=[c,0]</code>、<code>K₂=[1,1]</code> 和 <code>V₂=[5,5]</code>。把新 K、V 接到旧的两行后面，当前查询看到的 K 仍是 <code>[[1,0],[0,1],[1,1]]</code>。打分还是 <code>[ln 2,0,ln 2]</code>，用同样的权重加三行 V，结果仍为 <code>[4,3]</code>。每层为后续查询留下的这些键和值就叫 <strong>KV Cache（键值缓存）</strong>。实际算子可以分散存放各行，不必每轮拼出一份连续矩阵。<a class="inline-source" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener">因果掩码和缩放点积</a> · <a class="inline-source" href="https://huggingface.co/docs/transformers/en/cache_explanation" target="_blank" rel="noopener">逐层缓存与增量计算</a></p>
+<figure class="diagram-figure technical-figure responsive-figure"><a class="diagram-expand" href="assets/kv-reuse.svg?rev=f7b58e85" target="_blank" rel="noopener" title="打开完整矢量图源（SVG）"><picture><source media="(max-width: 900px)" srcset="assets/kv-reuse-mobile.svg?rev=b91b7478" width="348" height="464"><img width="752" height="402" src="assets/kv-reuse.svg?rev=f7b58e85" alt="输入 FROM 时，完整重算要投影三行，复用缓存只投影一行。两条路径都用当前的 Q 对三份 K 打分，再汇总三份 V。" loading="lazy"></picture></a><figcaption>输入 FROM 时，完整重算要投影三行，复用缓存只投影一行。两条路径都用当前的 Q 对三份 K 打分，再汇总三份 V。<em>矢量图源（SVG）；点击查看完整图源 ↗</em></figcaption></figure>
+<p>为什么前两行能原样留下？追加 <code>FROM</code> 时，因果掩码挡住了它对前两行的影响。只要模型、已有输入、位置和可见规则都不变，前两行在这一层的结果就不变。它们送往下一层的输入也不变。逐层推下去，每层都能沿用<strong>本层</strong>为这段前缀算过的 K、V。这里比较的是数学结果，实际浮点算子换了归并顺序，末位可能有差异。</p>
+<p>为什么不留历史 Q？在上面的算式里，<code>Q₀</code>、<code>Q₁</code> 只负责各自那一行。轮到 <code>FROM</code>，打分用的是 <code>Q₂</code>。下一个词又会带着自己的 Q 来。假设它的 Q 换成 <code>[0,c]</code>，只看旧的三个位置，指数就从 <code>[2,1,2]</code> 变为 <code>[1,2,2]</code>。旧的 <code>[4,3]</code> 已经按上次的比例把内容混在一起，没法换个比例重新取。要算新一行的完整结果，还得把新位置自己的 K、V 加进来一起归一化。</p>
+<h3>如果连续生成 10 个 Token，省下多少行？</h3>
+<p>仍从两个输入位置开始，假设普通逐个生成，不分块、不投机、不提前结束。第一轮读 2 行就能选出第一个输出 <code>FROM</code>，后面还有 9 次 Decode。每一轮都从头算，输入行数依次为 <code>2、3、…、11</code>，合计 <code>(2+11)×10÷2=65</code> 行。保留 KV 后，只需 <code>2+9×1=11</code> 行。每层省下了 54 行的重复投影，历史行也不用再走一遍后续的 FFN。</p>
+<div class="comparison-table"><table><thead><tr><th>这轮要选哪个输出</th><th>从头算的输入行</th><th>留 KV 后的新输入行</th><th>最后一行 Q 要看的位置数</th></tr></thead><tbody>
+<tr><td>第 1 个，位置 2</td><td>0～1</td><td>0～1</td><td>2</td></tr>
+<tr><td>第 2 个，位置 3</td><td>0～2</td><td>2</td><td>3</td></tr>
+<tr><td>第 8 个，位置 9</td><td>0～8</td><td>8</td><td>9</td></tr>
+<tr><td>第 10 个，位置 11</td><td>0～10</td><td>10</td><td>11</td></tr>
+</tbody></table></div>
+<p>停在最后一次采样之后、请求释放之前。用户拿到 10 个输出，加上 2 个输入，已知 12 个 ID。KV 却只有 11 行，刚选出的第 10 个输出不用再送回模型。<a class="inline-source" href="index.html#first-three">从第一次采样数到请求结束</a></p>
+<p>也可以沿最后一列数。第 2 个输出只算一行新 Q，需要看 3 份 K、V。第 10 个输出同样只算一行新 Q，却要看 11 份。全量 Attention 的打分和加权范围仍会随历史增长。<code>65÷11</code> 比的是两种做法送入模型的行数，不能拿来预测加速比。</p>
+</section>
+<section class="lesson observed" id="kv-size" data-title="一个 Token 要留多少字节？"><h2>一个 Token 要留多少字节？</h2>
+<p>把请求停在上表第 8 个输出这一轮。位置 8 的输入记作 <code>a8</code>，位置从 0 数起。即使 <code>a8</code> 的词表 ID 碰巧和第一个词相同，两次出现的位置和前文也不同，各自都要存一行。<a class="inline-source" href="execution.html">输入 Token 与 KV 的关系</a>写完这一行后，A 有 9 个有效位置。先把单头的宽度从手算的 2 换成 64，再假设有两层，每层都给每个位置存一条 K、一条 V。BF16 每个数占 2 B，单层每行 <code>2×64×2=256 B</code>，两层合计 <code>512 B</code>。9 个位置只有 <code>9×512=4608 B</code> 的有效数据。</p>
+<h3>头数一样，为什么 KV 大小差这么多？</h3>
+<p>现在固定 36 层、32 个查询头、K 和 V 各宽 128，仍用 BF16。一个 KV 头保存一对向量，一层一对占 <code>(128+128)×2=512 B</code>。如果 32 个查询头各用一对，36 层共 <code>36×32×512=589,824 B</code>。如果每 4 个查询头共用一对，只要保存 <code>32÷4=8</code> 对。查询仍各做各的打分。<a class="inline-source" href="https://arxiv.org/abs/2305.13245" target="_blank" rel="noopener">MHA、GQA 和 MQA 的分组方式</a></p>
+<div class="comparison-table"><table><thead><tr><th>同样 32 个 Q 头</th><th>每层每位置实际保留的内容</th><th>36 层每位置</th><th>4096 个位置</th></tr></thead><tbody>
+<tr><td>MHA</td><td>32 对 K、V</td><td>576 KiB</td><td>2304 MiB</td></tr>
+<tr><td>GQA，沿用 Qwen3-8B 的形状</td><td>8 对 K、V</td><td>144 KiB</td><td>576 MiB</td></tr>
+<tr><td>MQA</td><td>全部查询头共用 1 对 K、V</td><td>18 KiB</td><td>72 MiB</td></tr>
+<tr><td>稠密 MLA 教学对照</td><td>512 维压缩向量和 64 维共享 Key</td><td>40.5 KiB</td><td>162 MiB</td></tr>
+</tbody></table></div>
+<p>最后一行把缓存的内容也换了。每层只存 <code>512+64=576</code> 个数，跨 36 层就是 <code>576×2×36=41,472 B</code>。后面会手算查询头怎样在压缩空间打分。这里借了 DeepSeek-V3 的记录宽度，统一用 36 层比较，不能当成该模型的总量。四行都先算全模型一份有效数据，<code>1 KiB=1024 B</code>，<code>1 MiB=1024 KiB</code>。切换结构相当于换模型，部署时要用权重对应的结构。<a class="inline-source" href="https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json" target="_blank" rel="noopener">Qwen3-8B 配置</a> · <a class="inline-source" href="https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/config.json" target="_blank" rel="noopener">DeepSeek-V3 配置</a></p>
+<h3>分到四张卡，能直接除以四吗？</h3>
+<p>拿 GQA 这一行试算。张量并行（TP）把 8 个 KV 头分给 4 张卡，每卡负责 2 个头，也就存了 <code>576÷4=144 MiB</code>。改到 TP8，每卡 1 个头，占 72 MiB。再到 TP16，一张卡仍要存 1 个完整的 KV 头。同一个头有两张卡各存一份，单卡仍是 72 MiB，16 张卡合计却是 1152 MiB。</p>
+<p>这时可以在持有同一头的两张卡之间，按位置分历史。开启两路 Decode 上下文并行（DCP2），让一张留偶数位置，另一张留奇数位置。4096 行正好各分 2048 行，每卡有效数据降为 36 MiB，16 卡合计回到 576 MiB。查询也得交给相应的分片，两份局部结果最终要归并。后面可以<a class="inline-source" href="context-parallel.html#cp-merge">手算两份 Attention 怎样合起来</a>。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/model.py#L1650-L1670" target="_blank" rel="noopener">每卡 KV 头数</a> · <a class="inline-source" href="https://docs.vllm.ai/en/latest/serving/context_parallel_deployment/" target="_blank" rel="noopener">DCP 的分片与通信</a></p>
+</section>
+<section class="lesson observed" id="kv-experiments" data-title="两条请求读同一页，存几份、读几次？"><h2>两条请求读同一页，存几份、读几次？</h2>
+<p>回到两层的小模型。为了专门看这次跨页，把 A 已有的 8 个位置一次作为提示词送入，接下来仍输入 <code>a8</code>。这次让 B 晚一点来。两条请求前 4 个位置相同，其余不同。这里把每 4 个位置放在一起，称作一页，也叫一个块。每页有一个编号，每条请求都用自己的页表记录要去哪里读。假设 A 的第一页已经登记，B 可以接着使用。</p>
+<p>在实验室里，<code>T</code> 是这次 Decode 写完后的有效长度，提示词有 <code>T−1</code> 个位置。默认停在写完这一步。可以先退一步看“预留本轮位置”，再把相同前缀长度从 4 改成 3。再往前走一步，比较占用页容量和逻辑读量，哪个数变了？</p>
+<section class="kvl" id="kv-cache-lab" aria-labelledby="kvl-title">
+  <header class="kvl-head">
+    <h3 id="kvl-title">KV Cache 实验室</h3>
+    <span>教学推算 · 全量 Attention</span>
+  </header>
+  <div data-kvl-body hidden>
+    <div class="kvl-examples" role="group" aria-label="载入一组参数并查看写入结果">
+      <button type="button" data-example="shared">两条请求共享一页</button>
+      <button type="button" data-example="long">Qwen3-8B · 4096 行</button>
+      <button type="button" data-example="split">两卡分 9 行</button>
+    </div>
+    <details class="kvl-settings" open>
+      <summary>调整模型、长度和并发</summary>
+      <div class="kvl-controls">
+        <label>模型结构
+          <select name="model">
+            <option value="toy">小模型 · 2 层</option>
+            <option value="mha">MHA · 32 头</option>
+            <option value="gqa">GQA · Qwen3-8B</option>
+            <option value="mqa">MQA · 1 头</option>
+            <option value="mla">MLA · 512 + 64</option>
+          </select>
+        </label>
+        <label>写入后长度 T
+          <input type="number" name="length" min="2" max="131072" step="1" inputmode="numeric" required>
+        </label>
+        <label>并发请求数
+          <select name="requests">
+            <option>1</option><option>2</option><option>3</option><option>4</option>
+            <option>5</option><option>6</option><option>7</option><option>8</option>
+          </select>
+        </label>
+        <label>相同前缀长度
+          <input type="number" name="prefix" min="0" step="1" inputmode="numeric" required>
+        </label>
+        <label>每卡页长
+          <select name="block">
+            <option>4</option><option>8</option><option>16</option><option>32</option><option>64</option><option>128</option>
+          </select>
+        </label>
+        <label>KV 精度
+          <select name="bytes"><option value="2">BF16</option><option value="1">8 位载荷</option></select>
+        </label>
+        <label>TP 卡数<select name="tp"></select></label>
+        <label>DCP 分片数<select name="dcp"></select></label>
+      </div>
+    </details>
+    <div class="kvl-error" role="alert" hidden></div>
+    <p class="kvl-config" data-out="config"></p>
+    <div class="kvl-steps" data-step-controls hidden>
+      <div role="group" aria-label="控制请求进度">
+        <button type="button" data-first>回到开头</button>
+        <button type="button" data-step-prev>上一步</button>
+        <button type="button" data-step-play>播放</button>
+        <button type="button" data-step-next>下一步</button>
+      </div>
+      <select aria-label="跳到请求阶段" data-stage></select>
+      <input type="range" min="0" step="1" data-step-seek aria-label="请求进度">
+    </div>
+    <div class="kvl-event" role="status" aria-atomic="true" data-out="event"></div>
+    <div class="kvl-heading">
+      <label>查看卡号 <select name="rank"></select></label>
+      <span data-out="shard"></span>
+    </div>
+    <dl class="kvl-metrics">
+      <div><dt>每个本地位置</dt><dd data-out="local"></dd></div>
+      <div><dt>占用页容量</dt><dd data-out="capacity"></dd></div>
+      <div><dt>有效 KV</dt><dd data-out="payload"></dd></div>
+      <div><dt>Decode 逻辑读量</dt><dd data-out="read"></dd></div>
+    </dl>
+    <div class="kvl-meter" aria-hidden="true"></div>
+    <div class="kvl-legend" data-out="legend"></div>
+    <div class="kvl-heading">
+      <strong>物理页与引用</strong>
+      <span data-out="counts"></span>
+    </div>
+    <div class="kvl-map" data-out="map"></div>
+    <p class="kvl-summary" data-out="summary"></p>
+    <details class="kvl-math">
+      <summary>展开本卡算式和各卡明细</summary>
+      <p data-out="equation"></p>
+      <div class="kvl-table"><table>
+        <thead><tr><th>卡号</th><th>页容量</th><th>有效 KV</th><th>逻辑读量</th></tr></thead>
+        <tbody data-out="table"></tbody>
+      </table></div>
+    </details>
+  </div>
+  <noscript><p>交互需要 JavaScript。下文用同一组请求逐步复算。</p></noscript>
+  <p class="kvl-note">T 包含本轮新写的 1 行。页号为示例。每个查询对本卡可见的每份记录计一次，含当前行。只在读写这一步统计 Decode 逻辑读量。8 位只计数据，不含尺度、对齐或元数据。实际显存与 HBM 流量需另测。</p>
+</section>
+
+<h3>先看页 7，再算 A 和 B 的两张页表</h3>
+<p>A 先填满页 7、2，采样出 <code>a8</code>。B 到达时，拿到页 7 的引用，后四行自己算，放到页 10。两条请求现在合计占 3 页。轮到两条请求各自再输入一行时，都跨过了页边界。A 拿页 9，B 拿页 11。写入前已经占了 5 页，有效内容仍只有 3 页。</p>
+<div class="comparison-table"><table><thead><tr><th>按默认参数逐步走</th><th>A 的页表</th><th>B 的页表</th><th>页 7 的请求引用数</th><th>占用页数</th><th>有效 KV 行数，按物理位置去重</th></tr></thead><tbody>
+<tr><td>A 读完提示词</td><td>[7, 2]</td><td>尚未加入</td><td>1</td><td>2</td><td>8</td></tr>
+<tr><td>B 命中前 4 行，补算后 4 行</td><td>[7, 2]</td><td>[7, 10]</td><td>2</td><td>3</td><td>12</td></tr>
+<tr><td>为本轮各留一行</td><td>[7, 2, 9]</td><td>[7, 10, 11]</td><td>2</td><td>5</td><td>12</td></tr>
+<tr><td>两条都写完</td><td>[7, 2, 9]</td><td>[7, 10, 11]</td><td>2</td><td>5</td><td>14</td></tr>
+<tr><td>A 结束，相关操作已完成</td><td>已归还</td><td>[7, 10, 11]</td><td>1</td><td>3</td><td>9</td></tr>
+<tr><td>B 也安全归还</td><td>已归还</td><td>已归还</td><td>0</td><td>0</td><td>0</td></tr>
+</tbody></table></div>
+<p>写完时，5 页有 <code>5×4=20</code> 个位置。两层合计占用 <code>20×512=10,240 B</code>。实际保存了 <code>4+5+5=14</code> 行，共 <code>7168 B</code>。两张尾页各空 3 个位置，这 <code>6×512=3072 B</code> 现在还不能单独分给别人。A 的 Q 要看 9 行，B 的 Q 也要看 9 行。按每条查询对每个可见位置的 KV 计一次，合计 <code>2×9×512=9216 B</code>。同一份前缀参加了两次计算。算子怎样分块、片上能复用多少，还会影响实际的显存读取量。<a class="inline-source" href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener">FlashAttention 的分块与访存分析</a></p>
+<p>把前缀改成 3，按整页匹配就一页也没命中。B 需要多算前四行，多占一页，容量变成 <code>6×2048=12,288 B</code>。两个查询仍各看 9 行。最后让 X 来用页 7。引用归零时页上的旧内容还可能命中，等 X 确实要写别的内容时，这页才失去原来的用途。这里指定了 X 取到的页号，实际能否轮到页 7 取决于空闲队列。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L666-L805" target="_blank" rel="noopener">缓存块引用和复用</a></p>
+<p><strong>试一试。</strong> 保持每页 4 个位置。把相同前缀长度改为 8，先令 <code>T=9</code>，再令 <code>T=10</code>。同样有 8 个位置相同，B 能少算几行？</p>
+<details class="execution-source-details"><summary>核对为何只差一个位置，却能再命中一页</summary>
+<p><code>T=9</code> 时，提示词长 8。为了给下一词打分，仍要重算最后一个输入位置。可复用的上限为 <code>8−1=7</code>，向下取整到一页，实际命中 4 行。<code>T=10</code> 时，提示词长 9，上限变成 <code>9−1=8</code>，这次能命中两页。B 分别要算 <code>8−4=4</code> 行和 <code>9−8=1</code> 行。这里的两次减一分别扣掉本轮 Decode 的输入、提示词中需要重算的末行。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L284-L301" target="_blank" rel="noopener">查询上限</a></p>
+</details>
+<h3>选“两卡分 9 行”，为什么第二张卡也多占了一页？</h3>
+<p>两卡各有一个本地 KV 头。每页各放 4 行，两张卡的同号页合起来覆盖 8 个位置。第一个页号 7 下，卡 0 放 <code>0、2、4、6</code>，卡 1 放 <code>1、3、5、7</code>。位置 8 接着归卡 0，写在第二个页号 2 的开头。卡 1 上对应页还没写过。切换卡号能看到两边都是 2 页，各占 <code>2×4×512=4096 B</code>，有效数据却分别是 <code>5×512=2560 B</code> 和 <code>4×512=2048 B</code>。把 T 加到 10，卡 1 才会写位置 9。再切回 DCP1，两卡就各留一份完整的历史。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L101-L110" target="_blank" rel="noopener">虚拟块的管理粒度</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/ops/triton/v2/block_table/compute_slot_mappings.py#L73-L113" target="_blank" rel="noopener">按位置轮换的写入内核</a></p>
+<details class="execution-source-details"><summary>实验室的适用范围和通用算式</summary>
+<p>只模拟一个全量 Attention 缓存组，原来这批请求等长，各层分别存一份数据。后来的请求依次复用 A 已算好的整页前缀，未模拟并发冷启动、页内命中和跨机传输。每卡本地页长为 <code>b</code>，DCP 分片数为 <code>C</code>，每写一行换一张卡。一个页号在组内各卡合计覆盖 <code>b×C</code> 行，称作一个虚拟块。每个复制组都按同样规则分片。实验室只列出在同一 KV 头的副本内分片、能整除的组合。实验室可以超出模型原生的上下文长度做容量估算。实际能否部署还取决于模型、硬件和后端。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/model.py#L1565-L1595" target="_blank" rel="noopener">普通 GQA/MQA 的分片限制</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L749-L788" target="_blank" rel="noopener">整块查找</a></p>
+<p>设并发 <code>N</code>，相同前缀长度 <code>P</code>。在第 4 步，每条请求有 <code>ceil(T÷(b×C))</code> 个页号。可共用的页数为 <code>S=floor(min(P,T−2)÷(b×C))</code>，共占 <code>N×ceil(T÷(b×C))−(N−1)×S</code> 个页号。只有一条请求时直接计它自己的页。组内第 <code>i</code> 张卡分到 <code>floor(T÷C)</code> 行，如果 <code>i&lt;T%C</code> 再多一行。设这个行数是 <code>R</code>，这张卡按物理位置存 <code>N×R−(N−1)×S×b</code> 行，按查询读 <code>N×R</code> 行。</p>
+<p>切换“Qwen3-8B · 4096 行”后只改 T 到 4097。原来每卡的 256 页恰好写满，再多 1 行就得拿第 257 页，占用多 <code>16×36 KiB=576 KiB</code>，有效内容只多 36 KiB。8 位选项将每个数按 1 B 估算，真实缓存还要看各段是否都量化、尺度放在哪里、每页怎样对齐。下文的稀疏 MLA 有一个 656 B 的反例。</p>
+</details>
+<blockquote class="chapter-scope"><p>下文沿 ModelRunnerV2 追到实现。上游入口为 <code>vllm/v1/worker/gpu/model_runner.py</code>，Ascend 入口为 <code>worker/v2/model_runner.py</code>。<code>attention_v1.py</code>、<code>mla_v1.py</code>、<code>sfa_v1.py</code> 是这条路径会调用的后端文件名。请求 A 继续沿单卡、每页 4 个位置、无投机的教学算例走。模型形状按各自来源核对。A5 数据沿用原实验记录的配置，本章没有据此新增 V2 实测结论。</p></blockquote>
+</section>
 <section class="lesson observed" id="kv-cache-layouts-1" data-title="启动时怎样建立页池并选择 Attention 后端？"><h2>启动时怎样建立页池并选择 Attention 后端？</h2>
 <p>服务启动时，先确定每层需要保存什么、每页要占多少字节，才能知道显存里能放多少页。每层用 <code>KVCacheSpec</code> 描述这些要求：普通 Attention 需要 K/V，MLA 需要压缩向量，Indexer、压缩器和递归层也各有自己的缓存。后层若明确共享前层的 KV，就不再重复申请。Ascend V2 汇总这些规格，再交给 EngineCore 制定分配方案。 <a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/worker/v2/attn_utils.py#L215-L333" target="_blank" rel="noopener">Ascend 规格收集</a></p>
 <p>EngineCore 根据各 Worker 的缓存规格、兼容布局、内存测算和并行配置，生成 <code>KVCacheConfig</code>。它规定缓存分成哪些组、能分配多少物理页、底层存储怎样安排。Scheduler 用这份配置管理页号，Worker 分配设备内存，然后才编译和预热模型。</p>
-<p>把 A 的两页换算成字节。假设模型只有两层普通 Attention，单卡每层只存一个 KV head，即每个位置各有一串 K 和一串 V。每串有 64 个数，每个 BF16 数占 2 B，暂不计额外对齐和元数据。一个位置在一层占 <code>2×64×2=256 B</code>，两层占 <code>2×256=512 B</code>。一层的一页占 <code>4×256=1024 B</code>。给 A 分一个页号，两层都要有对应的空间，合计 <code>2×1024=2048 B</code>。</p>
+<p>把实验室切回“两条请求共享一页”，先只看 A。单卡每层一个 KV 头，头宽 64，BF16。暂不计额外对齐和元数据。一层的一页占 <code>4×256=1024 B</code>。给 A 分一个页号，两层都要有对应的空间，合计 <code>2×1024=2048 B</code>。</p>
 <div class="comparison-table"><table><thead><tr><th>A 到了哪一步</th><th>已占用的页容量（两层合计）</th><th>有效 KV（两层合计）</th></tr></thead><tbody>
 <tr><td>已采样 <code>a8</code>，还没申请新页</td><td><code>2×2048=4096 B</code></td><td><code>8×512=4096 B</code></td></tr>
 <tr><td>申请到页 9，还没算 <code>a8</code></td><td><code>3×2048=6144 B</code></td><td>仍是 4096 B</td></tr>
@@ -41,6 +202,10 @@
 <section class="lesson observed" id="kv-cache-layouts-2" data-title="一条请求怎样取得、保留和归还 KV 页？"><h2>一条请求怎样取得、保留和归还 KV 页？</h2>
 <p>Scheduler 管理每条请求算到了哪里，以及它使用哪些物理页。具体的分配和引用由 <code>KVCacheManager</code> 与 <code>BlockPool</code> 管理。Worker 保存这些页号对应的设备页表和实际 KV 数据。两边每轮交换进度与页号，不需要把整份历史 KV 重新传一遍。</p>
 <figure class="diagram-figure technical-figure"><a class="diagram-expand" href="assets/kv-v2-lifecycle.svg?rev=2018cca6" target="_blank" rel="noopener" title="打开完整矢量图源（SVG）"><img width="960" height="970" src="assets/kv-v2-lifecycle.svg?rev=2018cca6" alt="启动时建立页池；每轮先分配页、准备页表和写入位置，再读写 KV；请求结束后解除引用，相关操作完成后才能复用页。" loading="lazy"></a><figcaption>启动时建立页池；每轮先分配页、准备页表和写入位置，再读写 KV；请求结束后解除引用，相关操作完成后才能复用页。<em>矢量图源（SVG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure>
+<h3>最后四个词相同，能不能只复用第二页？</h3>
+<p>A 的两个页面依次存了位置 0～3 和 4～7。B 若只改位置 1，第二页的四个词表 ID 仍和 A 相同，但它们能看到的前文变了。即使是同一个词，位置和上下文也可能改变它在后续层的 K、V。用第二页自己的四个 ID 查缓存，就有可能把 A 的计算结果用到 B 上。</p>
+<p><code>hash_block_tokens()</code> 用前一块的哈希值、本块的 Token ID 和附加键一起计算本块的键。记作 <code>h₀=hash(起点, 位置0～3, 附加键)</code>，<code>h₁=hash(h₀, 位置4～7, 附加键)</code>。B 改了位置 1，第一块的键变了，第二块的输入也跟着变。只改位置 5，第一块仍有机会命中。使用 LoRA、多模态输入或指定了缓存隔离用的 <code>cache_salt</code> 时，还要核对参与哈希的附加信息。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_utils.py#L625-L725" target="_blank" rel="noopener">附加信息与块哈希</a> · <a class="inline-source" href="https://docs.vllm.ai/en/latest/design/prefix_caching/" target="_blank" rel="noopener">前缀缓存的隔离与查找</a></p>
+<h3>命中了半页，剩下的地方归谁写？</h3>
 <p>新请求先查前缀缓存。如果已有相同前缀的 KV，就取得这些页的引用，只计算剩余输入。所有相关缓存组必须能从同一个位置继续。即使 Prompt 全部相同，为生成 logits 仍要重算末尾输入，所以可复用长度最多到 <code>request.num_tokens−1</code>。查询结果还要按当前配置的匹配粒度向下取整，支持细粒度匹配的缓存组可以命中到一页中间。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L264-L315" target="_blank" rel="noopener">前缀查询上限</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L766-L828" target="_blank" rel="noopener">普通 Attention 的整页与页内查找</a></p>
 <p>确定可复用部分后，管理器释放已经不再需要的历史页，检查剩余容量，再引用命中页、追加新页。空间不够就无法安排这次计算。投机解码可能额外预留候选 Token 的空间，预留空间里并不一定已有有效 KV。源码中的查询和分配入口分别是 <code>get_computed_blocks()</code> 和 <code>allocate_slots()</code>。 <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L278-L325" target="_blank" rel="noopener">前缀查询</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L550-L618" target="_blank" rel="noopener">追加与有效范围</a></p>
 <p>已有请求保留仍需要的页，跨过页边界时才追加页号。新请求第一次进入 Worker 时收到完整页表，已有请求通常只收到新增页号。调度结果还可以要求 Worker 清零新页，或先把共享页复制到私有页再写。后一种处理叫写时复制（copy-on-write）。</p>
@@ -54,9 +219,11 @@
 <p><code>prepare_attn()</code> 按 <code>idx_mapping</code> 收集各组页表，并由 <code>positions</code> 和请求边界计算各组 <code>slot_mapping</code>。Ascend 的 <code>build_attn_metadata()</code> 把页表、KV 写入位置和长度交给对应 builder，最后按层名提供给前向。后端通过 <code>uses_slot_mapping</code> 声明是否使用普通 Token 的写入方式。</p>
 <p><a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1556-L1574" target="_blank" rel="noopener">V2 页表与 slot_mapping</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L629-L650" target="_blank" rel="noopener">各组是否使用 slot_mapping</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/worker/v2/attn_utils.py#L557-L670" target="_blank" rel="noopener">Ascend metadata 分发</a></p>
 </details>
+<h3>归还之后，谁还能读这页？</h3>
 <p>页不够时，调度器可能暂停一条正在运行的请求，把它放回等待队列，腾出空间让其他请求继续。调度器解除这条请求对页的引用，把它的计算进度清零。恢复执行时，再查前缀缓存，补算缺失部分。正常完成和取消也会解除请求引用。</p>
+<p>假设 A 刚写完 <code>a8</code> 并采样出 <code>a9</code>，此时被抢占，没有其他在途操作。请求保留 10 个 ID，调度进度 <code>num_computed_tokens</code> 回到 0。重新排上时，假设原来的页 2 已被覆盖且没有其他副本，页 7 仍由 B 引用。按整页匹配只能从头命中 4 行，恢复时要把位置 4～9 共 6 行送进模型。其中 4～8 是重算，第 9 行是首次输入。若两张完整页都还在，就只需输入位置 8、9。抢占后要补算多少，得等恢复时查完才知道。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L1571-L1615" target="_blank" rel="noopener">重排队和进度重置</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L777-L796" target="_blank" rel="noopener">从头查找连续命中</a></p>
 <p>归还前仍要确认没有未完成的设备操作或 KV 传输继续使用这些页。源码用延迟归还队列处理这种情况，避免其他请求过早覆盖数据。抢占入口为 <code>_preempt_request()</code>。 <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L1571-L1617" target="_blank" rel="noopener">抢占</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2727-L2777" target="_blank" rel="noopener">完成与延迟归还</a></p>
-<p>一页没有请求继续引用时，<code>ref_cnt</code> 变为 0，进入可复用队列。数据不必立即擦除：若它仍带着前缀 hash，下一条请求还可能命中它；此时 <code>touch()</code> 把页从空闲队列取出，并增加引用。只有真正把这一页分给新数据时，才移除旧 hash。</p>
+<p>一页没有请求继续引用时，<code>ref_cnt</code> 变为 0，进入可复用队列。数据不必立即擦除：若它仍带着前缀 hash，下一条请求还可能命中它；此时 <code>touch()</code> 把页从空闲队列取出，并增加引用。在正常复用路径上，把这一页分给新数据时才移除旧 hash。显式驱逐也能使登记提前失效。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L806-L833" target="_blank" rel="noopener">单独驱逐缓存登记</a></p>
 <p>因此，即使请求已经结束，其他请求仍可能命中它留下的前缀。一旦物理页被分配给新数据，旧前缀就不能再通过这一页命中。滑窗回收也要等相关计算真正完成，不能只看调度器已经安排到的位置。 <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L752-L805" target="_blank" rel="noopener">引用与空闲队列</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L666-L713" target="_blank" rel="noopener">复用时驱逐</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L550-L559" target="_blank" rel="noopener">滑窗安全边界</a></p>
 <a id="kv-duplicate-prefix"></a>
 <p>如果 R 和 S 同时在算相同的前四个位置，最后会共用一份 KV 吗？沿用每页 4 个位置，改为整页匹配，只看一个普通 Attention 组。设两条请求先各自只算了头三个位置，尚无可共享的整页，R 用页 7，S 用页 2。已有请求接着各算相同的第四个位置，两页都写满后，都用同一个前缀键 h 登记。这个版本保留两个已发出的页号，索引可记成 <code>h → {7, 2}</code>。R 的第四个位置仍在 <code>7×4+3=31</code>，S 的在 <code>2×4+3=11</code>。页内容相同，两个块都占空间。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L35-L71" target="_blank" rel="noopener">同一个前缀键为什么能对应多个物理块</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L85-L99" target="_blank" rel="noopener">登记第二个块号</a></p>
@@ -64,7 +231,8 @@
 <p>假设先登记 7，再登记 2。两条请求结束，且已无设备操作持有引用，两页的引用数都降到 0。现在只改接下来事件的顺序。若第三条请求 T 带同一前缀、再加一个新输入到达，查 h 会先取到页 7。<code>touch()</code> 把它移出空闲队列，页 7、2 的引用数变成 <code>[1,0]</code>；T 可从位置 4 开始算。如果在 T 查询前，池子已从空闲队列取走页 7 给其他数据，则 h 下面只删掉 7，T 仍可命中页 2，引用数从 0 变 1。只有两个副本都被移除、也没有其他匹配块时，T 才要从位置 0 开始。要判断一次回收是否令前缀丢失，就要查清回收的是哪一页，同一个前缀键下还剩哪些物理页。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L101-L131" target="_blank" rel="noopener">按块号删除前缀键下的一条记录</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L752-L805" target="_blank" rel="noopener">命中与解除请求引用</a></p>
 </section>
 <section class="lesson observed" id="kv-cache-layouts-3" data-title="请求 A 写满两页后，怎样分配和使用第三页？"><h2>请求 A 写满两页后，怎样分配和使用第三页？</h2>
-<p>分页的作用是让请求按需增长，而不必为增长搬动整段历史。假设每页容纳 4 个 Token，A 的前八个 Token 已经占满物理页 7、2。本轮计算位置 8 时，再分配物理页 9，原来的两页保持不动。于是 A 的页表是 <code>[7,2,9]</code>。这里使用缩小的页大小，便于把所有位置画出来。 <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L776-L788" target="_blank" rel="noopener">调度器调用 allocate_slots</a></p>
+<p>假设给 A 预留了一段连续空间，正好能放 8 行，后面紧挨着 B。现在要放第 9 行，别处即使还空着 4 行，也没法直接接到原来那段末尾。可以一开始就按 32 行预留，但若 A 只写了 9 行就结束，余下 23 行一直空着。改成按 4 行一页分配，9 行只占 3 页，页尾留下 3 个暂时用不上的位置。这种空隙叫页内碎片。代价是要保留页表，读写时先查页号。<a class="inline-source" href="https://arxiv.org/abs/2309.06180" target="_blank" rel="noopener">PagedAttention 的连续分配与分页对照</a></p>
+<p>A 的前八个 Token 已经占满物理页 7、2。本轮计算位置 8 时，再分配物理页 9，原来的两页保持不动。于是 A 的页表是 <code>[7,2,9]</code>。这里使用缩小的页大小，便于把所有位置画出来。 <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L776-L788" target="_blank" rel="noopener">调度器调用 allocate_slots</a></p>
 <div class="comparison-table"><table><thead><tr><th>A 的请求内位置</th><th>页表下标</th><th>页表中的物理页号</th><th>本轮写入后有效的页内偏移</th></tr></thead><tbody>
 <tr><td>0～3</td><td>0</td><td>7</td><td>0～3</td></tr>
 <tr><td>4～7</td><td>1</td><td>2</td><td>0～3</td></tr>
@@ -77,7 +245,7 @@
 slot_mapping = 物理页号 × block_size + 页内偏移 = 9 × 4 + 0 = 36</code></pre>
 <p>如果这轮 A 排在批里的第二条，写入位置会跟着变吗？看单卡 GPU 上的 ModelRunnerV2 怎样准备输入。假设 Worker 长期保存的请求状态里，A 在第 3 行，B 在第 1 行。这轮给 A 的增量字段是 <code>new_block_ids=([9],)</code>，外层元组对应一个缓存组。<code>update_requests()</code> 先按 A 的请求 ID 找到状态行 3，把 9 追加到已有的 <code>[7,2]</code>。本轮按 <code>[B,A]</code> 排列时，Runner 会生成 <code>idx_mapping=[1,3]</code>。<code>prepare_attn()</code> 按这张映射取出两张请求页表，再用本轮各 Token 在请求里的位置算出 KV 的写入位置。A 在本批的第 1 行，它的请求状态在第 3 行，位置 8 的 KV 要写到页 9，对应的 slot 仍是 36。下轮若改成 <code>[A,B]</code>，批内行号会变为 0，已写的 KV 仍能按 A 的页表找到。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1236-L1248" target="_blank" rel="noopener">按请求 ID 追加页号</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1289-L1303" target="_blank" rel="noopener">批内顺序映射</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1556-L1574" target="_blank" rel="noopener">返回本轮页表和 KV 写入位置</a></p>
 <p>这样得到的 36 是按 Token 位置计数的索引，其中已经包含物理页号和页内偏移。算子再结合当前层的布局和步幅，计算实际字节地址。本例的管理器和算子都使用每页 4 个 Token。 <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/block_table.py#L308-L353" target="_blank" rel="noopener">GPU KV 写入位置计算</a></p>
-<p>下面的播放器先盯住一层。沿用开头的两层模型，这一层每个位置 256 B，一页 1024 B。到第 2 步「分配物理页 9」时，已分给 A 的容量从 2048 B 变成 3072 B，但有效 KV 仍只有 2048 B。到第 3 步写完 <code>a8</code>，有效 KV 才增到 2304 B。开头的表把两层加在了一起，这里的容量只算图中这一层。</p>
+<p>下面的播放器先盯住一层。沿用实验室的两层模型，这一层每个位置 256 B，一页 1024 B。到第 2 步「分配物理页 9」时，已分给 A 的容量从 2048 B 变成 3072 B，但有效 KV 仍只有 2048 B。到第 3 步写完 <code>a8</code>，有效 KV 才增到 2304 B。启动时的容量表把两层加在了一起，这里的容量只算图中这一层。</p>
 <section class="kv-decode-player" id="kv-decode-player" aria-labelledby="kv-decode-title">
   <div data-region="interactive" hidden>
     <header class="kv-decode-heading">
@@ -184,6 +352,7 @@ BLHNC  (b×L+l)×16+12 = (1×2+1)×16+12 = 60</code></pre>
 <p>围绕同一套 hybrid KV 描述符，主线已合入按物理布局重建共享关系、校验地址和步幅的改动。上述按完整块步幅注册的补丁是另一条 PR，作者报告原出错块在补丁上已传输成功，该补丁仍在审查。定位此类故障时，要同时拿到连接器注册的基址与长度、实际块步幅、出错块号和本次传输长度。只对着张量形状算字节，漏掉的正是块与块之间那段空间。<a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/pull/16086" target="_blank" rel="noopener">描述符与地址重建</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/issues/16632" target="_blank" rel="noopener">物理分配与逻辑视图的注册问题</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/pull/16129" target="_blank" rel="noopener">跨度补丁验证</a></p>
 </section>
 <section class="lesson observed" id="kv-cache-layouts-7" data-title="GQA 的 K/V 投影、缓存视图与写入"><h2>GQA 的 K/V 投影、缓存视图与写入</h2>
+<p>同样查到物理页 9，里面放什么由这一层决定。普通 Attention 存 K、V，MLA 存压缩向量和模型需要的 Key，稀疏层还可能为选择历史位置另存一份索引。遇到 Mamba 或 KDA，要找的是能从上一次计算接着往下算的状态。下面从普通 GQA 开始，逐一追到各自的缓存视图。</p>
 <p>执行一次分页 Attention 时，QKV 投影先生成当前 token 的 Q、K、V。写入算子用 <code>slot_mapping</code> 把 K/V 写入本层的目标页。Attention 拿当前 Q、块表和有效长度，从同一份缓存读历史。MHA 每个 Q head 对应一个 KV head，GQA 一组 Q heads 共用一个 KV head，MQA 全部 Q heads 共用一个 KV head。因此每层、每位置、每 rank 的有效载荷是 <code>H×(D_k×K元素字节+D_v×V元素字节)</code>，其中 <code>H</code> 取本地 KV heads。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/ced6857a/vllm/v1/attention/backends/flash_attn.py#L1438-L1470" target="_blank" rel="noopener">FlashAttention 写入入口</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/ced6857a/vllm/config/model.py#L1530-L1550" target="_blank" rel="noopener">每 rank KV heads</a></p>
 <p>用 Qwen3-8B、TP4、BF16 作例子：模型有 36 层，每层 32 个 Q heads、8 个 KV heads，头宽 128。每个 rank 分到 8 个 Q heads 和 2 个 KV heads。本轮输入 5 个 Token 时，Q 为 <code>[5,8,128]</code>，新 K、V 各为 <code>[5,2,128]</code>。</p>
 <pre class="source-code"><code>每层每个历史 Token 的 KV = 2 个 KV heads × (128 个 K 元素 + 128 个 V 元素) × 2 B
@@ -396,5 +565,45 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B \
             &quot;bytes_per_elem&quot;, element_bytes,
         )</code></pre>
 <p>普通全量 Attention 的一次读取可以用块表和有效长度复算。稀疏路径还要查 TopK 产出的编号属于原始位置、压缩记录还是设备缓存位置。主 KV 卸载到 Host 后，还要定位选中历史位置在 Host 的源地址，以及将要放入的设备缓存位置，再把数据搬到算子可读的位置。<a class="inline-source" href="sparse-offload.html">稀疏 KV 卸载与 HiSparse</a></p>
-</section><nav class="chapter-next" aria-label="继续阅读"><a href="index.html#downloads">← 按问题选章节</a><a href="sparse-offload.html">继续：稀疏 KV 卸载与 HiSparse →</a></nav><a class="download-source" href="technical-wiki-source.zip" download>下载全部 Markdown 与图源（SVG / PNG） ↓</a></article><aside class="page-toc"><span>本章目录</span><a href="#kv-decode-player">跟着一个位置查 KV 地址</a><a href="#kv-cache-layouts-1">启动时怎样建立页池并选择 Attention 后端？</a><a href="#kv-cache-layouts-2">一条请求怎样取得、保留和归还 KV 页？</a><a href="#kv-cache-layouts-3">请求 A 写满两页后，怎样分配和使用第三页？</a><a href="#kv-cache-layouts-4">为什么多层可以共用一张页表？</a><a href="#kv-cache-layouts-5">管理器和算子的页大小为什么可能不同？</a><a href="#kv-cache-layouts-6">同一张页表，BLHNC 和 LBHNC 怎样寻址？</a><a href="#kv-cache-layouts-7">GQA 的 K/V 投影、缓存视图与写入</a><a href="#kv-cache-layouts-8">MLA 的 576 维记录怎样供多个 Q heads 使用？</a><a href="#kv-cache-layouts-9">稀疏 MLA 的 Indexer 与主缓存寻址</a><a href="#kv-cache-layouts-10">压缩 DSA 的页覆盖范围和物理布局</a><a href="#kv-cache-layouts-11">Mamba、GDN 和 KDA 下一轮要用哪些状态？</a><a href="#kv-cache-layouts-12">Paged Attention 读取请求 A 的三页 KV</a></aside></div></main></div>
+</section>
+<section class="lesson observed" id="kv-optimizations" data-title="一条请求用了好几种优化，分别省在哪儿？"><h2>一条请求用了好几种优化，分别省在哪儿？</h2>
+<p>回到 <a class="inline-source" href="#kv-cache-lab">KV Cache 实验室</a>，选“Qwen3-8B · 4096 行”，把并发改成 2。先用 Qwen3-8B 的 GQA 形状、TP4、BF16，每卡每个位置 36 KiB，每页 16 个位置。A 在一张卡上正好写满 256 页。B 稍后到达，前 2048 个位置和 A 相同。先把相同前缀设为 0，模拟不复用，停在第 4 步。然后改成 2048，看看哪一项变了。</p>
+<h3>一边共享，一边量化，能把两个比例直接相乘吗？</h3>
+<p>只分页、不共享时，一张卡上 A 和 B 各占 256 页，合计 <code>512×16×36 KiB=288 MiB</code>。分页让它们可以边算边要页。这次长度刚好整除，页内没有空位。若增至 4097，每条都得加 1 页，却只用掉新页的第一个位置。把页长改小能减小这次多留的空间，代价是同样长的历史需要更多页表项，算子也得支持这种页长。</p>
+<p>允许本地前缀复用后，B 从 A 借到 <code>2048÷16=128</code> 页。B 的提示词长 4095，只需新算 <code>4095−2048=2047</code> 个位置。两条写完这轮后共占 <code>256+256−128=384</code> 页，容量为 216 MiB。两行 Q 仍各看 4096 个位置，按实验室的口径，逻辑读量仍是 288 MiB。只有前缀已经算好并且仍可找到时，B 才能省下这段 Prefill。<a class="inline-source" href="https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/" target="_blank" rel="noopener">前缀缓存的收益范围</a></p>
+<p>再假设 K、V 的所有元素都从 2 B 降为 1 B，页数不变。仅数据部分的容量就从 216 MiB 变成 108 MiB，逻辑读量从 288 MiB 变成 144 MiB。这个例子里可以用 <code>288×(384÷512)×(1÷2)</code> 算占用，因为前一个比例改变的是页数，后一个改变的是每页字节。拿这个式子算读量，就把两个查询都要用的前缀少算了一次。</p>
+<p>如果只量化部分内容，连每页减半也不成立。前面 DeepSeek-V3.2 的一种缓存格式把 512 维 latent 从 1024 B 减到 512 B，64 维 RoPE Key 仍占 128 B，再加 16 B 尺度，得 <code>512+128+16=656 B</code>。原先的 1152 B 减半只有 576 B，少算了 80 B。部署时先核对 <code>--kv-cache-dtype</code>、尺度来源、写入和读取算子，再检查输出质量。不同后端可以在不同阶段做量化或还原。<a class="inline-source" href="https://docs.vllm.ai/en/latest/features/quantization/quantized_kvcache/" target="_blank" rel="noopener">量化策略和尺度</a> · <a class="inline-source" href="kv-cache-layouts.html#kv-cache-layouts-9">稀疏 MLA 的记录格式</a></p>
+<h3>都想少读历史，滑窗、稀疏和卸载能省同一份空间吗？</h3>
+<p>固定 A 当前查询位于 4095。全量 GQA 看 0～4095。若模型有一层只看最近 128 个位置，含当前行，它直接可见的范围就是 <code>4095−128+1=3968</code> 到 4095。早于 3968 的位置不会再进入这个滑窗层后续查询的窗口。等仍在用它们的计算完成，管理器才有机会收回对应的旧页。如果别的层仍做全量 Attention，还要为那些层保留完整历史。<a class="inline-source" href="https://arxiv.org/abs/2310.06825" target="_blank" rel="noopener">滑窗 Attention</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L548-L559" target="_blank" rel="noopener">按已完成进度回收</a></p>
+<p>换成 DeepSeek-V3.2 的稀疏 MLA 层。假设从 4096 个可见位置选出 2048 个不同位置，主缓存每行 1152 B。单层单份主 KV 共 <code>4096×1152=4.5 MiB</code>，这次主 Attention 用到 <code>2048×1152=2.25 MiB</code>。位置 13 这轮没选上，下轮仍可能选中它。还要保留主 KV，另算 Indexer 的存储和打分。与此不同，前面 C4 的压缩器把 4096 个原始位置变成 <code>4096÷4=1024</code> 条压缩记录，选 1 条的含义也变了。两种结构都要另外核对模型质量和算子代价。<a class="inline-source" href="https://huggingface.co/deepseek-ai/DeepSeek-V3.2/blob/main/inference/model.py#L435" target="_blank" rel="noopener">Indexer 计算与选择</a> · <a class="inline-source" href="kv-cache-layouts.html#kv-cache-layouts-10">C4 的记录地址</a></p>
+<p>如果完整主 KV 放在主机，卡上只留一部分，情况又变了。假设上面 2048 行中有 1536 行已在卡上，少的 <code>2048−1536=512</code> 行各搬一次，单层需要补回 <code>512×1152=576 KiB</code> 的数据。主 Attention 仍用 2048 行。只有回填完成，缺的行才可读。这个手算忽略传输粒度和额外复制。实际执行要跟踪索引、驻留位置、复制完成和消费事件。<a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/528276dc/vllm_ascend/attention/sfa_kv_offload.py#L383-L448" target="_blank" rel="noopener">初版稀疏回填入口</a> · <a class="inline-source" href="sparse-offload.html#offload-lab">切换命中条件追踪位置 13</a></p>
+<h3>前缀在另一台机器上，P 和 D 各要搬多少？</h3>
+<p>回到 B 的前 2048 个位置。先问另一个实例有没有相同的前缀，再问当前请求的 Decode 由谁继续。这两个问题各自都可能触发一次传输。</p>
+<p>假设本地已经命中前 1024 行，另一个实例通过共享池发布了前 2048 行，格式和分片一致。按上面的 GQA 形状，本卡只缺后半段 <code>(2048−1024)×36 KiB=36 MiB</code>。共享池让本地少算 1024 行，但要查键、分配目标页、取回数据。如果本地自己算完这 1024 行更早，远端命中也可能让首字来得更晚。<a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L247-L325" target="_blank" rel="noopener">池化命中与本地差额</a> · <a class="inline-source" href="kv-pooling.html#pool-routing">比较排队、取回与重算</a></p>
+<p>如果 Prefill 和 Decode 分属 P、D 两个实例，P 算完 B 的剩余输入后，D 还得取得继续执行所需的状态。假设 D 完全没命中，交接整段 4095 行提示词，按整页传且仍是同一 TP4 分片，单卡一侧要传 <code>ceil(4095÷16)×16×36 KiB=144 MiB</code>。P 从池里补了 36 MiB，D 从 P 收到 144 MiB，二者的接收方和范围都不同。PD 分离可以分别给两个阶段配资源，也会占用两端的页和传输带宽。要看 D 最早能在哪一轮读，得查目标页何时就绪。<a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1000-L1059" target="_blank" rel="noopener">整页传输的地址与长度</a> · <a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/blob/0c99d3fc/docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L245-L251" target="_blank" rel="noopener">双连接器分工</a></p>
+<p>DCP 还会改变同一行归哪张卡，传输双方必须对齐页号对应的逻辑范围、头分片和页内布局。上面两段算的是相同分片的教学对照。跨不同 TP 布局时，先按接收方需要的头重排，再算每段字节。<a class="inline-source" href="pd-disaggregation.html">P/D 不同 TP 如何交接</a> · <a class="inline-source" href="context-parallel.html">DCP 分片与通信</a></p>
+</section>
+<section class="lesson observed" id="kv-diagnosis" data-title="KV 出了问题，先查哪一段？"><h2>KV 出了问题，先查哪一段？</h2>
+<h3>监控里还有空闲显存，为什么请求进不来？</h3>
+<p>回到小模型。A 和 B 都刚写满第二页，下一轮各要 1 页。如果这个缓存组只有 1 个可用页号，就无法同时追加。即使设备监控显示还有空闲显存，Worker 启动时划定的页池也不会因此自动多出一个页号。</p>
+<p>在 <code>allocate_slots()</code> 检查分配的分支，先拿到管理器算出的 <code>num_blocks_to_allocate</code>。源码会从空闲块数里扣除要给其他在途序列保留的 <code>reserved_blocks</code>，还可能给新入队请求留出 <code>watermark_blocks</code>。例如空闲 3 页，保留 1 页，这次要分配 2 页，水位要求另留 1 页。可用 <code>3−1=2</code>，需要 <code>2+1=3</code>，分配返回 <code>None</code>。实际服务还要区分根本没轮到调度、Token 预算用尽和分配失败。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L561-L596" target="_blank" rel="noopener">分配与水位检查</a> · <a class="inline-source" href="serving-capacity.html">从页池算服务容量</a></p>
+<h3>前缀命中率很高，为什么首字没变快？</h3>
+<p>看发出请求到客户端见到第一个有效内容之间的时间（TTFT）。用同一条 B 做冷、热对照，记下实际送进模型的 ID、命中位置数、真正执行的 Prefill 行数和排队时长。单看“命中”两个字，复用 4 行和复用 2048 行都会被算作一次。若统计按 Token 加权，还要检查长请求是否贡献了大多数命中。</p>
+<p>假设只比较上面共享池的两条路径。本地已经有 1024 行时，从第 1024 行开始算，还是等取回后从第 2048 行开始算？沿同一请求对齐排队结束、目的页可读、余下 Prefill 完成、首个 ID 采样和首段内容发出。先看哪条路径更早完成 Prefill，再看差异能否传到客户端。只知道前缀匹配了多长，回答不了后一个问题。<a class="inline-source" href="sampling-output.html#sampling-stream">从 ID 到首段内容</a></p>
+<h3>KV 已经量化，为什么吞吐没变？长上下文慢在哪里？</h3>
+<p>先关闭逐行调试输出。对照同一批请求，记录量化前后真正生效的 KV 格式、每页步幅、页池总字节和可用页数。若固定的是池预算，页变小后可能只是能分配更多页。若原来就没有请求在等页，增加容量并不会让这一批里的请求自动多起来。要验证吞吐，先核对输出质量，再在相同输入和负载下重复测量。</p>
+<p>接着把 A 的历史从 4096 行改为 8192 行，保持单行 Decode、相同模型和并发。在前面的 GQA、TP4、BF16 下，单卡单请求的逻辑读量从 144 MiB 增到 288 MiB。要验证这些字节是否拖慢了整轮，可以先在短、长两组各自做一次同条件的量化开关对照。这样既能看历史长度的影响，也能单独看换格式的影响。</p>
+<div class="comparison-table"><table><thead><tr><th>要验证的猜想</th><th>在同轮 Trace 和计数器里找什么</th><th>还要核对什么</th></tr></thead><tbody>
+<tr><td>读历史占用更多时间</td><td>用有效长度和页表锁定对应 Attention，比较实际访存字节、带宽和算子区间</td><td>分块、缓存复用、算子分支有没有变化。拿不到访存计数时，只报告逻辑读量与耗时</td></tr>
+<tr><td>格式转换抵消了部分收益</td><td>追写缓存、尺度读写、独立转换及 Attention 完成事件</td><td>融合算子没有内部轨道时保留整个区间，不能从总耗时拆出转换时间</td></tr>
+<tr><td>分片通信或回填影响下一步</td><td>对照多个 rank 的计算、通信、拷贝，以及消费者实际等待的事件</td><td>核对同一轮的发送与接收。时钟未校准时各用本地起点，不能凭空白判定对端慢</td></tr>
+<tr><td>省下的时间没有传到服务端输出</td><td>从最后一层追到采样、下一轮提交和客户端内容事件</td><td>对照整轮时间、吞吐、TTFT、相邻内容间隔 ITL 和平均每输出 Token 时间 TPOT</td></tr>
+</tbody></table></div>
+<p>如果输出先变错，暂停性能比较。比如一个 DCP 路径让 Indexer 在各卡保留全序列，主 KV 却按位置分片，两者就不能混用写入位置。先核对每卡的位置、页号、<code>slot_mapping</code> 和读回的行，再判断是否由量化误差引起。<a class="inline-source" href="https://github.com/vllm-project/vllm-ascend/pull/14536" target="_blank" rel="noopener">主 KV 误用 Indexer 写入映射的修复</a> · <a class="inline-source" href="context-parallel.html#context-parallel-9">同一位置算出两个地址</a></p>
+<p>以上是排查方法。做实机对照时，保存模型、硬件、启动命令、输入和输出长度分布、并发、预热和采样区间。每组只改变待测特性及必要联动项，先查配置与正确性，关掉 profiler 重复测性能，再开 profiler 采集前后同轮次的原始事件。把两边的时间线按同一比例画出来，最后与服务指标核对。本章实验室只算容量和逻辑读量，这几组对照的端到端收益仍待实测。<a class="inline-source" href="https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/README.md#特性前后对照的固定流程" target="_blank" rel="noopener">特性前后对照的固定流程</a></p>
+</section>
+<section class="lesson observed" id="kv-spec-boundary" data-title="页 9 写满了，为什么下一轮还要覆盖最后一格？"><h2>页 9 写满了，为什么下一轮还要覆盖最后一格？</h2>
+<p>最后回到 A 的页表 <code>[7,2,9]</code>。原来只送入 <code>a8</code>，这次让小模型先猜三个词 <code>d1、d2、d3</code>，大模型把 <code>[a8,d1,d2,d3]</code> 一起验证。四行正好写到页 9 的 <code>36、37、38、39</code>。假设前两个猜对，位置 11 的 <code>d3</code> 被拒绝，改为输出 <code>x</code>。</p>
+<p>用户这一轮新增的是 <code>d1、d2、x</code>，留下有效 KV 的却是输入 <code>a8、d1、d2</code>。V2 的 <code>post_update()</code> 按 <code>8+(4−1)=11</code> 推进，下一轮可用的历史只到位置 10。编号 39 里即使还存着 <code>d3</code> 的数，也不能把它当成 <code>x</code>。下一轮输入 <code>x</code> 时，才用它自己的 KV 覆盖这个位置。要是第三个也猜对了呢？到<a class="inline-source" href="speculation.html#spec-player">投机解码播放器</a>把接受数从 2 改成 3，看看下一次写入是否要新开一页。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/ced6857a/vllm/v1/worker/gpu/input_batch.py#L497-L650" target="_blank" rel="noopener">V2 的拒绝数与进度更新</a></p>
+</section><nav class="chapter-next" aria-label="继续阅读"><a href="index.html#downloads">← 按问题选章节</a><a href="speculation.html">继续看投机解码怎样保留和回退 KV →</a></nav><a class="download-source" href="technical-wiki-source.zip" download>下载全部 Markdown 与图源（SVG / PNG） ↓</a></article><aside class="page-toc"><span>本章目录</span><a href="#kv-cache-lab">KV Cache 实验室 · 算容量、读量与页引用</a><a href="#kv-decode-player">跟着一个位置查 KV 地址</a><a href="#kv-reuse">只缓存 K、V，下一轮还能算出同一个结果吗？</a><a href="#kv-size">一个 Token 要留多少字节？</a><a href="#kv-experiments">两条请求读同一页，存几份、读几次？</a><a href="#kv-cache-layouts-1">启动时怎样建立页池并选择 Attention 后端？</a><a href="#kv-cache-layouts-2">一条请求怎样取得、保留和归还 KV 页？</a><a href="#kv-cache-layouts-3">请求 A 写满两页后，怎样分配和使用第三页？</a><a href="#kv-cache-layouts-4">为什么多层可以共用一张页表？</a><a href="#kv-cache-layouts-5">管理器和算子的页大小为什么可能不同？</a><a href="#kv-cache-layouts-6">同一张页表，BLHNC 和 LBHNC 怎样寻址？</a><a href="#kv-cache-layouts-7">GQA 的 K/V 投影、缓存视图与写入</a><a href="#kv-cache-layouts-8">MLA 的 576 维记录怎样供多个 Q heads 使用？</a><a href="#kv-cache-layouts-9">稀疏 MLA 的 Indexer 与主缓存寻址</a><a href="#kv-cache-layouts-10">压缩 DSA 的页覆盖范围和物理布局</a><a href="#kv-cache-layouts-11">Mamba、GDN 和 KDA 下一轮要用哪些状态？</a><a href="#kv-cache-layouts-12">Paged Attention 读取请求 A 的三页 KV</a><a href="#kv-optimizations">一条请求用了好几种优化，分别省在哪儿？</a><a href="#kv-diagnosis">KV 出了问题，先查哪一段？</a><a href="#kv-spec-boundary">页 9 写满了，为什么下一轮还要覆盖最后一格？</a></aside></div></main></div>
 <dialog id="searchDialog"><div class="search-dialog-input"><input id="searchInput" type="search" aria-label="搜索本章知识点" placeholder="搜索本章内容"><button id="closeSearch" aria-label="关闭搜索">Esc</button></div><div id="searchResults" class="search-results"></div></dialog></body></html>
