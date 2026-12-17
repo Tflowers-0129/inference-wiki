@@ -1,11 +1,12 @@
 <section class="lb-lab" id="eplb-lab" aria-labelledby="eplb-heading">
-  <header><span class="lb-eyebrow">单层 MoE / 同样 12 个专家槽</span><h4 id="eplb-heading">哪些专家繁忙，会怎样影响各 rank 的任务数？</h4><p>两种布局使用同样的十二个专家槽，处理同样的八十次专家任务。先比较各 rank 分到多少任务，再把最常用的专家从 E0、E1 换成 E4、E5，观察任务数怎样变化。</p></header>
+  <header><span class="lb-eyebrow">单层 MoE / 同样存 12 份权重</span><h4 id="eplb-heading">最忙的专家换了，哪张卡会多做计算？</h4><p>两种布局都保存十二份专家权重，处理同样的八十次专家任务。先比较各 rank 分到多少任务，再把最常用的专家从 E0、E1 换成 E4、E5，观察任务数怎样变化。</p></header>
   <div class="lb-controls"><div class="lb-modes" role="group" aria-label="专家放置"><button type="button" id="lb-old" aria-pressed="true">原布局</button><button type="button" id="lb-new" aria-pressed="false">E0 / E1 副本较多</button></div><label for="lb-heat">专家任务分布 <select id="lb-heat"><option value="original">E0 / E1 较热</option><option value="shifted">热度转向 E4 / E5</option></select></label>
-    <label for="lb-routing">副本选择 <select id="lb-routing"><option value="mean">假设平均分配</option><option value="ordered">按原行序查表</option><option value="swapped">交换两行再查表</option></select></label>
+    <label for="lb-routing">副本选择 <select id="lb-routing"><option value="mean">假设平均分配</option><option value="ordered">按原顺序查表</option><option value="swapped">交换两行再查表</option></select></label>
   </div>
   <div class="lb-heat-grid" id="lb-heat-values" aria-label="各逻辑专家任务数"></div><p class="lb-result" id="lb-expert-result" aria-live="polite"></p>
   <div id="lb-routing-detail" class="lb-note" hidden></div>
   <div class="lb-phase-controls"><button type="button" id="lb-play">播放步骤</button><label for="lb-phase">执行阶段 <input id="lb-phase" type="range" min="0" max="4" step="1" value="4"></label><output id="lb-phase-label" for="lb-phase"></output></div>
+  <p class="lb-note">图中每行对应一个 rank 的计算或通信。窄屏可左右滑动，查看计算结束后哪些结果还没返回。</p>
   <div class="lb-scene" id="lb-expert-scene" tabindex="0" role="region" aria-label="可横向滚动的 EP rank 计算与通信教学泳道"></div>
   <p class="lb-note" id="lb-expert-note"></p>
   <noscript>启用 JavaScript 可切换放置、热度和执行阶段；相邻的静态 SVG 提供完整对照。</noscript>

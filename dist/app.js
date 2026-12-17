@@ -26,8 +26,8 @@
     if (s.number===3) return '本轮先为 3 条 Decode 分配预算。剩余预算可处理 R4 最后的 2 个输入 token、R5 的全部输入和 R6 的部分输入。因此，本轮有 3 条请求做 Prefill，总预算仍是 8,192 个 token。';
     if (s.complete===model.total) return '这批请求已全部完成。如果客户端持续补发，新请求的 Prefill 可能与已有请求的 Decode 出现在同一轮。系统能否达到稳态，需要另行测量。';
     if (!s.prefill && !s.waiting) return `所有输入已处理完，本轮只安排 ${s.decode} 条 Decode，使用 ${fmt(s.used)} / ${fmt(model.budget)} tokens。预算是上限，无需填满；token 用量也不能直接代表耗时或算力利用率。`;
-    if (s.number===model.peakStep && +outputSelect.value===64) return `输出较短时，部分请求在其他请求开始前就已完成。运行序列数最多只有 ${model.peak} 条，低于 ms 设定的 200 条上限。`;
-    if (s.active===model.maxSeqs) return '轮末运行序列达到 200。本批请求的 Prefill 将很快处理完，随后主要是 Decode；长输出下，这个纯 D 窗口可能持续很多轮。';
+    if (s.number===model.peakStep && +outputSelect.value===64) return `输出较短时，部分请求在其他请求开始前就已完成。运行序列数最多只有 ${model.peak} 条，还没达到设定的 200 条序列上限。`;
+    if (s.active===model.maxSeqs) return '本轮结束时，有 200 条序列正在运行。本批请求的 Prefill 将很快处理完，随后主要是 Decode；如果要生成的内容很长，接下来可能连续很多轮都只做 Decode。';
     if (s.finishedNow && s.prefill) return `本轮 ${s.finishedNow} 条请求结束，同时还有 Prefill 在推进。短请求可能在其他请求还在做 Prefill 时就完成 Decode。这些混合轮次如果执行较久，相邻输出 token 的间隔也可能变长。此处只模拟轮次，没有模拟耗时。`;
     if (s.chunks.some(c=>c.continued)) return '优先给已有 Decode 分配 token，再续接上轮未完成的 Prefill，最后接纳新请求。有些请求只剩少量输入，本轮处理完还有预算，可以继续处理其他请求的输入。';
     return '每轮都重新核算 Decode、序列数和剩余 token 预算。本轮有新请求开始 Prefill，完成 Prefill 的请求从下一轮参与 Decode。';

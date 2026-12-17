@@ -55,7 +55,7 @@ Ascend V2 的 `initialize_kv_cache()` 先复制配置，再应用逐层物理分
 
 <!-- /DETAILS -->
 
-这些启动数字怎样接到服务承诺？可以从上下文并行实验的另一份 A5 记录复算每卡 512 个块号，再对照四条请求里有几条同时满足首字和后续时延。[显存预算与服务容量](显存预算与服务容量.md)
+启动时能分配多少页，和请求能否按时返回有什么关系？可以从上下文并行实验的另一份 A5 记录复算每卡 512 个块号，再对照四条请求里有几条同时满足首字和后续时延。[显存预算与服务容量](显存预算与服务容量.md)
 
 ## 一条请求怎样取得、保留和归还 KV 页？
 
@@ -69,7 +69,7 @@ Scheduler 管理每条请求算到了哪里，以及它使用哪些物理页。�
 
 已有请求保留仍需要的页，跨过页边界时才追加页号。新请求第一次进入 Worker 时收到完整页表，已有请求通常只收到新增页号。调度结果还可以要求 Worker 清零新页，或先把共享页复制到私有页再写。后一种处理叫写时复制（copy-on-write）。
 
-为什么命中了 KV，还要多分一页？假设单卡普通 Attention 每页放 4 个 Token，前缀匹配粒度为 2，无投机。请求 R、S 各有 7 个输入，前 6 个相同，最后一个分别为 x、y。R 已经算完输入，页表为 `[7,2]`，前缀缓存已登记长度 6 处的边界。S 来时最多能复用 `7−1=6` 个位置。它取得完整的页 7，还命中页 2 开头的两个位置。余下的 y 要写在第二页的偏移 2，那正是 R 存 x 的地方。[页内命中的登记条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L849-L884)
+为什么命中了 KV，还要多分一页？假设单卡普通 Attention 每页放 4 个 Token，前缀匹配粒度为 2，无投机。请求 R、S 各有 7 个输入，前 6 个相同，最后一个分别为 x、y。R 已经算完输入，页表为 `[7,2]`，前缀缓存中已经登记了前 6 个位置。S 来时最多能复用 `7−1=6` 个位置。它取得完整的页 7，还命中页 2 开头的两个位置。余下的 y 要写在第二页的偏移 2，那正是 R 存 x 的地方。每个 KV 存储位置都有一个从 0 开始的编号，源码称为 slot。每页 4 个位置时，x 的 slot 就是 `2×4+2=10`。[页内命中的登记条件](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/single_type_kv_cache_manager.py#L849-L884)
 
 ![两条请求前六个位置相同。S 保留共享的整页 7，把命中半页的源页 2 复制到私有页 9，再写自己的第七个位置。](../dist/assets/kv-prefix-copy-on-write.svg)
 
@@ -99,11 +99,11 @@ V2 先通过 `add_requests()` 或 `update_requests()` 按请求 ID 更新状态�
 
 <a id="kv-duplicate-prefix"></a>
 
-如果 R 和 S 同时在算相同的前四个位置，最后会共用一份 KV 吗？沿用每页 4 个位置，改为整页匹配，只看一个普通 Attention 组。设两条请求先各自只算了头三个位置，尚无可共享的整页，R 用页 7，S 用页 2。已有请求接着各算相同的第四个位置，两页都写满后，都用同一个前缀键 h 登记。这个版本保留两个已发出的页号，索引可记成 `h → {7, 2}`。R 的第四个位置仍在 `7×4+3=31`，S 的在 `2×4+3=11`。页内容相同，两个块都占空间。[同键保存多个物理块的原因](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L35-L71) · [登记第二个块号](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L85-L99)
+如果 R 和 S 同时在算相同的前四个位置，最后会共用一份 KV 吗？沿用每页 4 个位置，改为整页匹配，只看一个普通 Attention 组。设两条请求先各自只算了头三个位置，尚无可共享的整页，R 用页 7，S 用页 2。已有请求接着各算相同的第四个位置，两页都写满后，都用同一个前缀键 h 登记。这个版本保留两个已发出的页号，索引可记成 `h → {7, 2}`。R 的第四个位置仍在 `7×4+3=31`，S 的在 `2×4+3=11`。页内容相同，两个块都占空间。[同一个前缀键为什么能对应多个物理块](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L35-L71) · [登记第二个块号](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L85-L99)
 
 ![两个已分配页可在同一个前缀键下登记。第三条请求查到哪个物理页，取决于查询前哪一个副本仍可用。](../dist/assets/kv-duplicate-prefix.svg)
 
-假设先登记 7，再登记 2。两条请求结束，且已无设备操作持有引用，两页的引用数都降到 0。现在只改接下来事件的顺序。若第三条请求 T 带同一前缀、再加一个新输入到达，查 h 会先取到页 7。`touch()` 把它移出空闲队列，页 7、2 的引用数变成 `[1,0]`；T 可从位置 4 开始算。如果在 T 查询前，池子已从空闲队列取走页 7 给其他数据，则 h 下面只删掉 7，T 仍可命中页 2，引用数从 0 变 1。只有两个副本都被移除、也没有其他匹配块时，T 才要从位置 0 开始。要判断一次回收是否令前缀丢失，得同时看被回收的物理号和同键下剩余的号。[按块号从同键移除](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L101-L131) · [命中与解除请求引用](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L752-L805)
+假设先登记 7，再登记 2。两条请求结束，且已无设备操作持有引用，两页的引用数都降到 0。现在只改接下来事件的顺序。若第三条请求 T 带同一前缀、再加一个新输入到达，查 h 会先取到页 7。`touch()` 把它移出空闲队列，页 7、2 的引用数变成 `[1,0]`；T 可从位置 4 开始算。如果在 T 查询前，池子已从空闲队列取走页 7 给其他数据，则 h 下面只删掉 7，T 仍可命中页 2，引用数从 0 变 1。只有两个副本都被移除、也没有其他匹配块时，T 才要从位置 0 开始。要判断一次回收是否令前缀丢失，就要查清回收的是哪一页，同一个前缀键下还剩哪些物理页。[按块号删除前缀键下的一条记录](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L101-L131) · [命中与解除请求引用](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/block_pool.py#L752-L805)
 
 
 
@@ -126,7 +126,7 @@ V2 先通过 `add_requests()` 或 `update_requests()` 按请求 ID 更新状态�
 slot_mapping = 物理页号 × block_size + 页内偏移 = 9 × 4 + 0 = 36
 ```
 
-如果这轮 A 排在批里的第二条，写入位置会跟着变吗？取单卡 GPU ModelRunnerV2 的这条路径。假设 Worker 长期保存的请求状态里，A 在第 3 行，B 在第 1 行。这轮给 A 的增量字段是 `new_block_ids=([9],)`，外层元组对应一个缓存组。`update_requests()` 先按 A 的请求 ID 找到状态行 3，把 9 追加到已有的 `[7,2]`。即使本轮排列成 `[B,A]`，Runner 也会生成 `idx_mapping=[1,3]`。`prepare_attn()` 按这张映射取出两张请求页表，再用本轮各 token 的位置算写入槽。A 的批内行号是 1、状态行号是 3、位置 8 的页号是 9，最后写入槽仍是 36。下轮若改成 `[A,B]`，批内行号会变为 0，已写的 KV 仍能按 A 的页表找到。[按请求 ID 追加页号](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1236-L1248) · [批内顺序映射](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1289-L1303) · [返回本轮页表和写入槽](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1556-L1574)
+如果这轮 A 排在批里的第二条，写入位置会跟着变吗？看单卡 GPU 上的 ModelRunnerV2 怎样准备输入。假设 Worker 长期保存的请求状态里，A 在第 3 行，B 在第 1 行。这轮给 A 的增量字段是 `new_block_ids=([9],)`，外层元组对应一个缓存组。`update_requests()` 先按 A 的请求 ID 找到状态行 3，把 9 追加到已有的 `[7,2]`。本轮按 `[B,A]` 排列时，Runner 会生成 `idx_mapping=[1,3]`。`prepare_attn()` 按这张映射取出两张请求页表，再用本轮各 Token 在请求里的位置算出 KV 的写入位置。A 在本批的第 1 行，它的请求状态在第 3 行，位置 8 的 KV 要写到页 9，对应的 slot 仍是 36。下轮若改成 `[A,B]`，批内行号会变为 0，已写的 KV 仍能按 A 的页表找到。[按请求 ID 追加页号](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1236-L1248) · [批内顺序映射](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1289-L1303) · [返回本轮页表和 KV 写入位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/model_runner.py#L1556-L1574)
 
 这样得到的 36 是按 Token 位置计数的索引，其中已经包含物理页号和页内偏移。算子再结合当前层的布局和步幅，计算实际字节地址。本例的管理器和算子都使用每页 4 个 Token。 [GPU KV 写入位置计算](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/block_table.py#L308-L353)
 
@@ -277,7 +277,7 @@ DeepSeek V4 的一次 A3 P/D 部署里，低块号传输正常，拉取到高编
 
 对于块号 `b`、页内偏移 `n`、通道 `d`，K 的字节偏移为 `b×32,768+n×128+d×2`，V 再加 16,384 B。一个 K 页有 16 KiB，相邻 K 页的起点相距 32 KiB，中间隔着一个 V 页。连接器分别记录每个视图的 `block_len`（一段传多少字节）与 `block_stride`（下一个块从哪里开始）。实测中 P 的 `[1,2]` 交给 D 的 `[5,4]`，每个 D rank 提交 `2 块×2 层×2 组件=8` 段，共 128 KiB。129 行有效 KV 只占 `129×2 层×256 B=66,048 B`，差额来自尾页剩下的 127 个位置。[连接器登记视图](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2666-L2709) · [传输记录](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/pull.json) · [PD 分离系统与 KV 生命周期](PD分离系统与KV生命周期.md)
 
-D 收齐后先重算最后一个 prompt 位置 128，按目标块表写到物理页 4、页内偏移 0，`slot_mapping=[512]`。等 D 把刚采样的输出作为下一轮输入，位置 129 写到物理页 4、页内偏移 1，`slot_mapping=513`。此时 K 第 0 通道的偏移为 `4×32,768+128=131,200 B`，V 为 147,584 B。分页 FIA 在 NHD 路径上把 K、V 各展成 `[512,128,64]`，再用 `block_table=[5,4]` 和 `actual_seq_lengths_kv=[130]` 读取两页中的 128+2 行。块 4 中其余位置仍在分配范围内，随有效长度增长才进入 Attention。[远端加载后重算末位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3155-L3189) · [FIA 读取视图和长度](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/attention_v1.py#L861-L911)
+D 收齐后先重算最后一个 prompt 位置 128，按目标块表写到物理页 4、页内偏移 0，`slot_mapping=[512]`。等 D 把刚采样的输出作为下一轮输入，位置 129 写到物理页 4、页内偏移 1，`slot_mapping=513`。此时 K 第 0 通道的偏移为 `4×32,768+128=131,200 B`，V 为 147,584 B。分页 FIA 在 NHD 路径上把 K、V 各展成 `[512,128,64]`，再用 `block_table=[5,4]` 和 `actual_seq_lengths_kv=[130]` 读取两页中的 128+2 行。块 4 中其余位置仍在分配范围内，随有效长度增长才进入 Attention。[远端加载后重新计算最后一个输入位置](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3155-L3189) · [FIA 读取视图和长度](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/attention_v1.py#L861-L911)
 
 <!-- /DETAILS -->
 
@@ -383,7 +383,7 @@ TopK 复用还要分清两种情况：保留运行时 Indexer 的 `skip_topk` �
 | --- | --- | --- |
 | vLLM CUDA `FLASHMLA_SPARSE_DSV4` | 主 KV 逻辑块覆盖 256 位置，C4 为 `[B,64,584]`，C128 为 `[B,2,584]`。SWA 独立使用 `[B,64,584]` | 主 KV/SWA 每条 584 B，含 448 B FP8 NoPE、128 B BF16 RoPE、8 B 尺度区。C4 Indexer 为 `[B_i,64,68]`（MXFP4）或 `[B_i,64,132]`（FP8），各含 4 B 尺度 |
 | vLLM CUDA FlashInfer 的普通行路径 | 主 KV/SWA 暴露 `[B,N,512]`，`N` 取对应页的存储行数 | BF16 1024 B 或 per-tensor FP8 512 B |
-| vLLM-Ascend DSA，`--block-size 32` | SWA/C4/C128 各存 32 行，分别覆盖 32、128、4096 个原始位置。FP8 主缓存为 `[B,32,1,608]`，BF16 为 `[B,32,1,512]` | A5 FP8 行含 448 B NoPE、128 B RoPE、14 B 尺度区、18 B ABI 填充。A3 BF16 行为 1024 B。C4 Indexer 的 K 与 scale 分别是 `[B_i,32,1,128]` 与 `[B_i,32,1,1]`，A5 FP8/FP32 132 B，A3 INT8/FP16 130 B |
+| vLLM-Ascend DSA，`--block-size 32` | SWA/C4/C128 各存 32 行，分别覆盖 32、128、4096 个原始位置。FP8 主缓存为 `[B,32,1,608]`，BF16 为 `[B,32,1,512]` | A5 FP8 行含 448 B NoPE、128 B RoPE、14 B 尺度区、18 B ABI 填充。A3 BF16 每行占 1024 B。C4 Indexer 的 K 与 scale 分别是 `[B_i,32,1,128]` 与 `[B_i,32,1,1]`，A5 FP8/FP32 132 B，A3 INT8/FP16 130 B |
 
 Ascend 指南的 950DT 示例分别用 `--kv-cache-dtype fp8` 和 `--attention_config.indexer_kv_dtype fp8` 选择主 KV 与 Indexer 的精度。A3 示例用 INT8 Indexer；上表的 BF16 主 KV 按相应 cache dtype 计算。[CUDA 256 位置逻辑块](https://github.com/vllm-project/vllm/blob/ced6857/vllm/models/deepseek_v4/sparse_mla.py#L47-L62) · [CUDA 主 KV spec](https://github.com/vllm-project/vllm/blob/ced6857/vllm/models/deepseek_v4/attention.py#L834-L863) · [CUDA SWA spec](https://github.com/vllm-project/vllm/blob/ced6857/vllm/v1/attention/backends/mla/sparse_swa.py#L72-L130) · [CUDA Indexer 字节宽度](https://github.com/vllm-project/vllm/blob/ced6857/vllm/models/deepseek_v4/attention.py#L987-L1004) · [CUDA 页内地址](https://github.com/vllm-project/vllm/blob/ced6857/vllm/models/deepseek_v4/common/ops/cache_utils.py#L67) · [CUDA 格式解析](https://github.com/vllm-project/vllm/blob/ced6857/vllm/models/deepseek_v4/attention.py#L94-L129) · [Ascend 每页容量](https://github.com/vllm-project/vllm-ascend/blob/1af7c5fc/vllm_ascend/models/layer/attention/layer.py#L33-L57) · [Ascend 压缩主 KV spec](https://github.com/vllm-project/vllm-ascend/blob/1af7c5fc/vllm_ascend/models/layer/attention/layer.py#L208-L235) · [Ascend SWA 格式](https://github.com/vllm-project/vllm-ascend/blob/1af7c5fc/vllm_ascend/models/deepseek_v4/model.py#L117-L153) · [Ascend Indexer spec](https://github.com/vllm-project/vllm-ascend/blob/1af7c5fc/vllm_ascend/models/deepseek_v4/indexer.py#L98-L158) · [Ascend 配置](https://github.com/vllm-project/vllm-ascend/blob/1af7c5fc/docs/source/tutorials/models/DeepSeek-V4-Flash.md#L195-L258)
 
@@ -435,11 +435,11 @@ Ascend 为同一来源层的全局 KV、Indexer 和 folded Indexer，在物理�
 
 ### 生产案例 · 长上下文把多少页空间用在了填充上？
 
-DeepSeek V4.1 Flash 的历史 KV 和稀疏索引会随上下文增长，SWA 只保留最近 128 个 Token，压缩器中间状态的大小也有上限。社区 RFC 记录的一套共享页布局，为历史、SWA 和压缩器复用块号。有一处物理槽必须按较大的 128 KiB 状态页设置步幅，分给历史时却只用 72.125 KiB，余下 55.875 KiB 是填充。作者按四处物理槽合计，算出一组用于历史的页占 528.25 KiB，其中 167.625 KiB 是填充，约占 31.73%。这个比例的分母是该组历史页的实际占用。[共享页的容量口径与算例](https://github.com/vllm-project/vllm-ascend/issues/21324)
+DeepSeek V4.1 Flash 的历史 KV 和稀疏索引会随上下文增长，SWA 只保留最近 128 个 Token，压缩器中间状态的大小也有上限。社区 RFC 记录的一套共享页布局，为历史、SWA 和压缩器复用块号。其中一块存储空间既要能放历史 KV，也要能放较大的状态页。因此相邻两页起点必须相隔 128 KiB。用它存历史时每页只用 72.125 KiB，余下 55.875 KiB 都是填充。作者把四处存储空间加在一起，算出一组用于历史的页占 528.25 KiB，其中 167.625 KiB 是填充，约占 31.73%。这个比例的分母是该组历史页的实际占用。[共享页的容量口径与算例](https://github.com/vllm-project/vllm-ascend/issues/21324)
 
 RFC 提议按用途分别预留池容量：先按最大活跃请求数给 SWA 和压缩状态留位置，再用剩余预算分配历史页。这样长输入和高并发分别消耗不同的池，任意一个池耗尽都可能限制调度。这仍是 RFC 及原型方案。[分池提案与实现原型](https://github.com/vllm-project/vllm-ascend/issues/21324)
 
-## Mamba、GDN 和 KDA 的续算状态
+## Mamba、GDN 和 KDA 下一轮要用哪些状态？
 
 递归层不必像普通 Attention 那样，为继续计算而读取全部历史 K/V。它读取此前保存的两份状态：卷积状态 `conv_state` 保存最近 `w−1` 个位置的投影输入；递归状态 `ssm_state` 保存累计到当前位置的矩阵。处理新输入后，把更新后的状态写回，供下一轮继续。
 
@@ -483,14 +483,14 @@ GDN 也有直接把状态池与下标交给 recurrent kernel 的分支。因此�
 
 在一条 Qwen3.5 的 A3 复现中，单机 TP2 开启 MTP3 投机和 Mamba 对齐模式，用 16 Token 为单位匹配前缀。重复发送 512 Token 的请求，能命中 496 Token。改为重复发送 513 Token，命中却归零。要查哪一步出了问题，先算一遍正常情况下能命中多少。
 
-这条路径需要重算末位置才能得到下一个 Token 的分数，所以查询长度的上限是请求长度减一。再把可复用的长度向下取整到 16 的倍数。假设涉及的各组都保存了对应边界的缓存，就会得到下表。[查询长度上限](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L285-L300)
+这条路径需要重新计算最后一个输入位置才能得到下一个 Token 的分数，所以查询长度的上限是请求长度减一。再把可复用的长度向下取整到 16 的倍数。假设涉及的各组都保存了对应边界的缓存，就会得到下表。[查询长度上限](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/kv_cache_manager.py#L285-L300)
 
 | 输入长度 | 查询上限 | 最长可匹配前缀 | 理想命中后还要算的位置 |
 | --- | --- | --- | --- |
 | 512 | 511 | `31×16=496` | 496～511，共 16 个 |
 | 513 | 512 | `32×16=512` | 512，共 1 个 |
 
-所以归零不能用取整解释。513 Token 的 Prefill 在 512 处切开，查询端要找“处理完位置 0～511”的递归状态。但某个 Mamba 组在写检查点时执行了投机丢弃规则，把边界退到 496。即使拿到 496 处的状态，也只处理过位置 0～495，直接从位置 512 继续会漏掉 16 次状态更新。全量 Attention 层的 KV 无法替这个递归层补齐中间状态。这次查询没找到各组都能续算的共同前缀，实测命中 0。其他请求能否退到某个更短的前缀，还要看各组实际留下的检查点和匹配策略。[复现、边界解释与回归用例](https://github.com/vllm-project/vllm-ascend/pull/21063)
+所以归零不能用取整解释。513 Token 的 Prefill 在 512 处切开，查询端要找“处理完位置 0～511”的递归状态。但某个 Mamba 组在写检查点时执行了投机丢弃规则，把边界退到 496。即使拿到 496 处的状态，也只处理过位置 0～495，直接从位置 512 继续会漏掉 16 次状态更新。全量 Attention 层的 KV 无法替这个递归层补齐中间状态。这次查询没找到各组都能接着计算的共同前缀，实测命中 0。其他请求能否退到某个更短的前缀，还要看各组实际留下的检查点和匹配策略。[复现、边界解释与回归用例](https://github.com/vllm-project/vllm-ascend/pull/21063)
 
 已合入的改动让 Mamba 组设置检查点丢弃标志时，沿用前缀查询已经采用的角色策略。作者在同样条件下用 513 Token 重试，恢复了 512 Token 的命中。Decode 消费端和双角色的丢弃规则保持原有行为。排查混合缓存的命中率时，可以在匹配粒度两侧各取一个长度，比较冷、热请求中每组实际保存的检查点、共同命中长度和输出。[对齐规则及作者的冷、热请求验证](https://github.com/vllm-project/vllm-ascend/pull/21063)
 
@@ -523,7 +523,7 @@ GDN 也有直接把状态池与下标交给 recurrent kernel 的分支。因此�
 
 Ascend 在 `DecodeOnly`、无滑窗且通过 `using_paged_attention()` 检查时使用专用 PA 路径。对普通 head dim，检查涉及设备支持、投机配置、`FULL_DECODE_ONLY` 图模式以及 `additional_config.pa_shape_list` 是否包含当前执行形状。其他普通路径可进入 FIA。FIA 在 Decode 和命中前缀的 Prefill 仍可读分页 KV，直接处理无缓存前缀时才可见 `block_table=None` 的分支。排查时从实际算子参数判断它读的缓存。[Ascend 分流与写入](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/attention_v1.py#L1185-L1307) · [专用 PA 调用](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/attention_v1.py#L1140-L1158) · [FIA 参数分支](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/attention_v1.py#L861-L911) · [PA 条件](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/utils.py#L288-L306)
 
-沿普通 Ascend Dense 的实际调用，Attention 层取到 V2 已绑定的本层缓存与 metadata，`AscendAttentionBackendImpl.forward()` 在有本轮 K/V 时进入 `reshape_and_cache()`；它裁出有效输入，并把 `slot_mapping` 交给 `DeviceOperator.reshape_and_cache`。随后 `forward_impl()` 才在 PA 与 FIA 间选择读路径。backend 也提供独立的 `do_kv_cache_update()` 接口；分析 trace 时应核对上层的 `forward_includes_kv_cache_update` 约定和实际调用，不能把独立更新与 forward 内更新当成固定要连续执行的两次写入。[Dense 前向](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/attention_v1.py#L1185-L1383) · [Attention 层更新约定](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/attention/attention.py#L540-L580)
+沿普通 Ascend Dense 的实际调用，Attention 层取到 V2 已绑定的本层缓存与 metadata，`AscendAttentionBackendImpl.forward()` 在有本轮 K/V 时进入 `reshape_and_cache()`；它裁出有效输入，并把 `slot_mapping` 交给 `DeviceOperator.reshape_and_cache`。随后 `forward_impl()` 才选择由 PA 或 FIA 读取 KV。backend 也提供独立的 `do_kv_cache_update()` 接口；分析 trace 时应核对上层的 `forward_includes_kv_cache_update` 约定和实际调用，不能把独立更新与 forward 内更新当成固定要连续执行的两次写入。[Dense 前向](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/attention_v1.py#L1185-L1383) · [Attention 层更新约定](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/model_executor/layers/attention/attention.py#L540-L580)
 
 指定的 A5 Device-length FlashAttention 分支继承这套缓存写入，只覆盖 `forward_impl()`。builder 保留设备上的 query 边界和 KV 长度；`flash_attn_metadata()` 为对应头数、head dim、窗口和布局生成 plan，`flash_attn()` 再接收同一批长度、plan、本层 K/V 和块表。plan 在同一 attention group、同一 draft step 的 metadata 对象内复用，页归属仍由原来的 Cache Manager 管理。它既不另建一套请求页池，也不因改用 FA 就省略本轮 KV 写入。[Device-length FA 完整路径](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/attention/fa_v1.py#L18-L116) · [metadata 与 tiling 的分工](从一轮调度到一次前向.md)
 

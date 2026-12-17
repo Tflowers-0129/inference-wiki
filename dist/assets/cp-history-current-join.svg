@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="346" height="447" viewBox="0 0 346 447" role="img" aria-labelledby="title desc">
   <title id="title">历史与当前 KV 在哪里合并？</title>
-  <desc id="desc">DCP2 因果多 query 的依赖示意。在同一 rank，主流完成历史分片的局部 Attention 后记录 history_ready。主流打包、交换历史结果，侧流等 history_ready 后计算本地 heads 的当前贡献。主流等到 current_attn_done 后，把历史两片和当前的一份贡献按 LSE 归并。区间无时间比例。</desc>
+  <desc id="desc">DCP2 因果多 query 的依赖示意。在同一 rank，主执行流完成历史分片的局部 Attention 后记录 history_ready。主执行流打包、交换历史结果，辅助流等 history_ready 后计算本地 heads 的当前贡献。主执行流等到 current_attn_done 后，把历史两片和当前的一份贡献按 LSE 归并。区间无时间比例。</desc>
   <defs>
     <style>
       text {font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;fill:#172b4d}
@@ -13,18 +13,18 @@
   <text class="title" x="15" y="30">历史与当前 KV 在哪里合并？</text>
   <text class="hint" x="15" y="52">DCP2 · 同一 rank 的依赖示意，无时间比例</text>
   <rect x="16" y="72" width="314" height="66" rx="6" fill="#e4efff" stroke="#749bc7"/>
-  <text class="label" x="29" y="98">主流先算本地历史分片</text>
+  <text class="label" x="29" y="98">主执行流先算本地历史分片</text>
   <text class="small" x="29" y="121">收集 Q → 历史 Attention → history_ready</text>
   <path class="flow" d="M89 138v38"/><path class="flow" d="M251 138v38"/>
   <rect x="16" y="181" width="147" height="101" rx="6" fill="#e4efff" stroke="#749bc7"/>
-  <text class="label" x="28" y="208">主流 · 交换历史</text>
+  <text class="label" x="28" y="208">主执行流交换结果</text>
   <text class="small" x="28" y="234">打包 output 与 LSE</text><text class="small" x="28" y="258">AllToAll，暂缓归并</text>
   <rect x="178" y="181" width="152" height="101" rx="6" fill="#e2f2eb" stroke="#72a78e"/>
-  <text class="label" x="190" y="208">侧流 · 计算当前</text>
+  <text class="label" x="190" y="208">辅助流计算新位置</text>
   <text class="small" x="190" y="234">按因果范围读本轮 KV</text><text class="small" x="190" y="258">记 current_attn_done</text>
   <path class="flow" d="M89 282v32h80v25"/><path d="M251 282v32h-82" fill="none" stroke="#526981" stroke-width="1.8"/>
   <rect x="16" y="344" width="314" height="84" rx="6" fill="#fff2d9" stroke="#caa35c"/>
-  <text class="label" x="29" y="372">主流等当前结果就绪，按 Q head 归并</text>
+  <text class="label" x="29" y="372">主执行流等本轮结果就绪，按 Q head 归并</text>
   <text class="small" x="29" y="395">两份历史分片，加一份本地当前结果</text>
   <text class="small" x="29" y="416">同一位置只贡献一次 softmax 权重</text>
 </svg>

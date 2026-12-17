@@ -6,7 +6,7 @@
   const delay = 2200;
   const steps = [
     ['前八个位置已占满两页', 'a8 是本轮输入。位置 0～7 的 K/V 已在物理页 7、2。'],
-    ['分配物理页 9', '把物理页号 9 填到页表下标 2 的位置。位置 8 的页内偏移为 0，所以 slot_mapping = 9×4+0 = 36。'],
+    ['分配物理页 9', '把物理页号 9 填到页表下标 2 的位置。位置 8 的页内偏移为 0，KV 写入位置的编号（slot）是 9×4+0 = 36。Runner 把它保存在 slot_mapping 中。'],
     ['写入 a8 的 K/V', '写入页内偏移 0 后，有效长度为 9。物理页 9 的其余三个位置还没有这条请求的 KV。'],
     ['按页表读取位置 0～3', '页表下标 0 指向物理页 7，四个位置都有效。'],
     ['按页表读取位置 4～7', '页表下标 1 指向物理页 2，继续读取位置 4～7。'],
@@ -87,10 +87,10 @@
     const bytes = byteView(state, layout.value);
     field('byte-count').textContent = `当前层分给 A 的容量 ${bytes.allocated} B，已写入的有效 KV ${bytes.valid} B。`;
     field('byte-address').textContent = bytes.offsets.length
-      ? `槽 ${state.writeSlot} 相对存储起点的偏移（B） · ` +
+      ? `slot ${state.writeSlot} 距存储起点的字节数（B）　` +
         bytes.offsets.map(({ k, v }, layer) => `第 ${layer} 层 K ${k}、V ${v}`).join('。') +
         `。同一层相邻页的起点相隔 ${bytes.blockStride} B。`
-      : 'a8 还没有写入槽。分配下一页后，可在同一步切换布局，比较两层的写入地址。';
+      : '还没给 a8 分配存放 KV 的空间。分配下一页后，可在同一步切换布局，比较两层的写入地址。';
 
     entries.forEach((entry, index) => {
       const block = state.blockTable[index];

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="350" height="384" viewBox="0 0 350 384" role="img" aria-labelledby="title desc">
   <title id="title">页内命中后，R 与 S 的写入地址怎样分开</title>
-  <desc id="desc">逻辑位置 0 至 3 在共享页 7。第二页的前两个位置 4、5 也相同，位置 6 开始分叉。复制前 R 页 2 已写有 x。Worker 复制页 2 到 S 的私有页 9，S 随后在同一页内偏移 2 写 y。R 与 S 分别写在槽 10 和 38。</desc>
+  <desc id="desc">逻辑位置 0 至 3 在共享页 7。第二页的前两个位置 4、5 也相同，位置 6 开始分叉。复制前 R 页 2 已写有 x。Worker 复制页 2 到 S 的私有页 9，S 随后在同一页内偏移 2 写 y。R 和 S 的 KV 写入位置编号分别是 10 和 38。</desc>
   <style>
     text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#172b4d}
     .title{font-size:21px;font-weight:650}.label{font-size:16px;font-weight:600}.note{font-size:15px;fill:#475569}
@@ -34,5 +34,5 @@
     <rect class="s" x="210" y="282" width="58" height="44"/><rect class="empty" x="268" y="282" width="58" height="44"/>
     <text x="123" y="310">4</text><text x="181" y="310">5</text><text x="239" y="310">y</text><text x="297" y="310">·</text>
   </g>
-  <text class="note" x="20" y="361">x 的槽位：2×4+2 = 10　　y：9×4+2 = 38</text>
+  <text class="note" x="20" y="361">x 的 slot = 2×4+2 = 10　y 的 slot = 9×4+2 = 38</text>
 </svg>

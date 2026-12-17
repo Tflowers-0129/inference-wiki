@@ -17,7 +17,7 @@
       frames.push({title, note, ids: ids.slice(), written, decoded, screen, held, pending,
         reason, stop, log: log.slice()});
     }
-    frame('等待首轮前向', '前两轮固定选 OK 和 E。' + (include ? '匹配 END 时保留它，运行时不暂扣字符。' :
+    frame('等待首轮前向', '前两轮固定选 OK 和 E。' + (include ? '匹配 END 时保留它，运行时不用暂存字符。' :
       '匹配 END 时隐去它，运行中保留最后两个字符。') + '本次最多生成 ' + cap + ' 个 ID。');
     tokens.forEach(([id, label], i) => {
       const round = '第 ' + (i + 1) + ' 轮 · ';
@@ -39,9 +39,9 @@
           '停止串。' + (scheduler ? '输出端把 length 改为 stop。' : '输出端标记 stop。');
       } else {
         decoded = raw;
-        if (scheduler === 'length') why = '本轮解出问号，已达到长度上限。结束时一并放行暂扣的字符。';
-        else if (scheduler === 'stop') why = 'EOS 占一个输出 ID，不增加字符。结束时放行还没发出的 KE。';
-        else why = include ? '保留停止串的配置无需暂扣尾部。' : '运行中先扣住最后两个字符。';
+        if (scheduler === 'length') why = '本轮解出问号，已达到长度上限。结束时一并发出暂存的字符。';
+        else if (scheduler === 'stop') why = 'EOS 占一个输出 ID，不增加字符。结束时发出暂存的 KE。';
+        else why = include ? '停止串也允许显示，不必暂存最后两个字符。' : '先暂存最后两个字符，等下一轮再检查是否拼出了 END。';
       }
       const boundary = reason || include ? decoded.length : Math.max(0, decoded.length - 2);
       pending = decoded.slice(screen.length, boundary);
@@ -55,7 +55,7 @@
         '客户端只追加 ' + delta + '。' + (reason ? '这一条带结束原因 ' + reason + '，随后还有用量与流结束标记。' : '下一轮模型读取的是本轮选中的 ID。'));
     });
     log.push({completion_tokens: ids.length});
-    frame('发送 usage', '计入三个输出 ID。最后一个 ID 也计入，即使它没有给屏幕增加同样数量的字符。');
+    frame('发送 usage', '模型共选出三个输出 ID。即使最后一个 ID 没有对应的可见文字，它仍计入 completion_tokens。');
     log.push('[DONE]');
     frame('流结束', '客户端拼出了 ' + screen + '。前面一共三次前向，最后一份 KV 写到位置 6。这里省略结束后的资源回收。');
     return frames;

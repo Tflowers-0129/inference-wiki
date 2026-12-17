@@ -6,7 +6,7 @@
 <text x="32" y="80" font-size="17" fill="#475569" font-weight="400">紧接下轮查位置 9；每块 B = 4 个 token，所有块号与偏移从 0 开始。</text>
 <rect x="32" y="104" width="1056" height="267" rx="12" fill="#fff" stroke="#cbd5e1"/>
 <text x="52" y="139" font-size="21" fill="#172b4d" font-weight="700">请求 A 的 Block Table</text>
-<text x="678" y="139" font-size="20" fill="#172b4d" font-weight="700">物理 KV 块：每行有 4 个槽位</text>
+<text x="678" y="139" font-size="20" fill="#172b4d" font-weight="700">每个物理块能存 4 个 Token 的 KV</text>
 <rect x="52" y="161" width="306" height="47" rx="7" fill="#fff" stroke="#cbd5e1"/>
 <text x="68" y="192" font-size="19" fill="#172b4d" font-weight="600">逻辑块 0</text>
 <text x="240" y="192" font-size="20" fill="#1d4ed8" font-weight="700">→ 7</text>
@@ -73,5 +73,5 @@
 <rect x="572" y="739" width="516" height="106" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
 <text x="592" y="773" font-size="20" fill="#1d4ed8" font-weight="700">写当前 KV：slot_mapping</text>
 <text x="592" y="807" font-size="18" fill="#172b4d" font-weight="400">位置 9 → 物理块 9 / 偏移 1。</text>
-<text x="32" y="880" font-size="16" fill="#475569" font-weight="400">若后端按物理 token 槽位编号，此例为 9 × 4 + 1 = 37；实际字段格式由后端决定。</text>
+<text x="32" y="880" font-size="16" fill="#475569" font-weight="400">若后端按 Token 给 KV 存储位置编号，这里的 slot 为 9 × 4 + 1 = 37。实际字段格式由后端决定。</text>
 </svg>

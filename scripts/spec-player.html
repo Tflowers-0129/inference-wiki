@@ -2,7 +2,7 @@
   <div class="spec-lab-heading">
     <div>
       <h3 id="spec-player-title">投机验证怎样确认输出？</h3>
-      <p>单链贪心算例。本轮固定提议三个，切换选项时保持当前步骤。</p>
+      <p>草稿模型依次猜三个 Token。目标模型按贪心规则验证，遇到第一个没猜中的就停止接受。切换选项时保持当前步骤。</p>
     </div>
     <button type="button" id="spec-toggle-view" aria-controls="spec-scene" aria-pressed="false">完整泳道</button>
   </div>
@@ -11,7 +11,7 @@
       <option value="0">0 个，拒绝 d1</option><option value="1">1 个，拒绝 d2</option>
       <option value="2" selected>2 个，拒绝 d3</option><option value="3">3 个，再采一个 b</option>
     </select></label>
-    <label>下轮再排几个候选<select id="spec-next-k">
+    <label>下一轮再猜几个<select id="spec-next-k">
       <option value="0">0 个，只算起点</option><option value="1">1 个</option><option value="2">2 个</option><option value="3" selected>3 个</option>
     </select></label>
   </div>
@@ -43,13 +43,13 @@
       <p class="spec-boundary" id="spec-kv-boundary"></p>
     </details>
     <details class="spec-field-details spec-continuation">
-      <summary>下一轮 metadata 与写入地址</summary>
+      <summary>下一轮输入和 KV 写入位置</summary>
       <div class="spec-continuation-result" aria-live="polite" aria-atomic="true">
         <p class="spec-boundary" id="spec-continuation-correction"></p>
         <div id="spec-continuation-metadata"></div>
         <details><summary>查看页表与 slot_mapping</summary><p class="spec-continuation-address" id="spec-continuation-address"></p></details>
       </div>
-      <p class="spec-footnote">本例每页可存 4 个 Token 的 KV，页表为 [7, 2, 9, 10]。可以据此核对输入位置与写入地址。选择投机策略或评估后端性能还需要实际运行数据。</p>
+      <p class="spec-footnote">本例每页可存 4 个 Token 的 KV，页表为 [7, 2, 9, 10]。位置 11 落在物理页 9，页内偏移是 3，所以 KV 写入位置的编号为 slot = 9 × 4 + 3 = 39。slot_mapping 按输入顺序列出这些编号。选择投机策略或评估后端性能还需要实际运行数据。</p>
     </details>
   </div>
   <noscript><p>可展开下方“完整过程”阅读静态 SVG 图解；播放器需要 JavaScript。</p></noscript>

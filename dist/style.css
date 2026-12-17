@@ -45,3 +45,7 @@
   #scheduler .inline-source, #kv .inline-source { display: inline; white-space: normal; overflow-wrap: anywhere; }
   #schedule-output-example :not(pre) > code { white-space: normal; overflow-wrap: anywhere; }
 }
+
+@media(max-width: 400px) {
+  .parameter-card :is(.sequence-icons,.budget-mini) { position: static; width: 100%; max-width: none; }
+}

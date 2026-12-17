@@ -1,6 +1,6 @@
 <section class="lesson-steps pool-clock" id="pool-handoff-clock" aria-labelledby="pool-handoff-clock-title">
   <h3 id="pool-handoff-clock-title">两个 D 分片，谁先拿到最后一段历史？</h3>
-  <p>实验性 MemCache 池内交接。固定 P、D 各两个 TP 分片。先让 D 从空页开始，再让 D 保留完整第一页。每格只演示依赖关系。</p>
+  <p>实验性 MemCache 池内交接。固定 P、D 各两个 TP 分片。先让 D 从空页开始，再让 D 保留完整第一页。最后不足一页的 KV 单独存成尾块。每格只演示依赖关系。</p>
   <div data-step-controls hidden>
     <div class="pool-transfer-settings">
       <label>P 怎样写入<select name="mode"><option value="layer">逐层写</option><option value="bulk">非逐层写</option></select></label>
@@ -16,10 +16,10 @@
       <button type="button" data-step-prev>上一格</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一格</button>
       <output data-time-position></output>
     </div>
-    <label class="pc-scrub">定位到时间边界<input type="range" min="0" step="1" value="0" data-step-seek></label>
+    <label class="pc-scrub">选择时刻<input type="range" min="0" step="1" value="0" data-step-seek></label>
     <div class="pc-status" data-pool-state></div>
     <div data-readout role="status" aria-atomic="true"></div>
     <p data-pool-conclusion></p>
   </div>
-  <noscript><p>逐层演算在边界 7 完成发布，非逐层演算在边界 9 完成。D 接收线程按对象读完，各分片都成功后才恢复这条请求。下面给出两种长度的字节账。</p></noscript>
+  <noscript><p>逐层演算在时刻 7 完成发布，非逐层演算在时刻 9 完成。D 接收线程按对象读完，各分片都成功后才恢复这条请求。下面给出两种输入长度对应的传输字节数。</p></noscript>
 </section>

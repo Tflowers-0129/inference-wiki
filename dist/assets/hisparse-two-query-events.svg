@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="348" height="406" viewBox="0 0 348 406" role="img" aria-labelledby="t d">
-<title id="t">同一缺行，两层各等哪个事件？</title><desc id="d">两条 query 在同一请求中都缺逻辑位置 11。合并成一个行计划，拷贝流为 leader 和 follower 分别搬本层的 KV 并记事件。Attention 分别等本层事件。</desc>
+<title id="t">同一行 KV，两层各等什么？</title><desc id="d">两条 query 在同一请求中都缺逻辑位置 11。合并成一条复制记录，拷贝流为 leader 和 follower 分别搬本层的 KV 并记事件。Attention 分别等本层事件。</desc>
 <defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
 <rect width="348" height="406" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
-<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">同一缺行，两层各等哪个事件？</text>
+<text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">同一行 KV，两层各等什么？</text>
 <text x="16" y="62" font-size="14" font-weight="440" text-anchor="start">同一请求的两条 query 都缺逻辑位置 11。</text>
 <rect x="18" y="81" width="312" height="53" rx="6" fill="#dcebf9" stroke="#92a8b5"/>
-<text x="174" y="104" font-size="16" font-weight="650" text-anchor="middle">合并缺行计划：Host 35 → Hot 103</text>
+<text x="174" y="104" font-size="16" font-weight="650" text-anchor="middle">只记录一次　Host 35 → Hot 103</text>
 <text x="174" y="125" font-size="14" font-weight="430" text-anchor="middle">行号共用，每一层有自己的 KV 内容。</text>
 <text x="85" y="171" font-size="16" font-weight="650" text-anchor="middle">拷贝流</text>
 <text x="260" y="171" font-size="15" font-weight="650" text-anchor="middle">对应层的 Attention</text>

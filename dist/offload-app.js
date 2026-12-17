@@ -15,10 +15,10 @@
     $('offloadRoundControl').hidden = hi;
     const plan = OffloadModel.example(kind.value, pageReused, round.value);
     $('offloadSetup').textContent = hi
-      ? '历史位置 0…22。两种工况从同一轮开始，均已写回第 0 页，保留第 4、5 页，Hot 起初只缓存位置 6。切换第 0 页的状态，看同一组 TopK 会从哪里读。'
+      ? '历史位置 0…22。两种情况都从同一轮开始，均已写回第 0 页，保留第 4、5 页，Hot 起初只缓存位置 6。切换第 0 页的状态，看同一组 TopK 会从哪里读。'
       : round.value === 'first'
-        ? '工作集第 0…5 行原有 [2,5,9,11,18,21]，第 0 行最久未用。本轮选择 [5,9,13,20]，请求未变，所有旧内容均属于稳定前缀。'
-        : '从起点搬完后的 [13,5,9,20,18,21] 出发，仍选 [5,9,13,20]。' +
+        ? '工作集第 0…5 行原有 [2,5,9,11,18,21]，行号从 0 开始，源码把工作集中的存储位置称为 slot。第 0 行最久未用。本轮选择 [5,9,13,20]，请求未变，所有旧内容均属于稳定前缀。'
+        : '从上轮复制完成后的 [13,5,9,20,18,21] 出发，仍选 [5,9,13,20]。' +
           (round.value === 'verify' ? '总长 23，末尾 3 个位置一起验证，从 20 起可能被改写。' : '总长 23，本次只算位置 22，前面的 22 个位置不变。');
     phases.forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.offloadPhase) === phase)));
     const resident = plan.rows.filter(r => r.source === 'resident').length;
@@ -35,10 +35,10 @@
       ? '物理块 7 已复用，位置 1、2 失去驻留，Hot 里也没有。连同 10、14，共有四行要从 Host 搬回。位置 17、20、21 仍读驻留页。'
       : '物理块 7 已解除分配引用，但内容仍在。位置 1、2 继续读驻留页，只有 10、14 从 Host 搬到 Hot。';
     const lruLookup = hi ? '' : round.value === 'first'
-      ? '5、9 命中工作集第 1、2 行，先保护它们。给 13、20 分配槽 0、3。位置 13 对应 Host 行 block_table[3]×4+1=21。目标槽要等复制完成才能读。'
+      ? '5、9 命中工作集第 1、2 行，先保护它们。位置 13、20 的 KV 将写入第 0、3 行。位置 13 的 Host 行号是 block_table[3]×4+1=21。要等复制完成，才能读取刚写入的两行。'
       : round.value === 'verify'
-        ? '清掉旧 20、21 的映射后，工作集为 ' + slotList(plan.beforeFill) + '。按上轮留下的次序先选到槽 4，准备从 Host 行 24 重取位置 20。'
-        : '四个历史位置都在稳定前缀内。13 和 20 可直接沿用上轮搬到槽 0、3 的内容。';
+        ? '清掉旧 20、21 的映射后，工作集为 ' + slotList(plan.beforeFill) + '。按上轮留下的顺序先选中第 4 行，准备从 Host 第 24 行重新取回位置 20 的 KV。'
+        : '四个历史位置都在稳定前缀内。位置 13、20 的 KV 可以直接从工作集第 0、3 行读取。';
     const filled = hi ? '本层必须等缺少的数据搬完。' : '本轮从 Host 搬回 ' + plan.misses.length + ' 行。工作集变为 ' + slotList(plan.slots) + '。';
     $('offloadExplanation').textContent = phase === 0
       ? 'Indexer 只选出了请求中的历史位置。下一步还要查：它们是否已在设备上，若没有，应从 Host 哪里搬回。'

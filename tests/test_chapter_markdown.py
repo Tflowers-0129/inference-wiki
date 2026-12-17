@@ -12,6 +12,6 @@ class SamplingNotation(unittest.TestCase):
             inline = runpy.run_path(str(scripts / 'build-chapters.py'))['inline']
         finally:
             sys.path.pop(0)
-        rendered = inline('在 [0,1) 抽数，见 [采样源码](https://example.org/sample)。')
-        self.assertTrue(rendered.startswith('在 [0,1) 抽数，见 <a '))
+        rendered = inline('从 [0,1) 抽取随机数，见 [采样源码](https://example.org/sample)。')
+        self.assertTrue(rendered.startswith('从 [0,1) 抽取随机数，见 <a '))
         self.assertIn('>采样源码</a>', rendered)

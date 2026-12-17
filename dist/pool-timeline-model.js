@@ -45,7 +45,7 @@
       ? 'MemCacheLayerwiseKVPoolScheduler.get_num_new_matched_tokens → _run_async_lookup'
       : 'get_num_new_matched_tokens → _lookup_external_hit_tokens';
     add('lookup', 'host', 0, 1, '查', warm
-      ? '本地显存冷。连续命中 128 个位置，调度器得到可复用的长度，尚未取得 KV 字节。'
+      ? '本地显存没有命中，池中连续命中 128 个位置。调度器已经知道能复用多长的前缀，KV 还没传回来。'
       : '没有前缀副本。P0 要计算 129 个位置，只有前 128 个构成可发布的完整块。', query, 'control');
     let prepare = warm ? '分配本地页，把对象键、目标地址和长度交给整块 GET。' : '为 129 个位置分配两页，记下本轮要保存的完整块。';
     if (layerwise) {
@@ -62,10 +62,10 @@
       const label = bulk ? read + '整块' : read + layer;
       const note = bulk
         ? (warm ? '两层共 64 KiB 在同一次整块读取中交付。本例同步等待，第一层还不能开算。'
-          : '后台线程等本轮设备写入事件，再提交覆盖两层的 64 KiB。这里把成功返回与发布合并到格末。')
+          : '后台线程等本轮设备写入事件，再提交覆盖两层的 64 KiB。这里把成功返回与发布都画在最后一格结束时。')
         : (warm ? '取回第 ' + layer + ' 层的 32 KiB。' + (layer === 0
           ? '本层完成后，P 才能使用这段历史。'
-          : '预取已越过第 0 层的计算流事件，可以与第 0 层计算重叠。')
+          : '计算流已到达允许预取的事件，复制可以与第 0 层计算重叠。')
           : '第 ' + layer + ' 层的写入事件满足后，发送线程才读取该层 32 KiB。' + (layer === 0
           ? '第一层写完，整块仍在写。' : '本层复制成功后还要发布。'));
       const call = bulk ? (warm ? api.bulkRead : api.bulkWrite) : (warm ? api.read : api.write);
@@ -78,12 +78,12 @@
     if (warm) {
       firstReady = transfer('get0', prepared, layerwise ? 0 : null);
       prefetchStart = layerwise && delayed
-        ? add('queued', 'store', firstReady, 1, '排', '第 1 层已安排预取。这里假定计算流事件满足后，复制还要等 1 格才能取得传输资源，尚未搬入本层字节。',
+        ? add('queued', 'store', firstReady, 1, '排', '第 1 层已安排预取。这里假定计算流事件满足后，复制还要等 1 格才能取得传输资源，此时还没有复制第 1 层的 KV。',
           'LayerLoadTask.load_gate → 等待可用资源（教学假设）', 'wait')
         : firstReady;
       secondReady = layerwise ? transfer('get1', prefetchStart, 1) : firstReady;
       add('wait0', 'compute', prepared, firstReady - prepared, layerwise ? '等0' : '等整块',
-        layerwise ? '第 0 层缺自己的旧 KV。第 1 层即使已入队，也要等预取门打开。' : '第 0 层须等整个 GET 成功。这里使用 load_async=false。',
+        layerwise ? '第 0 层的历史 KV 还没到。即使第 1 层的预取任务已经排队，也要等第 0 层的计算流到达指定事件。' : '第 0 层须等整个 GET 成功。这里使用 load_async=false。',
         layerwise ? 'wait_for_layer_load → layer_load_finished_events[0]' : 'start_load_kv → m_store.get', 'wait');
     }
     function compute(layer, start) {
@@ -127,8 +127,8 @@
       'request_finished → kv_transfer_params → Proxy', 'control');
     const received = add('pd', 'pd', handoff, 2, '拉页', d + ' 发起 READ。两层各传两页，共 128 KiB。每层第二页只有一个位置有效。传完才能确认本次 PD 读取结束。',
       'MooncakeConnectorV1 → batch_transfer_sync_read', 'pd', 128);
-    add('decode', 'decode', received, 1, '算', d + ' 收齐两页。本例满命中后进度从 129 退到 128，重算末输入 ' + (warm ? '500' : '100') + ' 来取得 logits。',
-      'get_transfer_results → 调度放行 → 重算末位置', 'compute');
+    add('decode', 'decode', received, 1, '算', d + ' 收齐两页。本例满命中后进度从 129 退到 128，重算最后一个输入 ' + (warm ? '500' : '100') + ' 来取得 logits。',
+      'get_transfer_results → 恢复调度 → 重算最后一个位置', 'compute');
     const end = Math.max(received + 1, published);
     // Warm: overlap GET1 with compute0. Cold: count only PUT0 vs compute1.
     // MemCache's early tail PUT1, if any, is explained separately.
@@ -156,14 +156,14 @@
     const saved = 65536 + tail * 512;
     const fetched = (local ? 0 : 65536) + (readTail ? tail * 512 : 0);
     const description = !missing ? '本地已有全部所需历史，跳过 GET'
-      : local ? '只读含两个位置的尾对象' : readTail ? '读完整块和尾对象' : '只读完整块，跳过单位置尾对象';
+      : local ? '只读含两个位置的尾块' : readTail ? '读完整块和尾块' : '只读完整块，跳过只含一个位置的尾块';
     function add(id, lane, start, end, label, note, call, kind) {
       events.push({ id, lane, start, end, label, note, call, kind });
     }
     for (let i = 0; i < 2; i++) {
       add('layer' + i, 'p', i * 2, i * 2 + 2, '算' + i,
         '两个 P 分片分别计算本分片的第 ' + i + ' 层。' + (layerwise
-          ? '层末提交这一层在完整块和尾对象中的片段。' : '完整块和尾对象留到整步收尾再复制。'),
+          ? '这层算完就提交它在完整块和尾块中的片段。' : '两层算完才复制完整块和尾块。'),
         layerwise ? 'save_kv_layer → PoolPDWorker.save_layer → SharedPoolTransfer.save_layer' : 'Attention → 返回本层输出', 'compute');
     }
     const published = layerwise ? 7 : 9;
@@ -173,12 +173,12 @@
           '发送线程等设备事件，再复制第 ' + i + ' 层。每个分片含完整页 32768 B 和尾部 ' + tail * 256 + ' B。',
           'StoreLayerTask → 本层范围复制', 'copy');
       }
-      add('publish', 'store', 6, published, '发', '发送队列已排空。逐个确认完整块和尾对象的写入，全部成功后才可交接。',
-        'finish_step → io.finish → 尾对象 io.finish', 'control');
+      add('publish', 'store', 6, published, '发', '发送队列已排空。逐个确认完整块和尾块的写入，全部成功后才可交接。',
+        'finish_step → io.finish → 尾块 io.finish', 'control');
     } else {
-      add('full', 'store', 4, 7, '整块', '等本轮源数据就绪，各分片复制并发布自己的完整块。还需完成尾对象。',
+      add('full', 'store', 4, 7, '整块', '等本轮源数据就绪，各分片复制并发布自己的完整块。还需完成尾块。',
         'SharedPoolTransfer.finish_step → io.copy → io.finish', 'copy');
-      add('tail', 'store', 7, published, '尾块', 'P 发布长 ' + tail + ' 的尾对象。即使 D 会跳过单位置尾对象，P 在这里仍会写它。',
+      add('tail', 'store', 7, published, '尾块', 'P 发布含 ' + tail + ' 个位置的尾块。即使 D 会跳过只含一个位置的尾块，P 在这里仍会写它。',
         'PoolPDWorker.finish → io.copy → io.finish', 'copy');
     }
     add('wait-p', 'p', 4, published, '等发布', 'P 的前向计算已结束，收尾还要等' +
@@ -202,7 +202,7 @@
         add('blocking', 'other', start, readyB, '等读', 'D 的两个执行线程各自直接进入读取。假设下一批也需要两片，较慢的线程返回前不能由两端一起提交这批工作。已提交的设备工作仍可进行。',
           'background_pd_receive=false → start_load → _restore', 'wait');
       }
-      add('wait-d', 'd', start, readyB, '等齐', '新请求还未获准前向，必须等两个分片都成功。',
+      add('wait-d', 'd', start, readyB, '等待', 'D 必须等两个分片都接收成功，才能为本次请求执行前向计算。',
         'WAITING_FOR_REMOTE_KVS → 汇总 finished_recving', 'wait');
     }
     add('resume', 'd', readyB, readyB + 1, '算',

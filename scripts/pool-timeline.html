@@ -5,9 +5,9 @@
     <div class="pool-transfer-settings">
       <label>池后端<select name="backend"><option value="mooncake">Mooncake</option><option value="memcache">MemCache</option></select></label>
       <label>前缀的存取方式<select name="mode"><option value="layer">逐层，预取一层</option><option value="bulk">非逐层，同步整块读</option></select></label>
-      <label>跟哪一次补全<select name="round"><option value="warm">R2 · P1 命中，读 128 个位置</option><option value="cold">R1 · P0 冷算，写 128 个位置</option></select></label>
+      <label>跟哪一次补全<select name="round"><option value="warm">R2 · P1 命中，读 128 个位置</option><option value="cold">R1 · P0 从头计算，写 128 个位置</option></select></label>
       <label>每 32 KiB 池传输用时<select name="speed"><option value="fast">1 格</option><option value="slow">3 格，慢于一层计算</option></select></label>
-      <label>第 1 层预取何时能搬<select name="queue"><option value="ready">越过计算流事件就开始</option><option value="late">还要排队 1 格</option></select></label>
+      <label>何时开始预取第 1 层<select name="queue"><option value="ready">计算流到达指定事件就开始</option><option value="late">还要排队 1 格</option></select></label>
     </div>
     <p class="pc-method" data-plan-label></p>
     <div class="pc-chart" data-pool-chart></div>
@@ -16,7 +16,7 @@
       <button type="button" data-step-prev>上一格</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一格</button>
       <output data-time-position></output>
     </div>
-    <label class="pc-scrub">定位到时间边界<input type="range" min="0" step="1" value="0" data-step-seek></label>
+    <label class="pc-scrub">选择时刻<input type="range" min="0" step="1" value="0" data-step-seek></label>
     <div class="pc-status" data-pool-state></div>
     <div data-readout role="status" aria-atomic="true"></div>
     <p data-pool-conclusion></p>

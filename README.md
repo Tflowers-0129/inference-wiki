@@ -6,9 +6,9 @@
 
 如果你用过聊天模型，想知道它收到请求后做了什么，可以先从[混部播放器](https://tflowers-0129.github.io/inference-wiki/#scheduler)算两轮。看看两条请求继续生成时，另一条长输入能处理多少。再跟着[一次前向](https://tflowers-0129.github.io/inference-wiki/execution.html)看模型怎样执行这一轮，走进[模型的一层](https://tflowers-0129.github.io/inference-wiki/model-layers.html)看 Attention 读历史与 FFN 选权重，最后用[投机解码播放器](https://tflowers-0129.github.io/inference-wiki/speculation.html#spec-player)验证一轮可以确认几个输出。正文里的「试一试」可以先自己算，再展开答案。
 
-第一次读可以先[跟一条请求算三次输出](https://tflowers-0129.github.io/inference-wiki/index.html#first-three)，再[交换 A、B 的批内位置](https://tflowers-0129.github.io/inference-wiki/execution.html#batch-rows)，看请求怎样找回自己的 KV。进到模型层，试着[只改一行 V](https://tflowers-0129.github.io/inference-wiki/model-layers.html#layer-mix)。继续追地址时，可以[逐个位置查 DCP 写槽](https://tflowers-0129.github.io/inference-wiki/context-parallel.html#cp-slots)，或者[从打包的整数中读出四位权重](https://tflowers-0129.github.io/inference-wiki/quantization.html#quant-unpack)。最后[跟踪一个 ID 何时出现在客户端](https://tflowers-0129.github.io/inference-wiki/sampling-output.html#sampling-stream)。
+第一次读可以先[跟一条请求算三次输出](https://tflowers-0129.github.io/inference-wiki/index.html#first-three)，再[交换 A、B 的批内位置](https://tflowers-0129.github.io/inference-wiki/execution.html#batch-rows)，看请求怎样找回自己的 KV。进到模型层，试着[只改一行 V](https://tflowers-0129.github.io/inference-wiki/model-layers.html#layer-mix)。继续追地址时，可以[看 DCP 把每个 Token 的 KV 写到哪张卡](https://tflowers-0129.github.io/inference-wiki/context-parallel.html#cp-slots)，或者[从 32 位整数中读出 4 位权重](https://tflowers-0129.github.io/inference-wiki/quantization.html#quant-unpack)。最后[跟踪一个 ID 何时出现在客户端](https://tflowers-0129.github.io/inference-wiki/sampling-output.html#sampling-stream)。
 
-直接从第六章开始时，可以先展开[一条请求经过哪些人、各交付什么](https://tflowers-0129.github.io/inference-wiki/load-balancing.html#request-route)。如果想专门弄清采样，先在[普通采样实验室](https://tflowers-0129.github.io/inference-wiki/sampling-output.html#sampling-draw-lab)保持抽数不变，看看过滤掉一个词之后输出为何会换。再到[拒绝采样实验室](https://tflowers-0129.github.io/inference-wiki/speculation.html#rejection-lab)，把同一个草稿候选分别接受和拒绝，观察校正概率怎样补足 Target 的分布。
+直接从第六章开始时，可以先展开[一条请求经过哪些步骤，每一步做了什么？](https://tflowers-0129.github.io/inference-wiki/load-balancing.html#request-route)。如果想专门弄清采样，先在[普通采样实验室](https://tflowers-0129.github.io/inference-wiki/sampling-output.html#sampling-draw-lab)保持随机数不变，看看过滤掉一个词之后输出为何会换。再到[拒绝采样实验室](https://tflowers-0129.github.io/inference-wiki/speculation.html#rejection-lab)，把同一个草稿候选分别接受和拒绝，观察校正概率怎样补足 Target 的分布。
 
 - 想知道模型前向怎样反复提交，可以读 [图模式与异步执行](https://tflowers-0129.github.io/inference-wiki/graph-mode.html)，对照 Target、Draft 和采样的捕获边界。
 - 想知道历史数据放在哪，先看 [KV 寻址](https://tflowers-0129.github.io/inference-wiki/kv-cache-layouts.html#kv-decode-player)。之后可以追 [P 与 D 的交接](https://tflowers-0129.github.io/inference-wiki/pd-disaggregation.html)、[两次 SQL 补全怎样复用前缀](https://tflowers-0129.github.io/inference-wiki/kv-pooling.html#pool-walk)，或 [稀疏 Attention 怎样补回缺少的历史](https://tflowers-0129.github.io/inference-wiki/sparse-offload.html#offload-lab)。
@@ -64,7 +64,7 @@
 
 ## 生产案例
 
-- [KV 量化与上下文并行](https://tflowers-0129.github.io/inference-wiki/context-parallel.html#context-parallel-9) — 从 D 节点乱码追到 C8 写入槽位，另列 TurboQuant 的部署限制。
+- [KV 量化与上下文并行](https://tflowers-0129.github.io/inference-wiki/context-parallel.html#context-parallel-9) — 从 D 节点乱码查到 C8 的 KV 实际写到了哪里，另列 TurboQuant 的部署限制。
 - [Target 与 Draft 的图补齐](https://tflowers-0129.github.io/inference-wiki/graph-mode.html#graph-padding-cases) — 对照 Attention 形状报错、补齐掩码和 MTP Draft 的 LM Head 容量。
 - [共享专家多流与 Fused-MC2](https://tflowers-0129.github.io/inference-wiki/ep-communication.html#ep-communication-9) — 用两条流的通信次序解释死锁，再核对配置规避与 MegaMoE 的共享专家融合路径。
 - [模型结构与流水线并行](https://tflowers-0129.github.io/inference-wiki/execution.html#execution-3) — 用 DeepSeek V4.1 的跨段 KV 和 Kimi DSpark 的共享 embedding 说明切层时要交接哪些状态。
@@ -132,7 +132,7 @@ python3 scripts/serve.py --port 4174
 - `dist/offload-model.js`、`dist/offload-app.js`、`dist/offload.css`：TopK 缓存和地址教学模型；`scripts/offload-lab.html` 为面板源片段。
 - `dist/pool-walk.js`、`dist/pool-walk.css` 配合 `scripts/pool-walk.html` 和 `scripts/pool-prefix.html` 演示 SQL 请求的 KV 交接与连续前缀查找。
 - `content/张量并行与流水线并行.md`、`content/显存预算与服务容量.md`、`content/从logits到流式文本.md` 分别维护整层并行、服务容量与采样输出。
-- `scripts/pool-routing.html`、`dist/pool-routing.js` 和 `dist/pool-routing.css` 维护排队、远端取回、冷算三种路径的对照。
+- `scripts/pool-routing.html`、`dist/pool-routing.js` 和 `dist/pool-routing.css` 维护排队、从远端取回、从头计算三种路径的对照。
 - `dist/dbo-player.js`、`dist/dbo-player.css` 和 `scripts/dbo-player.html` 维护整批与微批的对照泳道。
 - `scripts/build-chapters.py`：用标准库渲染首页之外的受控 Markdown；修改正文后运行同步命令即可更新网页。
 - `dist/spec-model.js`、`dist/spec-app.js`、`dist/spec.css`：投机验证与流式指标实验室。

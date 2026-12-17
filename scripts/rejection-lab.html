@@ -1,35 +1,35 @@
 <section class="reject-lab" id="rejection-lab" aria-labelledby="rejection-title">
-  <h3 id="rejection-title">位置 11 的这次抽样会交出哪个 token？</h3>
-  <p>前缀停在 d2。沿着下面三步读，或改动任一步的抽数。把 [0,1) 分成 60 个等宽的小格，用左端点表示抽数。随机抽取时各次独立，各格等可能。</p>
+  <h3 id="rejection-title">位置 11 最终选中哪个 Token？</h3>
+  <p>已经接受 d1 和 d2。现在由草稿模型提议下一个 Token，目标模型再决定是否接受。拖动滑块可以指定每一步使用的随机数。为了便于手算，把 [0,1) 等分成 60 段，每段用左端点代表。实际随机抽取时，每段被选中的机会相同，各次抽取相互独立。</p>
   <ol class="reject-steps">
     <li>
       <div class="reject-heading"><strong>Draft 提议</strong><span data-reject-proposal>d3</span></div>
       <div class="reject-band" aria-label="Draft 的 60 格中，前 45 格选 d3，后 15 格选 x">
         <span class="reject-d3" style="flex: 45">d3 · 3/4</span><span class="reject-x" style="flex: 15">x · 1/4</span>
       </div>
-      <p>抽数小于 45/60 就提议 d3，其余提议 x。y 在 q 中占 0 格。</p>
-      <div class="reject-input" data-reject-control hidden><label for="reject-draft">提议抽数</label><input id="reject-draft" type="range" min="0" max="59" step="1" value="36"><output for="reject-draft">36/60</output></div>
+      <p>随机数小于 45/60 就提议 d3，其余提议 x。y 在 q 中占 0 格。</p>
+      <div class="reject-input" data-reject-control hidden><label for="reject-draft">提议用的随机数</label><input id="reject-draft" type="range" min="0" max="59" step="1" value="36"><output for="reject-draft">36/60</output></div>
     </li>
     <li>
       <div class="reject-heading"><strong>验证这个候选</strong><span data-reject-decision>拒绝 d3</span></div>
-      <p data-reject-threshold>d3 的接受概率是 (1/2) ÷ (3/4) = 2/3。抽数小于 40/60 就接受。</p>
-      <div class="reject-input" data-reject-control hidden><label for="reject-accept">接受抽数</label><input id="reject-accept" type="range" min="0" max="59" step="1" value="48"><output for="reject-accept">48/60</output></div>
+      <p data-reject-threshold>d3 的接受概率是 (1/2) ÷ (3/4) = 2/3。随机数小于 40/60 就接受。</p>
+      <div class="reject-input" data-reject-control hidden><label for="reject-accept">验证用的随机数 u</label><input id="reject-accept" type="range" min="0" max="59" step="1" value="48"><output for="reject-accept">48/60</output></div>
     </li>
     <li data-reject-correction>
       <div class="reject-heading"><strong>首次拒绝后补一个 token</strong><span data-reject-recovery>补回 x</span></div>
-      <p data-reject-residual>正差额是 [0, 1/12, 2/12]。在这 3/12 中，x 占 1/3，y 占 2/3。抽数小于 20/60 就选 x，其余选 y。</p>
-      <div class="reject-input" data-reject-control hidden><label for="reject-residual">校正抽数</label><input id="reject-residual" type="range" min="0" max="59" step="1" value="12"><output for="reject-residual">12/60</output></div>
+      <p data-reject-residual>d3、x、y 各自还缺的概率为 [0, 1/12, 2/12]。在总共缺少的 3/12 中，x 占 1/3，y 占 2/3。随机数小于 20/60 就选 x，其余选 y。</p>
+      <div class="reject-input" data-reject-control hidden><label for="reject-residual">校正用的随机数 v</label><input id="reject-residual" type="range" min="0" max="59" step="1" value="12"><output for="reject-residual">12/60</output></div>
     </li>
   </ol>
-  <p class="reject-result" data-reject-result role="status" aria-atomic="true">36/60 提议 d3，48/60 拒绝它，12/60 补回 x。本轮提交 [d1, d2, x]。</p>
+  <p class="reject-result" data-reject-result role="status" aria-atomic="true">草稿模型用 36/60 选中 d3，验证时 48/60 超过接受阈值，拒绝 d3。再用 12/60 选中 x。本轮提交 [d1, d2, x]。</p>
   <details class="reject-direct">
-    <summary>普通 Target 直接抽一次会怎样？</summary>
-    <p>普通采样只需要一个抽数。按 p 从左到右累计，60 格里 d3 占 30 格，x 占 20 格，y 占 10 格。</p>
+    <summary>直接按目标模型的分布抽一次会怎样？</summary>
+    <p>普通采样只需要一个随机数。按 p 从左到右累计，60 格里 d3 占 30 格，x 占 20 格，y 占 10 格。</p>
     <div class="reject-band" aria-label="Target 的累计区间分界依次为 0、30/60、50/60 和 1">
       <span class="reject-d3" style="flex: 30">d3 · 1/2</span><span class="reject-x" style="flex: 20">x · 1/3</span><span class="reject-y" style="flex: 10">y · 1/6</span>
     </div>
-    <div class="reject-input" data-reject-control hidden><label for="reject-target">普通抽数</label><input id="reject-target" type="range" min="0" max="59" step="1" value="54"><output for="reject-target">54/60</output></div>
-    <p data-reject-direct role="status">54/60 落在 [50/60, 1)，普通 Target 选 y。</p>
+    <div class="reject-input" data-reject-control hidden><label for="reject-target">采样用的随机数</label><input id="reject-target" type="range" min="0" max="59" step="1" value="54"><output for="reject-target">54/60</output></div>
+    <p data-reject-direct role="status">54/60 落在 [50/60, 1)，直接采样选中 y。</p>
     <p>两种办法给出相同的输出概率。以 x 为例，投机路径直接接受占 3/12，拒绝后补回占 1/12，合计 4/12。两次独立抽样可以得到不同的 token。</p>
   </details>
 </section>

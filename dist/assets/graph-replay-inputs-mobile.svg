@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="416" height="766" viewBox="0 0 416 766" role="img" aria-labelledby="title desc">
 <title id="title">拒绝 d3 后，下一轮四行从哪里开始？</title>
-<desc id="desc">请求 R 的教学算例。两种情况都保有位置 0 到 10 的 KV。上轮接受两个时，d3 在位置 11 的 KV 失效，下一轮输入 x、e1、e2、e3，占位置 11 到 14，写槽 39 到 42，Attention 长度为 15。上轮三个候选全接受时，位置 11 保留 d3 的 KV，下一轮输入 b、f1、f2、f3，占位置 12 到 15，写槽 40 到 43，Attention 长度为 16。蓝框标出下一轮第一行。假定后端相同且已有兼容的 1 槽 4 行 FULL 图，Runner 更新本轮的输入缓冲并回放同一张图。</desc>
+<desc id="desc">请求 R 的教学算例。两种情况都保有位置 0 到 10 的 KV。上轮接受两个时，d3 在位置 11 的 KV 失效，下一轮输入 x、e1、e2、e3，占位置 11 到 14，KV 写到 slot 39 到 42，Attention 长度为 15。上轮三个候选全接受时，位置 11 保留 d3 的 KV，下一轮输入 b、f1、f2、f3，占位置 12 到 15，KV 写到 slot 40 到 43，Attention 长度为 16。蓝框标出下一轮第一行。假定后端相同且已有兼容的单请求四行 FULL 图，Runner 更新本轮的输入缓冲并回放同一张图。</desc>
 <defs>
   <style>
     text { fill:#203852; font:18px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
@@ -38,7 +38,7 @@
   <path d="M15 193H381" stroke="#dbe3ed"/>
   <text x="15" y="218" class="label">Attention 长度</text>
   <text x="160" y="218" class="strong">11 + 4 = 15</text>
-  <text x="15" y="242" class="label">本轮写槽</text>
+  <text x="15" y="242" class="label">写入的 slot</text>
   <text x="160" y="242">39、40、41、42</text>
   <text x="50" y="135" class="num" text-anchor="middle">11</text>
   <rect x="15" y="145" width="70" height="34" rx="5" class="first"/>
@@ -65,7 +65,7 @@
   <path d="M15 193H381" stroke="#dbe3ed"/>
   <text x="15" y="218" class="label">Attention 长度</text>
   <text x="160" y="218" class="strong">12 + 4 = 16</text>
-  <text x="15" y="242" class="label">本轮写槽</text>
+  <text x="15" y="242" class="label">写入的 slot</text>
   <text x="160" y="242">40、41、42、43</text>
   <text x="50" y="135" class="num" text-anchor="middle">11</text>
   <rect x="15" y="145" width="70" height="34" rx="5" class="kept"/>
@@ -85,7 +85,7 @@
 </g>
 <g id="replay" transform="translate(10 657)">
   <rect width="396" height="98" rx="8" class="graph"/>
-  <text x="15" y="32" class="head">都可回放 1 个请求槽 × 4 行 FULL 图</text>
+  <text x="15" y="32" class="head">共用一张 FULL 图 · 1 条请求，4 行</text>
   <text x="15" y="58" class="label">Runner 将本轮输入写回原缓冲</text>
   <text x="15" y="82" class="label">图从捕获的地址读取本轮的数据</text>
 </g>

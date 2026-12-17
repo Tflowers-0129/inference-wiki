@@ -29,7 +29,7 @@
       const lines = ['K ' + pair(k), 'V ' + pair(values[i])];
       if (step >= 1) lines.push('分数 ' + (k[q[0] ? 0 : 1] ? 'ln 2' : '0'));
       if (step >= 2) lines.push('权重 ' + fmt(exps[i]) + '/5');
-      if (step >= 3) lines.push('给出 ' + pair(values[i].map(x => x * weights[i])));
+      if (step >= 3) lines.push('加权后 ' + pair(values[i].map(x => x * weights[i])));
       return card('位置 ' + i, lines, 'row-input');
     }));
     get('mix-weighted').textContent = step >= 3 ? '注意力输出 h = ' + pair(h) : '查询 Q ≈ ' + pair(q) + '，只能看到位置 0～2。';
@@ -45,8 +45,8 @@
       '逐个做 Q 与 K 的点积，再除以 √2。即使位置 3 同批输入，也不能参与这一行的归一化。',
       '对三个分数取指数，再除以总和 5。只改位置 0 的 V，看看这三个权重是否会变。',
       '把各位置的 V 乘以自己的权重，分别累加两列。这里先让 h 直接进入路由器。',
-      '分数最高的是 E' + selected[0] + ' 和 E' + selected[1] + '。给这两位的分数取指数，再除以它们的总和。',
-      '两位专家各自收到完整的 ' + pair(h) + '。将各自的返回值乘路由权重，再加成一行。显示值最多保留三位小数。'
+      '分数最高的是 E' + selected[0] + ' 和 E' + selected[1] + '。对这两个专家的分数取指数，再除以它们的总和。',
+      '两个专家各自收到完整的 ' + pair(h) + '。将各自的返回值乘路由权重，再把两个结果相加。显示值最多保留三位小数。'
     ][step];
   });
 })();

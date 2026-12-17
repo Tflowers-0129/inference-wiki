@@ -1,6 +1,6 @@
 <section id="graph-replay" class="lesson-steps" aria-labelledby="graph-replay-title">
-  <h3 id="graph-replay-title">槽 39 会被谁改写？</h3>
-  <p>只捕获一张等宽四行的 Target FULL 图。块表为 [7, 2, 9, 10]，一页 4 个位置。下面的槽格只展示位置 11～15。</p>
+  <h3 id="graph-replay-title">x 会覆盖 d3 的 KV 吗？</h3>
+  <p>这里仅捕获一张 Target FULL 图，要求每次输入 1 条请求，共 4 行输入。下面只看这条请求的位置 11～15。每列第一行是 Token 位置，第二行是它的 KV 存储编号（slot）。本例每页存 4 个位置，页表为 [7, 2, 9, 10]。位置 11 对应物理页 9、偏移 3，所以是 slot 39。</p>
   <div data-step-controls hidden>
     <div class="gr-choices">
       <label>上一轮接受了几个候选<select name="accepted"><option value="2">2 个，拒绝 d3</option><option value="3">3 个，全接受</option></select></label>
@@ -15,5 +15,5 @@
     </label>
     <p data-readout role="status" aria-atomic="true"></p>
   </div>
-  <noscript><p>接受两个时，x 从槽 39 起写；全部接受时，d3 留在槽 39，b 从槽 40 起写。两个四行输入都命中该图。如果只带一个新候选，宽度为 2，切到 eager。</p></noscript>
+  <noscript><p>接受两个时，x 的 KV 覆盖 slot 39 里的旧值。全部接受时，d3 的 KV 留在 slot 39，b 的 KV 写到 slot 40。这两组输入各有四行，都可以回放。只带一个新候选时，输入只有两行，需要改用 eager 模式。</p></noscript>
 </section>

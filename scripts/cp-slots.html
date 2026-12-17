@@ -1,12 +1,12 @@
 <section class="lesson-steps" id="cp-slots" aria-labelledby="cp-slots-title">
   <h3 id="cp-slots-title">改变换卡间隔，位置 6 写在哪？</h3>
-  <p>每张卡一页四行，块表顺序为 [7, 3]。每一步写一个位置。格子上半行是本卡槽号，下半行是已存入的请求位置。高亮标出新写的一格。</p>
+  <p>每张卡按块表 [7, 3] 先写页 7，再写页 3。每页存四行 KV。每格上方的 slot 是本卡的缓存位置编号，下方是请求中对应的 Token 位置。每步写入一个 Token 的 KV，高亮显示写入位置。</p>
   <div data-step-controls hidden>
     <div class="cs-controls">
       <label>每隔几个位置换卡
         <select name="interleave"><option value="1">1 个</option><option value="2" selected>2 个</option><option value="4">4 个</option></select>
       </label>
-      <label>当前写入位置 <output data-cs-position></output>
+      <label>请求中的位置 <output data-cs-position></output>
         <input type="range" min="0" max="8" value="0" step="1" data-step-seek>
       </label>
     </div>
@@ -20,5 +20,5 @@
     <p class="cs-value" data-cs-value></p>
     <small>只看一个 head 的一列。各位置的匹配分数相同，V 依次为 2、2、11、11、2、2、11、11、2。切换时用新规则重排全部已写位置，模拟从头按另一种配置执行。</small>
   </div>
-  <noscript>每两个位置换卡时，位置 6、7 在 rank 1 的槽 30、31。位置 8 翻到下一页，写入 rank 0 的槽 12。</noscript>
+  <noscript>每两个位置换卡时，位置 6、7 的 KV 写入 rank 1 的 slot 30、31。换到下一页后，位置 8 的 KV 写入 rank 0 的 slot 12。</noscript>
 </section>

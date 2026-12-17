@@ -13,9 +13,9 @@ test('a permit is released at the previous completion; visible SLO uses the stat
     for (const t of points) assert.ok(rows.filter(r=>t>=r.sent && t<r.end).length<=limit);
   }
   const {rows}=schedule(1);
-  assert.equal(state(rows[0],100),'结束，已归还许可');
-  assert.equal(state(rows[1],100),'已发送，等首文本');
-  assert.equal(state(rows[2],100),'等客户端许可');
+  assert.equal(state(rows[0],100),'结束，已归还名额');
+  assert.equal(state(rows[1],100),'已发送，等待首字');
+  assert.equal(state(rows[2],100),'在客户端排队');
 });
 
 test('two local outputs reduce to full attention with masked and fully masked rows', () => {

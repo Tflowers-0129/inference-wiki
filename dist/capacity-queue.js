@@ -13,9 +13,9 @@
   }
   function state(row, time) {
     if (time < row.arrival) return '还未到达';
-    if (time < row.sent) return '等客户端许可';
-    if (time < row.first) return '已发送，等首文本';
-    return time < row.end ? '已见首文本，继续接收' : '结束，已归还许可';
+    if (time < row.sent) return '在客户端排队';
+    if (time < row.first) return '已发送，等待首字';
+    return time < row.end ? '已看到首字，继续接收' : '结束，已归还名额';
   }
   if (typeof module === 'object' && module.exports) module.exports = { schedule, state };
   if (typeof document === 'undefined') return;
@@ -30,7 +30,7 @@
     tracks.style.setProperty('--cursor', time / 3 + '%');
     for (const row of plan.rows) {
       const label = document.createElement('div');
-      label.textContent = row.name + ' · ' + state(row,time) + '（' + row.sent + ' 发，' + row.first + ' 见字，' + row.end + ' 结束）';
+      label.textContent = row.name + ' · ' + state(row,time) + '（' + row.sent + ' ms 发送，' + row.first + ' ms 收到首字，' + row.end + ' ms 结束）';
       const track = document.createElement('div');
       track.className = 'cap-track';
       track.setAttribute('aria-hidden','true');
@@ -45,7 +45,7 @@
     const waiting = plan.rows.filter(r => r.arrival <= time && time < r.sent).length;
     const active = plan.rows.filter(r => r.sent <= time && time < r.end).length;
     const onTime = plan.rows.filter(r => time >= r.first && r.first-r.arrival <= 100).length;
-    readout.textContent = '第 ' + time + ' ms，' + waiting + ' 条等许可，' + active + ' 条在途。从到达客户端算，已有 ' + onTime + ' 条在 100 ms 内见到首文本。';
+    readout.textContent = '第 ' + time + ' ms，' + waiting + ' 条在客户端排队，' + active + ' 条已发出、未结束。从到达客户端算，已有 ' + onTime + ' 条在 100 ms 内看到首字。';
   }
   const reset = window.WikiSteps.mount(root, () => plan.points.length-1, paint);
   permits.addEventListener('change', () => { plan = schedule(Number(permits.value)); reset(); });

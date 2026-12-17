@@ -1,6 +1,6 @@
 <section class="lesson-steps" id="sampling-stream" aria-labelledby="sampling-stream-title">
   <h3 id="sampling-stream-title">采到 ND 时，屏幕为什么只多了 K？</h3>
-  <p>提示词有 5 个位置，已指定停止串 END。每轮分开看采样、解码、发送三个时点。这里开启用量报告，按因果顺序逐项展示。假设每轮单独发出一条选择项，省略传输延迟和并行工作。</p>
+  <p>提示词有 5 个位置，指定遇到 END 就停止生成。每轮分开看采样、解码、发送三个时点。这里开启用量报告，按因果顺序逐项展示。假设每轮都单独发送一条含 choices[0] 的消息，省略传输延迟和并行工作。</p>
   <div data-step-controls hidden>
     <label>第三轮与停止条件
       <select name="stream-ending">
@@ -24,7 +24,7 @@
     <div class="ss-legend">蓝色实框已写 KV，橙色虚框已采到 ID，尚未作为输入写 KV。</div>
     <div class="ss-states">
       <div><span>解码器中的文本</span><b data-ss-text></b></div>
-      <div><span>暂扣的尾部</span><b data-ss-held></b></div>
+      <div><span>暂存的字符</span><b data-ss-held></b></div>
       <div><span>下一次待发</span><b data-ss-pending></b></div>
       <div><span>屏幕上的全文</span><b data-ss-screen></b></div>
     </div>

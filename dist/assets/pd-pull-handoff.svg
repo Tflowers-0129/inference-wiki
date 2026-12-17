@@ -46,11 +46,11 @@
 <text x="240" y="895" font-size="19" fill="#1d4ed8" font-weight="600" text-anchor="start">DONE 通知 P：本次读取结束</text>
 <path d="M840 874V950" fill="none" stroke="#0f766e" stroke-width="2" marker-end="url(#teal)"/>
 <rect x="32" y="962" width="424" height="100" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
-<text x="52" y="993" font-size="20" fill="#1d4ed8" font-weight="600" text-anchor="start">P：汇总各 rank 的完成回报</text>
+<text x="52" y="993" font-size="20" fill="#1d4ed8" font-weight="600" text-anchor="start">P：汇总各 rank 的完成通知</text>
 <text x="52" y="1023" font-size="21" fill="#172b4d" font-weight="400" text-anchor="start">解除该请求的源页引用</text>
 <text x="52" y="1050" font-size="18" fill="#475569" font-weight="400" text-anchor="start">归还页池；注册内存仍然存在</text>
 <rect x="544" y="962" width="424" height="100" rx="8" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.5"/>
-<text x="564" y="993" font-size="20" fill="#0f766e" font-weight="600" text-anchor="start">D：汇总各 rank 的完成回报</text>
+<text x="564" y="993" font-size="20" fill="#0f766e" font-weight="600" text-anchor="start">D：汇总各 rank 的完成通知</text>
 <text x="564" y="1023" font-size="20" fill="#172b4d" font-weight="400" text-anchor="start">恢复调度，重算 prompt 末 Token</text>
 <text x="564" y="1050" font-size="18" fill="#475569" font-weight="400" text-anchor="start">再采样客户端输出，后续继续 Decode</text>
 <text x="32" y="1110" font-size="20" fill="#475569" font-weight="400" text-anchor="start">两端各自检查完成并调度；P 释放和 D 开始计算的先后不固定。</text>

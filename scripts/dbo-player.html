@@ -1,10 +1,10 @@
 <section class="dbo-player" id="dbo-player" aria-labelledby="dbo-player-title">
   <h3 id="dbo-player-title">沿通信和计算两条轨道走一遍</h3>
-  <p data-dbo-fallback>下表按通信、计算两条轨道列出起止格数。沿一列找下一次可以开始的工作，再比较两批结果都返回的时点。</p>
+  <p data-dbo-fallback>下表按通信、计算两条轨道列出每项工作的起止时间。沿一列找下一次可以开始的工作，再比较两批结果都返回的时点。</p>
   <div data-dbo-interactive hidden>
-    <p>同一层、同样四行。整批与拆批从第 0 格同时开始。横轴是教学格数，竖线标出当前读到的位置。</p>
+    <p>同一层、同样四行。整批与拆批从第 0 格同时开始。横轴每格代表一个模拟时间单位。竖线标出当前时刻。</p>
     <div class="dbo-settings">
-      <label>每个小 GEMM 用时
+      <label>每个微批的矩阵乘用时
         <select data-dbo-duration>
           <option value="7">7 格</option>
           <option value="10">10 格</option>

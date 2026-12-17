@@ -64,7 +64,7 @@
 <text x="52" y="791" font-size="17" fill="#172b4d" font-weight="400">逻辑块号映射到物理块号，供 Attention 访问。</text>
 <rect x="572" y="724" width="516" height="100" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
 <text x="592" y="757" font-size="20" fill="#1d4ed8" font-weight="700">slot_mapping → 写入本轮 KV</text>
-<text x="592" y="788" font-size="17" fill="#172b4d" font-weight="400">逐 token 指向当前 K/V 的目标存储槽位。</text>
+<text x="592" y="788" font-size="17" fill="#172b4d" font-weight="400">按输入顺序列出每个 Token 的 KV 写入位置。</text>
 <text x="592" y="815" font-size="16" fill="#475569" font-weight="400">配套块表示例：[36, 25, 34, 35, 12]</text>
 <text x="32" y="856" font-size="17" fill="#475569" font-weight="400">图中字段用于解释信息含义；实际字段名、布局和构造顺序由执行后端决定。</text>
 <text x="32" y="884" font-size="16" fill="#475569" font-weight="400">a8 / b5 / c2 是 token 的示意名称，不是实际词表 ID。</text>

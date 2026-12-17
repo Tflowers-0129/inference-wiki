@@ -1,6 +1,6 @@
 <section id="pool-transfer" class="lesson-steps pool-transfer" aria-labelledby="pool-transfer-title">
   <h3 id="pool-transfer-title">换一条交接路线，哪一跳还要搬同样多的字节？</h3>
-  <p>固定 R2 的前 128 个位置在池里，P1 和 D1 显存都冷。每层每页 32 KiB。先核算 P1 取前缀，再固定同一组 P 源页，单独切换 PD 交接方式。两段分别按对应连接器演算，组合部署兼容性见下文。格子表示先后依赖，字节按端点累计。</p>
+  <p>固定 R2 的前 128 个位置在池里，P1 和 D1 的显存里都没有这段前缀。每层每页 32 KiB。先核算 P1 取前缀，再固定同一组 P 源页，单独切换 PD 交接方式。两段分别按对应连接器演算，组合部署兼容性见下文。格子表示先后依赖，字节按端点累计。</p>
   <div data-step-controls hidden>
     <div class="pool-transfer-settings">
       <label>共享前缀所在的 DRAM<select name="placement"><option value="remote">A 机，P1 在 B 机</option><option value="local">B 机，与 P1 同机</option></select></label>

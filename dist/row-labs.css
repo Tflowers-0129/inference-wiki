@@ -14,3 +14,21 @@
   .row-cards { gap:.25rem; }
   .row-cards > div { padding:.42rem .22rem; font-size:clamp(.71rem,3.1vw,.86rem); }
 }
+
+.batch-fields {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  background: white;
+  font-size: clamp(.8rem, 2.8vw, .94rem);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.batch-fields :is(th,td) { min-width:0; vertical-align:middle; border: 1px solid #c9dbe6; padding: .45rem .2rem; text-align: center; white-space: normal; }
+.batch-fields th:first-child { width: 32%; font-weight: 500; background: #edf4fa; }
+.batch-fields tr:last-child td { font-weight: 600; background: #f1f9f6; }
+@media(max-width: 450px) {
+  .batch-fields :is(th,td) { padding: .34rem .1rem; font-size: .77rem; word-break: normal; }
+  .batch-fields td { overflow-wrap: anywhere; }
+}

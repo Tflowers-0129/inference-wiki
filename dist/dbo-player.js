@@ -2,7 +2,7 @@
   'use strict';
 
   function schedule(gemm, secondDispatch = 4) {
-    if (gemm !== 7 && gemm !== 10) throw new RangeError('小 GEMM 须为 7 格或 10 格');
+    if (gemm !== 7 && gemm !== 10) throw new RangeError('每个微批的矩阵乘用时须为 7 格或 10 格');
 
     if (secondDispatch !== 4 && secondDispatch !== 9) throw new RangeError('微批 1 的分发须为 4 格或 9 格');
     const events = [];
@@ -109,7 +109,7 @@
     get('whole').textContent = '整批　' + describe(plan, '整批', t);
     get('split').textContent = '拆批　' + describe(plan, '拆批', t);
     get('delay').textContent = plan.exposed + plan.covered
-      ? 'D1 多用 5 格，G0 覆盖其中 ' + plan.covered + ' 格，最后就绪点推迟 ' + plan.exposed + ' 格。'
+      ? 'D1 多用 5 格，G0 覆盖其中 ' + plan.covered + ' 格，两批结果全部返回的时间推迟 ' + plan.exposed + ' 格。'
       : '拆批后，第 ' + plan.splitEnd + ' 格两批全部就绪。把 D1 调到 9 格，看看这个时点怎么变。';
     prev.disabled = step === 0;
     next.disabled = step === plan.points.length - 1;

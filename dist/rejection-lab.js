@@ -54,18 +54,18 @@
     const action = result.accepted ? '接受' : '拒绝';
     root.querySelector('[data-reject-decision]').textContent = action + ' ' + result.proposal;
     root.querySelector('[data-reject-threshold]').textContent = result.proposal === 'd3'
-      ? 'd3 的接受概率是 (1/2) ÷ (3/4) = 2/3。抽数小于 40/60 就接受。'
+      ? 'd3 的接受概率是 (1/2) ÷ (3/4) = 2/3。随机数小于 40/60 就接受。'
       : 'x 的概率比是 (1/3) ÷ (1/4) = 4/3。接受概率取上限 1，60 格都会接受。';
     correctionInput.disabled = result.accepted;
     root.querySelector('[data-reject-correction]').classList.toggle('reject-skipped', result.accepted);
     root.querySelector('[data-reject-recovery]').textContent = result.accepted ? '本次跳过' : '补回 ' + result.output;
     root.querySelector('[data-reject-residual]').textContent = result.accepted
-      ? '候选已经接受，本次不取校正抽数。'
-      : '正差额是 [0, 1/12, 2/12]。在这 3/12 中，x 占 1/3，y 占 2/3。抽数小于 20/60 就选 x，其余选 y。';
-    const path = result.accepted ? '，跳过校正' : '，' + correctionValue + ' 补回 ' + result.output;
-    const prefix = draftValue + ' 提议 ' + result.proposal + '，' + acceptValue + ' ' + action + '它' + path;
+      ? '已接受草稿模型的提议，这次不需要再抽一个随机数。'
+      : 'd3、x、y 各自还缺的概率为 [0, 1/12, 2/12]。在总共缺少的 3/12 中，x 占 1/3，y 占 2/3。随机数小于 20/60 就选 x，其余选 y。';
+    const path = result.accepted ? '，跳过校正' : '。再用 ' + correctionValue + ' 选中 ' + result.output;
+    const prefix = '草稿模型用 ' + draftValue + ' 选中 ' + result.proposal + '。验证时 u = ' + acceptValue + '，' + action + '这个候选' + path;
     const conclusion = result.accepted
-      ? '。位置 11 确认 ' + result.output + '。三个候选全被接受，接着从读入 ' + result.output + ' 的最后一行 Target 分数抽 bonus。'
+      ? '。位置 11 确认 ' + result.output + '。三个候选全被接受，接着从读入 ' + result.output + ' 后得到的最后一行分数中再采样一个 Token（bonus）。'
       : '。本轮提交 [d1, d2, ' + result.output + ']。';
     root.querySelector('[data-reject-result]').textContent = prefix + conclusion;
   }
@@ -75,7 +75,7 @@
     const token = sampleTarget(targetInput.valueAsNumber);
     const intervals = { d3: '[0, 30/60)', x: '[30/60, 50/60)', y: '[50/60, 1)' };
     root.querySelector('[data-reject-direct]').textContent =
-      value + ' 落在 ' + intervals[token] + '，普通 Target 选 ' + token + '。';
+      value + ' 落在 ' + intervals[token] + '，直接采样选中 ' + token + '。';
   }
 
   for (const control of [draftInput, acceptInput, correctionInput]) control.addEventListener('input', renderPosition);

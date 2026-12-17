@@ -59,16 +59,16 @@
         cell.textContent = label;
         row.append(cell);
       }
-      heading(head, 'col', '教学格');
+      heading(head, 'col', '时间');
       simulation.slots.forEach((_, position) => heading(head, 'col', String(position + 1)));
       const lanes = [
-        ['第一段', slot => [slot.first || '排空', slot.first]],
+        ['第一段', slot => [slot.first || '空闲', slot.first]],
         ['第二段', slot => {
           if (!slot.second) return ['等输入', null];
           const part = simulation.duration === 1 ? '' : ' ' + slot.part + '/2';
           return [slot.second + part, slot.second];
         }],
-        ['段间等候', slot => [slot.waiting ? slot.waiting + ' 等' : '—', slot.waiting ? 'wait' : null]]
+        ['等待中', slot => [slot.waiting ? slot.waiting + ' 等' : '—', slot.waiting ? 'wait' : null]]
       ];
       for (const [label, describe] of lanes) {
         const row = body.insertRow();
@@ -90,7 +90,7 @@
           cell.classList.toggle('pp-current', col === now);
         });
       }
-      const first = slot.first ? '第一段运行 ' + slot.first : '第一段在本轮排空，已无独立小批可发';
+      const first = slot.first ? '第一段运行 ' + slot.first : '没有新批次，第一段空闲';
       let second = '第二段等待 A 的中间张量';
       if (slot.second) {
         second = '第二段由 ' + slot.second + ' 占用';
@@ -100,8 +100,8 @@
       select('state').textContent = '第 ' + now + ' 格，' + first + '，' + second + waiting + '。';
       const aEnd = simulation.jobs[0].end;
       select('token').textContent = slot.aReady
-        ? '第 ' + aEnd + ' 格末，A 的 Token 41 已可回传。若回传和状态更新不占时间，位置 7 最早能从第 ' + (aEnd + 1) + ' 格重新进入第一段。实际还要看接收队列、完成事件和调度结果。'
-        : '到本格末，A 的位置 6 尚未走完第二段。第一段还拿不到位置 7 所需的 Token 41。';
+        ? '第 ' + aEnd + ' 格结束时，A 的 Token 41 已可回传。若回传和状态更新不占时间，位置 7 最早能从第 ' + (aEnd + 1) + ' 格重新进入第一段。实际还要看接收队列、完成事件和调度结果。'
+        : '这一格结束时，A 的位置 6 尚未走完第二段。第一段还拿不到位置 7 所需的 Token 41。';
       select('position').textContent = '第 ' + now + ' / ' + count + ' 格';
       prev.disabled = index === 0;
       next.disabled = index === count - 1;
@@ -115,8 +115,8 @@
       grid.replaceChildren();
       drawGrid();
       const length = simulation.slots.length;
-      select('summary').textContent = '这一设置下，本轮 ' + length + ' 格排空。两段合计 ' +
-        (2 * length) + ' 个可用格，其中 ' + simulation.busy + ' 格有计算。';
+      select('summary').textContent = '所有批次共用 ' + length + ' 格时间。表中两段共有 ' +
+        (2 * length) + ' 格，其中 ' + simulation.busy + ' 格有计算。';
       show();
     }
     prev.addEventListener('click', () => { stop(); index -= 1; show(); });

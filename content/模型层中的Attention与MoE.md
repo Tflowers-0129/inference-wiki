@@ -35,7 +35,7 @@
 
 把查询切到第二维，保持 K、V 不变。权重变为 `[1/5,2/5,2/5]`，结果变成 `[3,4]`。再切回原查询，只把位置 0 的 V 改为 `[0,5]`。权重完全不动，原来的 `[2,0]` 变成 `[0,2]`，三行相加就是 `[2,5]`。在真实模型里，改变一个输入词可能同时改变 Q、K、V。这里分别改一个量，才能看清每项的作用。
 
-### 三个位置都有贡献，为什么专家只选两位？
+### 三个位置都有贡献，为什么只选两个专家？
 
 上面三个权重给三个**位置**分配份额。接下来轮到 FFN（前馈网络）加工合并后的这一行。稠密 FFN 给每行用同一套权重。换成 MoE，路由器要决定这一行送给哪些专家。真实模型在两步之间还有输出投影、残差相加和归一化，先让这些步骤原样传递本例的 `h＝[4,3]`，单看路由。
 
@@ -185,10 +185,10 @@ Ascend 通用选择器读 `use_mla`、`use_sparse` 与 `use_compress`，结合�
 | --- | --- |
 | `qkv_proj` | 从 4096 个输入元素投影出 Q `[1,32,128]`，新 K 和 V 各 `[1,8,128]` |
 | `q_norm`、`k_norm`、`rotary_emb` | 在对应的头和位置上准备 Q、K，然后交给内层 Attention |
-| `attn` → `o_proj` | 新 K/V 按写槽保存。每组四个 Q heads 共用一个 KV head，查询各自可见的历史。Attention 输出按 32 个 heads 拼接，再投回 `[1,4096]` |
+| `attn` → `o_proj` | 把这一行的 K 和 V 写到 `slot_mapping` 指定的缓存位置。每组四个 Q heads 共用一个 KV head，查询各自可见的历史。Attention 输出按 32 个 heads 拼接，再投回 `[1,4096]` |
 | `gate_up_proj` → `act_fn` → `down_proj` | 同一行映射成两份 12288 元素，一份做 SiLU，再逐元素乘另一份。所得 `[1,12288]` 投回 `[1,4096]` |
 
-在 Python 层，`Qwen3Attention.forward()` 把 Q、K、V 交给 `self.attn(q,k,v)`。分页后端才用 metadata 完成 KV 写入和读取。当前层的残差跟着这条行传递，FFN 不再查询请求的 KV 页。上游把部分残差相加和下一次 norm 合并，并携带 `residual`。表里数的是每步的逻辑形状。[Qwen3 投影与 Attention 调用](https://github.com/vllm-project/vllm/blob/c410543d9/vllm/model_executor/models/qwen3.py#L140-L163) · [稠密 MLP 的乘门与降维](https://github.com/vllm-project/vllm/blob/c410543d9/vllm/model_executor/models/qwen2.py#L80-L114) · [KV 页和写槽](KV缓存布局与递归状态.md)
+在 Python 层，`Qwen3Attention.forward()` 把 Q、K、V 交给 `self.attn(q,k,v)`。分页后端才用 metadata 完成 KV 写入和读取。当前层的残差随这一行传给后续计算，FFN 不再查询请求的 KV 页。上游把部分残差相加和下一次 norm 合并，并携带 `residual`。表里数的是每步的逻辑形状。[Qwen3 投影与 Attention 调用](https://github.com/vllm-project/vllm/blob/c410543d9/vllm/model_executor/models/qwen3.py#L140-L163) · [稠密 MLP 怎样应用门控并降维](https://github.com/vllm-project/vllm/blob/c410543d9/vllm/model_executor/models/qwen2.py#L80-L114) · [用页表查 KV 写入位置](KV缓存布局与递归状态.md)
 
 把代码停在两步之间。Attention 返回后，FFN 的输入还要过一次 `post_attention_layernorm`。下面是该层前向的后半段，`residual` 和 FFN 输出一起返回给后续层。[层内调用的实际顺序](https://github.com/vllm-project/vllm/blob/c410543d9/vllm/model_executor/models/qwen3.py#L228-L236)
 
@@ -225,7 +225,7 @@ DeepSeek-V3.2 在同一层里能看到两次选择。先取它的第 12 层，�
 
 ![DeepSeek-V3.2 的同一输入行先按历史位置查 MLA KV，再按专家 ID 选权重并归并回同一行。示例中 4132 个可见位置、最多选 2048 个，MoE 从 256 个路由专家选 8 个，另有 1 个共享专家。](../dist/assets/model-layer-branches.svg)
 
-所以看到 `TopK` 时先看它输出的 ID 被谁消费。如果作为 `topk_indices` 交给 Sparse Flash Attention，它要和逻辑历史、物理页对上。如果 Router 输出的是专家 ID 和权重，执行器接下来关心的是专家位置、消息和每个专家分到了几行。把这两份输出分别记下来，就能区分是历史读取变化了，还是同一行的专家计算变了。[稀疏 KV 的索引与回填](稀疏KV卸载与HiSparse.md) · [逻辑专家到物理槽](负载均衡与专家并行.md)
+所以遇到 `TopK` 时，先看哪个算子要用它输出的 ID。如果作为 `topk_indices` 交给 Sparse Flash Attention，它要和逻辑历史、物理页对上。如果 Router 输出的是专家 ID 和权重，执行器接下来关心的是专家位置、消息和每个专家分到了几行。把这两份输出分别记下来，就能区分是历史读取变化了，还是同一行的专家计算变了。[稀疏 KV 的索引与回填](稀疏KV卸载与HiSparse.md) · [根据专家 ID 查找实际运行的副本](负载均衡与专家并行.md)
 
 ## 历史越长，下一行一定要读更多 KV 吗？
 
@@ -264,7 +264,7 @@ V4.1-Flash 的 40 层各有 128 位置滑窗，额外的全局 KV 与 Indexer K 
 
 Attention 返回后，本层 `hc_post()` 先更新残差流，随后第二次 `hc_pre()` 和 `post_attention_layernorm()` 给 `self.mlp()` 准备当前行。MoE 用本层的 `gate` 和 `FusedMoEFactory`，每行从 384 个路由专家选 6 个，另有 1 个共享专家。这次选择和先前读到的历史 TopK 分属两条调用链。层 26 即使沿用层 24 的历史位置，仍要为**层 26 的专家权重**计算自己的路由。[归并残差、进入本层 FFN](https://github.com/vllm-project/vllm-ascend/blob/f643a9363/vllm_ascend/models/deepseek_v41/model.py#L1105-L1138) · [路由与共享专家配置](https://github.com/vllm-project/vllm-ascend/blob/f643a9363/vllm_ascend/models/deepseek_v41/model.py#L264-L332)
 
-## 看一眼模型配置，能猜出这一层的 A 和 FFN 吗？
+## 怎样从模型配置判断一层用哪种 Attention 和 FFN？
 
 <a id="hybrid-layer-selection"></a>
 

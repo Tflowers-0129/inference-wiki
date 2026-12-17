@@ -111,7 +111,7 @@ PD 分离实验的[环境与本地文件身份](pd-disaggregation/results/enviro
 | 调度与执行 | 将短输出的相邻输出序号与 Scheduler 轮号、P/D 组成、Worker 完成和客户端接收关联；图模式与捕获形状 | 完整模型、匹配后端与携带请求／轮次标识的服务记录 |
 | 一次前向 | V2 slot_mapping；FA3 的 Host 精确长度等待、设备计划生成与写回、回放中的首个消费者 | 对应 Runner／块表 ABI、逐元素地址检查，以及同条件 Trace |
 | 模型的一层 | 各检查点的单行运行时后端和 KV／递归状态；同层 A、FFN 和 EP 的工作量 | 对应权重、合法的 TP/EP 拓扑和实际层号、后端与路由记录 |
-| 投机解码 | 完整 Draft→Target→提交回退→下一轮；单行 MTP MLA/FIA 在 Host 长度为 12 或 13 时是否读取第 13 槽 | 模型与 proposer 配对，匹配 FIA/CANN；同页、同掩码改变第 13 槽并读取算子原始输出 |
+| 投机解码 | 完整 Draft→Target→提交回退→下一轮；单行 MTP MLA/FIA 在 Host 长度为 12 或 13 时是否读取第 13 个位置的 KV | 模型与 proposer 配对，匹配 FIA/CANN；同页、同掩码改变第 13 个位置的 KV 值并读取算子原始输出 |
 | 负载均衡 | 实际 DPLB 选择回放、EPLB 整数副本映射及同容量关键路径 | 固定入口和遥测；多卡同权重、路由与布局对照 |
 | EP 通信 | 完整选择函数、AllGather/AllToAll 容量边界、graph 与服务级指标 | 支持的模型／量化／拓扑和同条件负载 |
 | 上下文并行 | SP 层间布局与去 padding、预训练长上下文精度、PCP+DCP 叠加、MLA/SFA 与投机侧流、graph 和服务吞吐 | 对应权重、合法拓扑、Attention 后端与同条件负载 |

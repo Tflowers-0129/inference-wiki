@@ -1,12 +1,12 @@
 <section class="draw-lab" id="sampling-draw-lab" aria-labelledby="draw-title">
-  <h3 id="draw-title">同一个抽数，现在会落在哪个 ID？</h3>
-  <p>固定这行分数为 ln 6、ln 3、ln 1。下面从左到右累加概率，彩条的宽度表示每个候选能分到多长的区间。这里用一个抽数手算；正文中的 GPU 算例则给各候选分别加扰动。</p>
+  <h3 id="draw-title">同一个随机数会选中哪个 Token？</h3>
+  <p>固定三个候选的分数为 ln 6、ln 3、ln 1。每段彩条的宽度表示对应候选的概率。用滑块指定随机数 u，看看它落在哪一段。试试把 u 调到 0.63，再关闭 top-p。这里用一个随机数演示按概率选择的过程，正文的 GPU 算例会给每个候选分别添加随机扰动。</p>
   <div class="draw-controls" data-draw-controls hidden>
     <label>温度 T<select name="temperature"><option value="0">0（贪心）</option><option value="0.5">0.5</option><option value="1" selected>1</option><option value="2">2</option></select></label>
     <label>top-k<select name="topK"><option value="3">保留全部</option><option value="2">保留前 2 项</option></select></label>
     <label>top-p<select name="topP"><option value="1">关闭</option><option value="0.75" selected>0.75</option><option value="0.65">0.65</option></select></label>
-    <label class="draw-random">抽数 u = <output for="draw-ticket" data-draw-ticket>0.40</output>
-      <input id="draw-ticket" type="range" min="0" max="99" value="40" step="1" aria-label="用于累计概率区间的抽数（百分位）">
+    <label class="draw-random">随机数 u 取值 <output for="draw-ticket" data-draw-ticket>0.40</output>
+      <input id="draw-ticket" type="range" min="0" max="99" value="40" step="1" aria-label="随机数 u，从 0 到 0.99，每次调整 0.01">
     </label>
   </div>
   <div class="draw-band" aria-hidden="true">
@@ -17,5 +17,5 @@
     <li>OK <strong data-prob>66.67%</strong></li><li>NO <strong data-prob>33.33%</strong></li><li>? <strong data-prob>0%</strong></li>
   </ul>
   <p data-draw-math>温度处理后为 60%、30%、10%。top-p 依次累加 0.6 和 0.3，保留 OK、NO。</p>
-  <p role="status" data-draw-result>抽数 0.40 落入 OK 的区间，输出 ID 11380。</p>
+  <p role="status" data-draw-result>随机数 0.40 落入 OK 的区间，输出 ID 11380。</p>
 </section>

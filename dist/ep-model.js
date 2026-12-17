@@ -13,8 +13,8 @@
   const HIDDEN_SIZE = 4096;
   const BYTES_PER_ELEMENT = 2;
   const SCENARIOS = Object.freeze({
-    hotspot: Object.freeze({label: '只选 E2 和 E3', description: '四个源的每一行都选 rank 1 的 E2、E3。只改变 Router 输出，激活和专家槽容量不变。'}),
-    paired: Object.freeze({label: '同 rank 双专家', description: '每个 token 选择下一个 rank 上的两个专家。'}),
+    hotspot: Object.freeze({label: '只选 E2 和 E3', description: '四个源 rank 的每行输入都选 rank 1 的 E2、E3。只改变 Router 的选择，输入激活和可存放的专家权重份数不变。'}),
+    paired: Object.freeze({label: '两位专家在同一张卡上', description: '每个 token 选择下一个 rank 上的两个专家。'}),
     split: Object.freeze({label: '两个目标 rank', description: '每个 token 从后续两个 rank 上各选一个专家，每个目标 rank 都需要一份激活。'}),
     mixed: Object.freeze({label: '混合', description: '每个源 rank 的前五个 token 选择本地的两个专家，后五个 token 从后续两个 rank 上各选一个专家。'})
   });

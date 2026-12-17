@@ -49,7 +49,7 @@
       `未保留的候选有 ${previous.draftCount} − ${previous.accepted} = ${previous.invalidTailLength} 个，临时 KV 长度 ${previous.provisionalKvLength}，提交后有效长度 ${previous.validKvLength}。下一轮从 ${previous.extraToken.token}@${previous.validKvLength} 开始，再带上 ${next.nextK} 个新候选，共 ${next.queryTokens.length} 行 Query。`;
     byId('spec-continuation-address').textContent = next.queryPositions.map((position, i) => {
       const logicalBlock = Math.floor(position / next.blockSize);
-      return `${next.queryTokens[i]}@${position} → 页表下标 ${logicalBlock} → 物理页 ${next.blockTable[logicalBlock]}，slot_mapping=${next.slotMapping[i]}`;
+      return `${next.queryTokens[i]}@${position} → 页表下标 ${logicalBlock} → 物理页 ${next.blockTable[logicalBlock]}，slot_mapping[${i}]=${next.slotMapping[i]}`;
     }).join('；');
   }
   function stop() {

@@ -15,7 +15,7 @@
       req.first - req.sent <= Number(ttft.value) &&
       (req.last - req.first) / (req.tokens - 1) <= Number(tpot.value));
     const names = passed.map(req => req.id).join('、');
-    result.textContent = `${ttft.value} ms / ${tpot.value} ms 下，${names} 达标。${requests.length} 条到达，${passed.length} 条同时达标，占 ${100 * passed.length / requests.length}%。`;
+    result.textContent = `${ttft.value} ms / ${tpot.value} ms 下，${names} 达标。${requests.length} 条请求中有 ${passed.length} 条同时满足两项要求，占 ${100 * passed.length / requests.length}%。`;
   }
   panel.addEventListener('change', update);
   panel.querySelector('[data-slo-controls]').hidden = false;

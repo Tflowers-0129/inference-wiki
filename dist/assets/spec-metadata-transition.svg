@@ -61,8 +61,8 @@
 <text x="529" y="771" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:21px;font-weight:600;fill:#233954">seq_lens = [13]</text>
 <text x="42" y="816" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:21px;font-weight:600;fill:#233954">slot_mapping = [39,40]</text>
 <text x="529" y="816" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:19px;font-weight:600;fill:#233954">block_table = [7,2,9,10]</text>
-<text x="42" y="854" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:19px;font-weight:400;fill:#526780">位置 11 → 物理块 9 / 偏移 3 → 槽 39</text>
-<text x="42" y="882" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:19px;font-weight:400;fill:#526780">位置 12 → 物理块 10 / 偏移 0 → 槽 40</text>
+<text x="42" y="854" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:19px;font-weight:400;fill:#526780">位置 11 → 物理块 9 / 偏移 3 → slot 39</text>
+<text x="42" y="882" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:19px;font-weight:400;fill:#526780">位置 12 → 物理块 10 / 偏移 0 → slot 40</text>
 <text x="28" y="935" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:19px;font-weight:400;fill:#526780">seq_lens=13 是本次 query 的临时总长度；计算 x 以前，它仍无自身 KV。</text>
 <text x="28" y="968" style="font-family:-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;font-size:19px;font-weight:400;fill:#526780">构造例：块大小 4，未触发 EOS 或长度上限；仅展示逻辑有效范围。</text>
 </svg>

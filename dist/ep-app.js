@@ -11,7 +11,7 @@
   function payload(bytes) { return `${bytes / 1024} KiB`; }
   function matrixTable(title, data, label, selected = -1) {
     const crossNode = M.crossNodeCopies(data, nodeLayout.value);
-    const head = Array.from({length: M.RANKS}, (_, rank) => `<th scope="col">目标 ${rank}</th>`).join('');
+    const head = Array.from({length: M.RANKS}, (_, rank) => `<th scope="col">目标 <span>${rank}</span></th>`).join('');
     const rows = data.matrix.map((row, rank) => {
       const cells = row.map((value, destination) => {
         const classes = [rank === destination && 'ep-local',rank === selected && 'ep-sending',
@@ -20,7 +20,7 @@
       }).join('');
       return `<tr><th scope="row">源 ${rank}</th>${cells}</tr>`;
     }).join('');
-    return `<section class="ep-matrix"><h5>${title}</h5><div class="ep-table-scroll"><table aria-label="${label}"><thead><tr><th scope="col">激活份数</th>${head}</tr></thead><tbody>${rows}</tbody></table></div><p><strong>${data.remoteCopies}</strong> 份远端激活 · <strong>${payload(data.payloadBytes)}</strong><br>同机其他卡 ${data.remoteCopies - crossNode} 份，跨机 ${crossNode} 份（${payload(crossNode * M.HIDDEN_SIZE * M.BYTES_PER_ELEMENT)}）<br>对角线本地使用 ${data.localCopies} 份</p></section>`;
+    return `<section class="ep-matrix"><h5>${title}</h5><div class="ep-table-scroll"><table aria-label="${label}"><thead><tr><th scope="col">激活份数</th>${head}</tr></thead><tbody>${rows}</tbody></table></div><p><strong>${data.remoteCopies}</strong> 份远端激活 · <strong>${payload(data.payloadBytes)}</strong><br>同机其他卡 ${data.remoteCopies - crossNode} 份，跨机 ${crossNode} 份（${payload(crossNode * M.HIDDEN_SIZE * M.BYTES_PER_ELEMENT)}）<br>对角线上的数据都在本地使用，共 ${data.localCopies} 份</p></section>`;
   }
   function render() {
     const result = M.compare(locality.value);
@@ -44,7 +44,7 @@
       recvLabel + ' = [' + split.receive.join(', ') + ']。共收到 ' + split.received +
       ' 行，其中 ' + split.fromPeers + ' 行来自其他卡。E' + (2*rank) + '、E' + (2*rank+1) +
       ' 的任务数分别是 ' + split.localExperts.join('、') + '。' +
-      (perExpert ? '反向交换时，按刚才的接收段长发回结果。' : '按目标去重时，一行可交给多位本地专家。切到按专家发送可查看 AllToAllV 的分段长度。');
+      (perExpert ? '反向交换时，按刚才从各卡收到的行数发回结果。' : '按目标去重时，一行可交给多位本地专家。切到按专家发送可查看 AllToAllV 的分段长度。');
     const tokens = result.tokens.filter(token => token.sourceRank === rank);
     const tokenRows = tokens.map(token => {
       const expertRanks = token.experts.map(expert => Math.floor(expert / 2));

@@ -32,8 +32,8 @@
   const root = document.getElementById('quant-calibration');
   if (!root) return;
   const get = key => root.querySelector('[data-qcal="' + key + '"]');
-  const phaseNames = ['观察器读到了哪些值？', '这套刻度随后供哪一行使用？',
-    '两个特征分别拿到哪个整数？', '用整数恢复的点积差了多少？'];
+  const phaseNames = ['观察器读到了哪些值？', '测试 A 和 B 会用同一个尺度吗？',
+    '两个特征分别量化成了哪个整数？', '量化前后的点积差了多少？'];
   let step = 0;
   let timer = null;
 
@@ -65,7 +65,7 @@
     } else if (step === 1) {
       values.replaceChildren(card('最大绝对值', 'max(' + format(-s.minimum, 2) + ', ' + format(s.maximum, 2) + ')'),
         card('固定尺度，零点 0', format(s.maximum, 2) + ' ÷ 127 = ' + format(s.scale)));
-      message = '换部署输入 A 或 B，这个尺度保持不变。切换校准样本，观察已固定的刻度怎样改变。';
+      message = '测试时无论输入 A 还是 B，都用同一个尺度。换一组校准样本，看看重新算出的尺度是多少。';
     } else if (step === 2) {
       values.replaceChildren(...s.values.map((v, i) => card(name + ' 的特征 ' + i,
         format(v, 2) + ' ÷ ' + format(s.scale) + ' ≈ ' + format(s.ratios[i], 1) +
@@ -76,8 +76,8 @@
         format(q, 0) + ' × ' + format(s.scale) + ' ≈ ' + format(s.restored[i], 2) +
         '，再乘 ' + format(weights[i], 2) + ' 得 ' + format(s.terms[i]))));
       const difference = (s.error > 0 ? '+' : '') + format(s.error);
-      message = name + ' 的恢复点积 ' + format(s.output) + '。原输入点积 ' + format(s.reference) +
-        '，差值（恢复减原值）' + difference + '。';
+      message = name + ' 量化后的点积为 ' + format(s.output) + '。量化前为 ' + format(s.reference) +
+        '，相差（量化后减量化前）' + difference + '。';
     }
     get('explanation').textContent = message;
     root.querySelectorAll('.qcal-progress li').forEach((item, i) => {

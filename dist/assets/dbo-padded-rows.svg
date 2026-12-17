@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="348" height="344" viewBox="0 0 348 344" role="img" aria-labelledby="t d">
-<title id="t">通信按 4 和 5 切，采样按哪些行？</title><desc id="d">小卡 A 只有 5 行，补到 9 后按 4 加 5 切开。第二微批里只有一条真实行。卡 B 有 9 个真实行。最后选行后共生成 14 个 ID。</desc>
+<title id="t">通信按 4 和 5 切，采样按哪些行？</title><desc id="d">卡 A 只有 5 行，补到 9 后按 4 加 5 切开。第二个微批只有一行真实输入。卡 B 有 9 行真实输入。最后选行后共生成 14 个 ID。</desc>
 <defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5.3" refY="3"><path d="M0 0 6 3 0 6Z" fill="#386175"/></marker></defs>
 <rect width="348" height="344" rx="12" fill="#f6f9fc"/><g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#19324b">
 <text x="16" y="34" font-size="19" font-weight="700" text-anchor="start">通信按 4 和 5 切，采样按哪些行？</text>

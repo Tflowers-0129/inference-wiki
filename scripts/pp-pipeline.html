@@ -1,6 +1,6 @@
 <section id="pp-pipeline" class="pp-pipeline" aria-labelledby="pp-pipeline-heading">
-  <h3 id="pp-pipeline-heading">第几格能交出 A 的下一个 Token？</h3>
-  <p>第一段固定用一格，格末交付中间张量。A 从位置 6 输入 Token 29，第二段做完时采到 41。每批只跟一轮前向，通信、采样和回传都在格子边界完成。</p>
+  <h3 id="pp-pipeline-heading">第二段何时能把 A 的下一个 Token 传回来？</h3>
+  <p>每格代表一个模拟时间单位。第一段固定用一格，结束时交出中间张量。A 从位置 6 输入 Token 29，第二段完成计算时采样得到 41。每批只跟一轮前向，通信、采样和回传都在每格结束时完成。</p>
   <div data-pp-interactive hidden>
     <div class="pp-settings">
       <label>独立小批
@@ -23,5 +23,5 @@
     </div>
     <p data-pp-summary></p>
   </div>
-  <noscript><p>A、B 独立且两段等长时，第二格可同时运行第一段的 B 和第二段的 A。将第二段改为两格，A 到第三格末才给出 41，B 的第二段要等到第四格。</p></noscript>
+  <noscript><p>A、B 独立且两段等长时，第二格可同时运行第一段的 B 和第二段的 A。将第二段改为两格，到第三格结束时才得到 A 的 41，B 的第二段要等到第四格。</p></noscript>
 </section>

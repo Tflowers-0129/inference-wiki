@@ -23,9 +23,9 @@
     if (staged) {
       event('补 Host 页', 'B 的 P1 HBM → D 机 DRAM · D2rH', missingHostPages * pageKiB, 0,
         (hostHit ? 'D 的主机暂存区已保留第一块的有效副本。' : 'D 的主机暂存区起初为空。') +
-        'D 发起读取，跨机补 ' + missingHostPages + ' 页。首跳完成后可通知 P 释放源页。此时 D 的显存仍未得到本次交接的数据。');
+        'D 发起读取，跨机补 ' + missingHostPages + ' 页。第一跳完成后可通知 P 释放源页。此时 D 的显存仍未得到本次交接的数据。');
       event('装入 D 卡', 'D 机 DRAM → 同机 D1 HBM · H2D', 0, all,
-        'D1 显存冷启动，从主机暂存把 ' + pages + ' 页全部装入。主机命中抵扣的是首跳；本地 H2D 仍搬 ' + all + ' KiB。');
+        'D1 显存里没有前缀，要从主机暂存区把 ' + pages + ' 页全部装入。主机命中只会减少第一跳的传输量，本地 H2D 仍要搬 ' + all + ' KiB。');
     } else {
       event('直接交接', 'B 的 P1 HBM → D1 HBM · D2D', all, 0,
         'D1 依据本次请求的 P 端点和源页表发起 READ。D1 本地显存为空，收到 ' + pages + ' 个整页。数据没有经过 D 的主机暂存区。');

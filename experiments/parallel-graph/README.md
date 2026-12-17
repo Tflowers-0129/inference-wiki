@@ -88,12 +88,12 @@ OMP_NUM_THREADS=1 python3 -m torch.distributed.run \
 | --- | --- | --- | --- |
 | 1 调度与执行 | 教学调度播放器；缺完整调度与图命中关联 | 同一小 MoE 的 eager／FULL_DECODE_ONLY，逐轮记录 Scheduler 行数、DP 协议、实际 capture/replay 和输出；含空 DP、Prefill 混入、超档 | A，与第 5 章共用 |
 | 2 一次前向 | 已有 padded-inputs Triton 正确性和任务数；缺 metadata 与 tiling 的独立代价 | 固定 Runner、Attention 后端和输入，分别记录 Host metadata、D2H 精确值等待、tiling 更新和设备执行；不把 kernel 数减少写成去除了所有 Host 工作 | A |
-| 3 投机解码 | 已有进度辅助函数、真实 SSE；缺完整 Draft/Target KV 链 | 固定 proposer 和随机种子，记录不同接受长度的有效 KV、候选临时槽、下一轮输入及实际流式输出 | B |
+| 3 投机解码 | 已有进度辅助函数、真实 SSE；缺完整 Draft/Target KV 链 | 固定 proposer 和随机种子，记录不同接受长度的有效 KV、候选 Token 的临时 KV 写入位置、下一轮输入及实际流式输出 | B |
 | 4 负载均衡 | 同容量教学模型与实现证据；缺真实重排关键路径 | 固定输入、权重、冗余预算，对比重排前后每层整数专家任务、最忙 rank、迁移窗口和稳态；先校验输出 | B |
 | 5 EP 通信 | 已有双卡 MC2/MegaMoE eager 实测及本文 HCCL／NPUGraph 教学探针；缺真实模型的跨 DP 图 | 运行真实模型，核对每 rank 相同模式、捕获档位、通信方法、collective 顺序和有效 token mask | A，与第 1 章共用 |
 | 6 上下文并行 | 已有 PCP/DCP、三种双卡小 Runner；本文补了 CPU SP | 同权重 TP2 eager 对比 SP 开关，测 NPU RS/AG 与 Norm 范围、峰值激活、输出；另用长上下文验证 DCP，分别记 KV 与激活容量 | A |
 | 7 PD 分离系统 | 已有拉取、逐层推送、真实 HIXL；异构 TP 页重排是源码算例 | P TP4→D TP2，核对 KV head 对应、每段地址、有效行与续算输出；注入传输失败核对实际复用边界 | C |
 | 8 KV 缓存布局 | 已有 GQA 页视图、步幅与传输字节；其他模型布局未同样实测 | 固定 MHA/GQA/MQA 配置比较 TP1/2/4 的真实 KV shape、stride 和池容量；DCP 开关另测，不拿分配总量代替有效 payload | B，可复用第 6 章 |
-| 9 稀疏 KV 与 HiSparse | 现有 A5 性能来自 PR 作者，尚无项目实测 | 先验证 LI+Manage / Copy+SFA 算子；覆盖首次初填、稳态重复 miss、512/513 分支与 tail；再配对 HiSparse Core/Ascend 框架测量 | B |
+| 9 稀疏 KV 与 HiSparse | 现有 A5 性能来自 PR 作者，尚无项目实测 | 先验证 LI+Manage / Copy+SFA 算子；覆盖首次加载缓存、稳定运行时多个查询都未命中同一个位置、512/513 分支与 tail；再配对 HiSparse Core/Ascend 框架测量 | B |
 
 涉及设备的各项都需要匹配的模型／量化／后端与独占 NPU。对照需保持相同输入和测量边界。本文 CPU 正确性结果不替代这些条件，也不为这些未执行项目生成时延或吞吐数字。

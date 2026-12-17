@@ -24,33 +24,60 @@
   }
   if (typeof module === 'object' && module.exports) module.exports = { batch };
   if (typeof document === 'undefined') return;
-  window.WikiRows.mount('batch-rows', 6, (step, get, field, card) => {
+  window.WikiRows.mount('batch-rows', 6, (step, get, field) => {
     const prompt = +field('length');
     const { rows, offsets } = batch(field('order'), prompt);
     const list = key => '[' + rows.map(row => row[key]).join(', ') + ']';
     get('order').textContent = 'idx_mapping = ' + list('state');
-    get('batch').replaceChildren(...rows.map(r => {
-      const lines = ['状态槽 ' + r.state, '已有 ' + r.prior];
-      if (step >= 1) lines.push('行 ' + (r.start === r.end-1 ? r.start : r.start + '～' + (r.end-1)), '末位 ' + (r.length-1));
-      if (step >= 2) lines.push('末写槽 ' + r.last);
-      if (step >= 3) lines.push('取行 ' + r.logits);
-      if (step >= 4) lines.push('输出 ' + r.sampled + ' 个');
-      if (step === 5) lines.push('下轮读 ' + r.next, '取自' + r.source);
-      return card('请求 ' + r.name, lines, step < 4 ? 'row-input' : r.sampled ? 'row-ready' : 'row-wait');
-    }));
+    const table = get('batch');
+    table.replaceChildren();
+    function fieldRow(label, value, heading = false) {
+      const tr = table.insertRow();
+      const name = document.createElement('th');
+      name.textContent = label;
+      name.scope = heading ? 'col' : 'row';
+      tr.append(name);
+      for (const r of rows) {
+        const cell = document.createElement(heading ? 'th' : 'td');
+        if (heading) {
+          cell.scope = 'col';
+          cell.className = step < 4 ? 'row-input' : r.sampled ? 'row-ready' : 'row-wait';
+        }
+        cell.textContent = value(r);
+        tr.append(cell);
+      }
+    }
+    fieldRow('本轮顺序', r => '请求 ' + r.name, true);
+    fieldRow('状态数组下标', r => r.state);
+    fieldRow('此前已算的 Token 数', r => r.prior);
+    if (step >= 1) {
+      fieldRow('批内行号', r => r.end === r.start + 1 ? r.start : r.start + '～' + (r.end - 1));
+      fieldRow('最后一个 Token 的位置', r => r.length - 1);
+    }
+    if (step >= 2) {
+      fieldRow('第一行的 slot', r => r.first);
+      fieldRow('最后一行的 slot', r => r.last);
+    }
+    if (step >= 3) fieldRow('用于计算 logits 的行号', r => r.logits);
+    if (step >= 4) fieldRow('有效输出数', r => r.sampled);
+    if (step === 5) {
+      fieldRow('下一轮输入', r => r.next);
+      fieldRow('输入来源', r => r.source);
+    }
     get('arrays').textContent = ['批内请求顺序 ' + rows.map(r => r.name).join(' → '),
       'query_start_loc = [' + offsets.join(', ') + ']',
       'seq_lens = ' + list('length'), 'logits_indices = ' + list('logits'),
       'num_sampled = ' + list('sampled') + '，num_rejected = ' + list('rejected'),
-      '计算进度增量 ' + list('delta')][step];
+      '每条请求本轮计算的位置数 ' + list('delta')][step];
     get('readout').textContent = [
-      '跟住 A。它排在第 ' + field('order').indexOf('A') + ' 行，但始终从状态槽 6 取出自己的进度和页表。',
-      '每条请求的起点加上本轮长度，就得到下一条的起点。C 占 [2,2050)，第 2049 行是 c6143。',
-      '每页 128 个位置。A 写物理页 81 的第 31 格，B 写页 93 的第 63 格。C 的 16 页用物理页 110～125。',
-      '取各段右边界减 1 对应的隐藏状态去算词表分数。换序只改变这些行各属于谁。',
+      '看 A。它在本批输入的第 ' + field('order').indexOf('A') + ' 行，。引擎查请求状态数组时，仍用下标 6 找到 A 的进度和页表。',
+      '每条请求的起点加上本轮长度，就得到下一条的起点。C 从第 2 行开始，一直到第 2049 行，最后一个输入是 c6143。',
+      '每页 128 个位置。A 写到物理页 81，页内偏移是 31，所以 slot = 81 × 128 + 31 = 10399。B 写到页 93，偏移是 63。C 用物理页 110～125。',
+      '每段的结束下标减 1，就是这一段的最后一行。用这一行的隐藏状态算词表分数。交换 A、B 后，第 0 行和第 1 行分别属于谁？',
       prompt === 8192 ? 'C 已经算出 6144 个位置，还没到输入末尾。采样数和拒绝数都置零，C 的 2048 行计算全部有效。' :
         'C 的 6144 个输入都算完了。它也能提交一个新输出，三个请求各得到一个 ID。',
-      '两种长度下 C 都从位置 6144 继续。一种从原输入读取，另一种从最后一次采样读取。它们的 ID 可以不同。'
+      prompt === 8192 ? 'C 还有 2048 个输入没读完。下一轮的 c6144 直接取自原输入。' :
+        'C 已读完全部输入。下一轮的 c6144 是模型刚采样得到的 Token。两种情况下位置都是 6144，ID 可以不同。'
     ][step];
     get('function').textContent = '源码入口 · ' + ['prepare_inputs', 'prepare_pos_seq_lens', 'compute_slot_mappings',
       'logits_indices → LM Head', '_get_num_sampled_and_rejected_kernel', 'postprocess_sampled → post_update'][step];

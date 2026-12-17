@@ -100,7 +100,7 @@ proxy 把交接信息送到 D，不表示 KV 已经到达。D 可以先按预计
 
 <a id="pd-recv-plan"></a>
 
-### D 先占空间，再进入接收等待
+### D 先分配目标页，再等待接收 KV
 
 D 调度器先问连接器 `get_num_new_matched_tokens()`，得到预计加载量和是否异步的标记，再申请目标页。沿这次 129 个位置、D 本地零命中的拉取往下看，分配完成时连接器的 `update_state_after_alloc()` 将 D 的 `[5,4]` 存进按请求 ID 索引的待接收表 `_reqs_need_recv`，并把这条请求的 `do_remote_prefill` 关掉，避免下一轮重复触发。[登记目标块](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1985-L2002)
 
@@ -153,11 +153,11 @@ D rank 0 的一个 K 页有 32 KiB。P rank 0、1 的 K 页各有 16 KiB，READ 
 
 ### D 的接收完成与 P 的源页释放
 
-一张卡读完，不代表整条请求就绪。本次 D 有两个 Worker，执行器收齐两者的 `finished_recving` 回报后，才通知 Scheduler。Scheduler 将请求加入 `finished_recving_kv_req_ids`，再处理等待队列。
+一张卡读完时，另一张可能还在传输。本次 D 有两个 Worker，执行器要收到两者发来的 `finished_recving` 完成通知，才会通知 Scheduler。Scheduler 将请求加入 `finished_recving_kv_req_ids`，再处理等待队列。
 
-即使本轮没有模型前向，ModelRunnerV2 也能提交连接器任务并检查回报。 [ModelRunnerV2 的 `no_forward`](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/kv_connector.py#L130-L167) · [多 rank 聚合](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L63-L130) · [Scheduler 的完成状态](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3175-L3236)
+即使本轮没有模型前向，ModelRunnerV2 也能提交连接器任务并检查任务是否完成。 [ModelRunnerV2 的 `no_forward`](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/worker/gpu/kv_connector.py#L130-L167) · [多 rank 聚合](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L63-L130) · [Scheduler 的完成状态](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3175-L3236)
 
-每个 D Worker 还向对应 P Worker 发 DONE，通知它读取已结束。P 汇总本端的 `finished_sending` 回报，再由 Scheduler 调用 `_free_blocks`。
+每个 D Worker 还向对应 P Worker 发 DONE，通知它读取已结束。P 汇总本端各 Worker 上报的 `finished_sending`，再由 Scheduler 调用 `_free_blocks`。
 
 把这条 129-token 请求在同一主机上的记录按先后排开。下表以该请求最早的关联调用为零点，时间取自主机插桩，单位是毫秒。每个 D rank 分别接收一个 KV head。[接收任务与 DONE](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L734-L787) · [原始汇总中的 prompt129-repetition0](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-pull.json)
 
@@ -177,11 +177,11 @@ proxy 交给 D 的是原请求和 `kv_transfer_params`。P 采样的 Token 没�
 
 有了最后一个位置的 K、V，能直接选下一个 Token 吗？还缺一步。即使在最后一层，写完 K、V 也还要用 Q 做 Attention，算完这一层后续的运算，才能拿到交给输出头的隐藏状态。输出头再给词表里的每个候选打分，得到 logits。这次交接给了 D 各层的 K、V，却没交给它这行 logits。因此 D 保留前 128 个位置的历史，把位置 128 的原始输入再算一遍。
 
-看 D 调度器下一次检查这条请求时走的 `_handle_blocked_waiting_request()`。只要请求 ID 还没进 `finished_recving_kv_req_ids`，本轮就跳过这条请求。收到成功回报后，它调用 `_update_waiting_for_remote_kv()`。在本章普通 FullAttention、未被抢占的路径里，`num_computed_tokens == num_tokens` 才触发减一，然后请求恢复成 `WAITING`。若只接上前 128 个位置，原本就还剩一个输入待算，无需再退一位。需要重放滑动窗口的模型另有分支。[Proxy 的交接处理](https://github.com/vllm-project/vllm-ascend/blob/main/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py) · [检查完成集合、重算和恢复调度](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3155-L3190)
+看 D 调度器下一次检查这条请求时走的 `_handle_blocked_waiting_request()`。只要请求 ID 还没进 `finished_recving_kv_req_ids`，本轮就跳过这条请求。收到接收成功的通知后，它调用 `_update_waiting_for_remote_kv()`。在本章普通 FullAttention、未被抢占的路径里，`num_computed_tokens == num_tokens` 才触发减一，然后请求恢复成 `WAITING`。若只接上前 128 个位置，原本就还剩一个输入待算，无需再退一位。需要重放滑动窗口的模型另有分支。[Proxy 的交接处理](https://github.com/vllm-project/vllm-ascend/blob/main/examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py) · [检查完成集合、重算和恢复调度](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3155-L3190)
 
-129-token 实测中，D 从 `WAITING_FOR_REMOTE_KVS` 回到 `WAITING` 时，计算进度从 129 退到 128。下一轮，D 以 prompt 位置 128 的 Token 为输入，将该位置的 KV 写到页号 4、页内偏移 0。页号 4 是 D 页表的第二项，对应的写入位置为 `slot_mapping = 4×128+0 = 512`。前 128 个位置的历史从页 5 读取。
+129-token 实测中，D 从 `WAITING_FOR_REMOTE_KVS` 回到 `WAITING` 时，计算进度从 129 退到 128。下一轮，D 以 prompt 位置 128 的 Token 为输入，将该位置的 KV 写到页号 4、页内偏移 0。页号 4 是 D 页表的第二项。每页放 128 个位置，所以从页 0 开始数，写入位置的编号（slot）是 `4×128+0=512`。Runner 把这个编号记在 `slot_mapping` 里。前 128 个位置的历史从页 5 读取。
 
-这条请求实际返回的四个 Token ID 是 `[147,220,220,220]`。第一个 147 是 D 用位置 128 的隐藏状态经过输出头取得 logits，再按本次贪心采样选出的。此时 D 已为位置 129 选定 147，有效 KV 只算到位置 128。下一轮 D 输入 147，才把位置 129 的 KV 写到页 4 的偏移 1，即槽 `4×128+1=513`，并从这一轮的 logits 选出第二个输出 220。位置和槽号由页表推导。实测请求设置了 `stream=false`，客户端在一次响应中收到这四个 ID。记录可以核对首个输出的内容，没有单独的首个流式事件到达时刻。[请求参数](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/run_pd_lab.py#L169-L181) · [该请求的实际输出](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/pull.json) · [恢复调度的实测记录](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-pull.json) · [Runner 的 slot mapping](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/ops/triton/v2/block_table/compute_slot_mappings.py#L79-L113)
+这条请求实际返回的四个 Token ID 是 `[147,220,220,220]`。第一个 147 是 D 用位置 128 的隐藏状态经过输出头取得 logits，再按本次贪心采样选出的。此时 D 已为位置 129 选定 147，有效 KV 只算到位置 128。下一轮 D 输入 147，才把位置 129 的 KV 写到页 4 的偏移 1，对应的 slot 是 `4×128+1=513`，并从这一轮的 logits 选出第二个输出 220。这里的物理页号和 slot 都是根据页表推算的。实测请求设置了 `stream=false`，客户端在一次响应中收到这四个 ID。记录可以核对首个输出的内容，没有单独的首个流式事件到达时刻。[请求参数](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/run_pd_lab.py#L169-L181) · [该请求的实际输出](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/pull.json) · [恢复调度的实测记录](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-pull.json) · [Runner 的 slot mapping](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/ops/triton/v2/block_table/compute_slot_mappings.py#L79-L113)
 
 Mamba 或压缩状态不一定能靠重写最后一个 KV 位置恢复，还有 P 端截断 prompt 等额外处理。本节普通 GQA 算例不包含这些路径。
 
@@ -209,7 +209,7 @@ proxy 中 `release_prefiller_kv` 等函数只是调整入口评分计数，不�
 
 某些 Attention 路径没有及早记录写入事件，连接器会在较晚位置补记。发送就要等到那个位置，可用于重叠的时间也会改变。 [KV 写入通知](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/attention/utils.py) · [逐层发送与写入事件](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py)
 
-分块 Prefill 还要考虑尾页是否写完。非最终 chunk 只发送已覆盖的完整页，最后一个 chunk 才能包含未满尾页。Scheduler 用 `local_computed_tokens` 和 `local_transferred_tokens` 确定本次要发送的范围。后一个字段记录计划传输的进度，远端是否写完还要看完成回报。
+分块 Prefill 还要考虑尾页是否写完。非最终 chunk 只发送已覆盖的完整页，最后一个 chunk 才能包含未满尾页。Scheduler 用 `local_computed_tokens` 和 `local_transferred_tokens` 确定本次要发送的范围。后一个字段记录计划传输的进度，远端是否写完还要看完成通知。
 
 ### 第一层 KV 已写入，D 在等什么？
 
@@ -217,7 +217,7 @@ D 要等自己需要的各来源都发完，才能报告接收完成。它不会
 
 <!-- DETAILS: 源码对照：DONE 的来源计数与多 Worker 完成 -->
 
-发送线程处理完本来源的最终层和最终 chunk 后，向对应 D Worker 发送 DONE。消息带外部请求 ID、该接收者预期的来源数 `trans_count` 和发送者侧信道地址。D 的接收线程按请求将来源地址加入集合，达到 `trans_count` 后生成本地完成记录。Worker 再把外部请求 ID 映射回引擎内部 ID，报告 `finished_recving`。A5 的 MQA+DCP2 推送中，每个 D Worker 的 `trans_count=1`。执行器仍需收齐两个 D Worker 的完成回报，Scheduler 才能推进整条请求。[消息处理与来源计数](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L884-L947) · [实测 DONE 与完成回报](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-push.json)
+发送线程处理完本来源的最终层和最终 chunk 后，向对应 D Worker 发送 DONE。消息带外部请求 ID、该接收者预期的来源数 `trans_count` 和发送者侧信道地址。D 的接收线程按请求将来源地址加入集合，达到 `trans_count` 后生成本地完成记录。Worker 再把外部请求 ID 映射回引擎内部 ID，报告 `finished_recving`。A5 的 MQA+DCP2 推送中，每个 D Worker 的 `trans_count=1`。执行器仍需收齐两个 D Worker 的完成通知，Scheduler 才能推进整条请求。[消息处理与来源计数](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L884-L947) · [实测 DONE 与完成通知](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/pd-disaggregation/results/lifecycle-summary-push.json)
 
 <!-- /DETAILS -->
 
@@ -251,7 +251,7 @@ D 的 Scheduler 在 `WAITING_FOR_REMOTE_KVS` 等待请求级的接收完成记�
 
 <!-- /DETAILS -->
 
-### D 都要等齐，Push 省下的是哪段时间？
+### D 都要等所有层传完，Push 省下的是哪段时间？
 
 用一条两层的请求算一遍。假设 P 前向用 100 ms，前后两层各算 50 ms。两层 KV 各搬 20 ms，共用一条传输通道。目标页一申请就能拿到，暂时忽略控制消息、排队和其他开销。把 P 开算记为 0 ms。Push 分别在 30 ms 和 90 ms 发出两层数据。每次发出时都满足三个条件，该层 KV 已写完、发送任务已提交、通道也可用。
 
@@ -259,9 +259,9 @@ D 的 Scheduler 在 `WAITING_FOR_REMOTE_KVS` 等待请求级的接收完成记�
 
 假设 Pull 的一批读取也按层顺序搬运。100 ms 开始读，第一层读到 120 ms，第二层读到 140 ms。Push 的第一层在 30～50 ms 传完，20 ms 全落在 P 的前向内。第二层在 90～110 ms 传，只有前 10 ms 与 P 重叠。即便第一层早就到了，D 也要等到 110 ms。两次交接总共都搬了 40 ms，D 收齐的时刻相差 `140−110=30 ms`。
 
-如果第二层直到 100 ms 才记录就绪事件呢？前一层仍能提前传，但第二层要传到 120 ms，D 收齐的时刻只比 Pull 提前 20 ms。对照 Trace 时，要同时找 KV 写入事件、后台线程真正发起传输的时间，以及最后一份完成回报。客户端 TTFT 还包括排队、D 的前向、采样和返回。
+如果第二层直到 100 ms 才记录就绪事件呢？前一层仍能提前传，但第二层要传到 120 ms，D 收齐的时刻只比 Pull 提前 20 ms。对照 Trace 时，要同时找 KV 写入事件、后台线程真正发起传输的时间，以及最后一份完成通知。客户端 TTFT 还包括排队、D 的前向、采样和返回。
 
-D 提前留页也有代价。回到图里两层分别在 30、90 ms 发出的情况，Pull 的目标页在开算前占用 `140 − 100 = 40 ms`，Push 则占用 `110 − 0 = 110 ms`。当 D 的页池紧张时，其他请求可能因为这段额外占用而排队。P 侧也可能有写入积压。V2 的层回调遇到同一 D 实例有未完成的 WRITE 时可以先攒下已就绪的层，再在后续回调或轮末提交。要看省了多少，需测实际重叠和开算前仍在等待的尾部。 [轮中提交条件](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_worker.py#L714-L746)
+D 提前为接收 KV 预留显存页也有代价。回到图里两层分别在 30、90 ms 发出的情况，Pull 的目标页在开算前占用 `140 − 100 = 40 ms`，Push 则占用 `110 − 0 = 110 ms`。当 D 的页池紧张时，其他请求可能因为这段额外占用而排队。P 侧也可能有写入积压。V2 的层回调遇到同一 D 实例有未完成的 WRITE 时可以先攒下已就绪的层，再在后续回调或轮末提交。要判断省了多少时间，需测量传输和 P 端计算实际重叠了多久，以及 P 算完后 D 还要等多久才能开始计算。 [轮中提交条件](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_worker.py#L714-L746)
 
 后半章的 A5 记录可以查每层 WRITE、跨 rank 字节量和完成顺序。要比较 TTFT，需要在同一模型、并行拓扑、输入和并发下重跑 Pull 与 Push，单独采集无 profiler 的重复 TTFT，再用同条件 Trace 对齐目标页分配、P 前向、最后一次传输和 D 开算。现有两组 A5 的 KV head 数与 DCP 配置不同，30 ms 只来自上面的教学假设。 [实测配置和原始记录](https://github.com/Tflowers-0129/inference-wiki/tree/main/experiments/pd-disaggregation)
 
@@ -271,16 +271,16 @@ D 提前留页也有代价。回到图里两层分别在 30、90 ms 发出的情
 
 ![已注册 KV 池跨请求存在，源请求引用与目标页有效性各有生命周期](../dist/assets/pd-kv-ownership.svg)
 
-D 的目标页先分配，再接收数据，加载完成后才参与计算。沿用刚才的拉取例子，假设 rank 0 已完成而 rank 1 仍在 READ，此时客户端取消请求。D 可以结束这条请求的输出，但在途 READ 还会从 P 页 `[1,2]` 读、往 D 页 `[5,4]` 写。D 的 Scheduler 将请求标为终止，尚未收到接收完成时先保留目标页。Worker 回报 `finished_recving` 后，Scheduler 发现请求已结束，走 `_free_blocks`，省去重新调度前向这一步。如果提前把块 4 分给另一条请求，尚在途的旧 READ 就可能覆盖新请求的内容。这里按源码推演取消时序。[终止时决定是否延迟归还](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2699-L2710) · [接收回报后的两个分支](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3214-L3235)
+D 的目标页先分配，再接收数据，加载完成后才参与计算。沿用刚才的拉取例子，假设 rank 0 已完成而 rank 1 仍在 READ，此时客户端取消请求。D 可以结束这条请求的输出，但在途 READ 还会从 P 页 `[1,2]` 读、往 D 页 `[5,4]` 写。D 的 Scheduler 将请求标为终止，尚未收到接收完成时先保留目标页。Worker 报告 `finished_recving` 后，Scheduler 发现请求已结束，走 `_free_blocks`，省去重新调度前向这一步。如果提前把块 4 分给另一条请求，尚在途的旧 READ 就可能覆盖新请求的内容。这里按源码推演取消时序。[终止时决定是否延迟归还](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2699-L2710) · [接收完成后的两个分支](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3214-L3235)
 
-P 端的释放条件取决于连接器。拉取式保留源页、等待读取通知。A5 实测用的 `MooncakeLayerwiseConnector` 在请求结束时不增加这项延迟。上节走读的 `MooncakePushConnector` 则在 `wait_for_save()` 等待本轮 WRITE 和终止通知收尾，正常结束时源页可走常规回收。已交给 Worker 的请求若提前取消，连接器会继续保留源页，直到 Worker 报告 `finished_sending`。 [V2 等待条件](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_worker.py#L873-L895) · [V2 正常结束与取消](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_scheduler.py#L200-L246)
+P 端的释放条件取决于连接器。拉取式保留源页、等待读取通知。A5 实测用的 `MooncakeLayerwiseConnector` 在请求结束时不增加这项延迟。上节走读的 `MooncakePushConnector` 则在 `wait_for_save()` 等本轮 WRITE 和终止通知都处理完，正常结束时源页可走常规回收。已交给 Worker 的请求若提前取消，连接器会继续保留源页，直到 Worker 报告 `finished_sending`。 [V2 等待条件](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_worker.py#L873-L895) · [V2 正常结束与取消](https://github.com/vllm-project/vllm-ascend/blob/913f9d79f/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/push_scheduler.py#L200-L246)
 
 <!-- DETAILS: 源码对照：拉取和逐层推送的释放接口 -->
 
 | 检查点 | A5 拉取式 | A5 逐层推送式 |
 | --- | --- | --- |
 | P `request_finished` | 有待交接源页时返回延迟释放 | 返回不延迟释放 |
-| P 发送完成回报 | D 通知后，经 Worker 聚合报告 `finished_sending` | `get_finished` 的发送完成集合为空 |
+| P 怎样报告发送完成 | D 通知后，经 Worker 聚合报告 `finished_sending` | `get_finished` 的发送完成集合为空 |
 | `wait_for_save` | 不能用函数名代替实际后台完成条件 | 函数体为空，没有等待发送队列 |
 | 源端后续处理 | 源端完成跟踪进入 Scheduler | 连接器不额外延迟，继续走 P 请求结束及分配器 fence 路径 |
 
@@ -292,31 +292,31 @@ P 端的释放条件取决于连接器。拉取式保留源页、等待读取通
 
 ## 失败、超时与取消的清理路径
 
-拉取失败时，D 仍发 DONE，让 P 结束这次读取的跟踪并清理源引用；失败本身另外报告。普通单缓存组路径报告无效目标页。请求级错误路径则等本地任务收尾，把 `failed_recving` 随 `finished_recving` 上报。
+拉取失败时，D 仍发 DONE，让 P 结束这次读取的跟踪并清理源引用；失败本身另外报告。普通单缓存组路径报告无效目标页。请求级错误路径则等本地任务结束，把 `failed_recving` 随 `finished_recving` 上报。
 
-Scheduler 根据策略决定终止还是重新计算。本次 A5 实验使用默认的 `fail`。 [拉取失败的记录条件](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L619-L649) · [Worker 的失败回报](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2791-L2826) · [引擎默认策略](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/kv_transfer.py#L88-L91)
+Scheduler 根据策略决定终止还是重新计算。本次 A5 实验使用默认的 `fail`。 [拉取失败的记录条件](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L619-L649) · [Worker 怎样报告失败](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2791-L2826) · [引擎默认策略](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/kv_transfer.py#L88-L91)
 
-如果把加载失败策略设为 `recompute`，D 要从头算吗？把教学请求加长到 385 个输入位置，仍用普通单缓存组、每页 128 个位置，关闭投机。D 已为预计加载的 385 个位置记账，页表为 `[7,2,9,4]`，前三页各覆盖 128 个位置，最后一页只覆盖位置 384。假设该轮只在等待异步加载，未安排模型 Token，重试也没有其他本地前缀可用。[按无效块截断进度](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3275-L3323)
+如果把加载失败策略设为 `recompute`，D 要从头算吗？把教学请求加长到 385 个输入位置，仍用普通单缓存组、每页 128 个位置，关闭投机。D 调度器已把预计加载的 385 个位置计入计算进度，但还没确认实际加载成功，页表为 `[7,2,9,4]`，前三页各覆盖 128 个位置，最后一页只覆盖位置 384。假设该轮只在等待异步加载，未安排模型 Token，重试也没有其他本地前缀可用。[按无效块截断进度](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3275-L3323)
 
 | Worker 交给调度器的无效物理块号 | 沿请求页表遇到的第一个无效块 | 能保留的连续前缀 | D 还要计算的输入 |
 | --- | --- | --- | --- |
 | 只报告块 2 | 页表下标 1，覆盖位置 128～255 | `1×128=128` 个位置 | 128～384，共 `385−128=257` 个 |
 | 报告本任务的全部块 7、2、9、4 | 页表下标 0，从位置 0 开始 | 0 个位置 | 0～384，共 385 个 |
 
-第一种情况即使块 9、4 已经写入，也越不过中间缺少的 128～255。Scheduler 把 `num_computed_tokens` 退到 128；等本地接收任务收尾后保留有效前缀，再按本地预算分轮补算。第二种情况没有可保留的前缀，收尾时先归还该请求先前分配的页，再重试。两行表格比较的是 Scheduler **收到什么**。在本章拉取连接器的单组分支里，只要一次传输任务抛错，Worker 会把该任务涉及的本地块号全部加入无效集合；一次包含四页的失败任务就会走第二行。多组缓存的块号可能重名，该实现改报失败请求 ID，在等待接收且允许重算时，调度器把整条请求的进度归零。这些分支来自源码走读。[任务的错误上报范围](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L638-L649) · [接收结束后处理有效前缀](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3132-L3153) · [请求级错误与重试](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3341-L3394)
+第一种情况即使块 9、4 已经写入，也越不过中间缺少的 128～255。Scheduler 把 `num_computed_tokens` 退到 128；等本地接收任务结束后保留有效前缀，再按本地预算分轮补算。第二种情况没有可保留的前缀，接收任务结束后先归还该请求先前分配的页，再重试。两行表格比较的是 Scheduler **收到什么**。在本章拉取连接器的单组分支里，只要一次传输任务抛错，Worker 会把该任务涉及的本地块号全部加入无效集合；一次包含四页的失败任务就会走第二行。多组缓存的块号可能重名，该实现改报失败请求 ID，在等待接收且允许重算时，调度器把整条请求的进度归零。这些分支来自源码走读。[任务的错误上报范围](https://github.com/vllm-project/vllm-ascend/blob/f9c8e0bd/vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L638-L649) · [接收结束后处理有效前缀](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3132-L3153) · [请求级错误与重试](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3341-L3394)
 
 <!-- PD_RECOVERY -->
 
 **把播放器的前两个选项各走一遍。** 两次都是 D 的第二个 rank 读失败，P 都能收到两份 DONE。到第三步，D 的两次接收也都是 `2/2`，都报告四个坏块。区别从调度器处理失败时开始。
 
 - `kv_load_failure_policy="fail"` 时，`_handle_invalid_blocks()` 返回受影响的请求 ID。`update_from_output()` 把它加入错误集合，调用 `finish_requests(..., FINISHED_ERROR)`。本例返回给引擎上层的 `new_token_ids=[]`，D 不会自动补算。
-- `kv_load_failure_policy="recompute"` 时，异步加载失败的请求会被记在 `failed_recving_kv_req_ids`。本例有效前缀归零，接收收尾后才重新申请页。每轮预算 128，四轮依次算位置 0～127、128～255、256～383、384。算完位置 384 才能给位置 385 采样。
+- `kv_load_failure_policy="recompute"` 时，异步加载失败的请求会被记在 `failed_recving_kv_req_ids`。本例有效前缀归零，接收任务结束后才重新申请页。每轮预算 128，四轮依次算位置 0～127、128～255、256～383、384。算完位置 384 才能给位置 385 采样。
 
 要复核日志，可以先找出现错误的请求 ID，再查该请求走向 `FINISHED_ERROR` 还是重新调度。只看 P 的 DONE 数和 D 的完成数，这两个例子分不出来。这里限定为单缓存组、允许重算的配置。失败策略放在 `--kv-transfer-config` 的顶层，与 `kv_connector` 同级。[策略字段](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/config/kv_transfer.py#L88-L91) · [按策略处理坏块](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3356-L3436) · [输出错误与空 Token 列表](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2304-L2326)
 
-如果 D rank 0 先报错，rank 1 还在写，D 能立刻把目标页给别人吗？把错误粒度改成按请求 ID 上报，沿同一个 R 看两次 Worker 轮询。设需要两个 Worker 回报。第一次只有 rank 0 的本地任务结束，它返回 `finished_recving={R}, failed_recving={R}`。聚合器把 R 的剩余完成数从 2 减到 1，把错误请求放进待报告集合。交给 Scheduler 的请求级完成集和失败集都还是空的。D 继续持有目标页，此刻让别的请求复用会与 rank 1 的写入冲突。
+如果 D rank 0 先报错，rank 1 还在写，D 能立刻把目标页给别人吗？把错误粒度改成按请求 ID 上报，沿同一个 R 看两次 Worker 轮询。假设两个 Worker 都要报告各自的结果。第一次只有 rank 0 的本地任务结束，它返回 `finished_recving={R}, failed_recving={R}`。聚合器把 R 还需等待的通知数从 2 减到 1，把错误请求放进待报告集合。交给 Scheduler 的请求级完成集和失败集都还是空的。D 继续持有目标页，此刻让别的请求复用会与 rank 1 的写入冲突。
 
-第二次 rank 1 返回 `finished_recving={R}`。剩余数从 1 到 0，R 进入本轮的完成集合，待报告失败集与完成集的交集也是 `{R}`，于是 D 的 Scheduler 同时拿到完成和失败。若 R 仍在等待远端且策略为 `recompute`，请求级错误将进度置零，接收收尾后先释放旧目标页，再重新申请。若客户端在两次轮询中间已经取消 R，Scheduler 会先标记结束、延迟归还目标页；等收齐完成回报后再归还，省去重算。单组的 `invalid_block_ids` 走另一条通道，聚合器直接并入各 rank 的无效块集合。这里交集等待适用于请求级失败。[收齐 Worker 完成数](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L63-L99) · [错误与完成集何时一起上报](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L168-L186) · [取消时延迟归还](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2699-L2710) · [已取消的接收收尾](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3222-L3235)
+第二次 rank 1 返回 `finished_recving={R}`。还需等待的通知数从 1 减到 0，R 进入本轮的完成集合，待报告失败集与完成集的交集也是 `{R}`，于是 D 的 Scheduler 同时拿到完成和失败。若 R 仍在等待远端且策略为 `recompute`，请求级错误将进度置零，接收任务结束后先释放旧目标页，再重新申请。若客户端在两次轮询中间已经取消 R，Scheduler 会先标记结束、延迟归还目标页；等两个 Worker 都报告完成后再归还，省去重算。单组的 `invalid_block_ids` 走另一条通道，聚合器直接并入各 rank 的无效块集合。这里交集等待适用于请求级失败。[收齐 Worker 完成数](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L63-L99) · [错误与完成集何时一起上报](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/distributed/kv_transfer/kv_connector/utils.py#L168-L186) · [取消时延迟归还](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L2699-L2710) · [接收取消后的清理](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/v1/core/sched/scheduler.py#L3222-L3235)
 
 如果 D 在分配前拒绝请求，例如 prompt 加最大输出长度超过服务上限，连接器会安排空接收任务。Worker 不读 KV，但仍发 DONE，避免 P 一直保留源页。
 

@@ -25,11 +25,11 @@
       note = layerwise ? '第 1 层读取与第 0 层计算重叠 ' + plan.hidden + ' 格，接下来还等 ' + wait + ' 格。'
         : '本次请求等了 ' + (plan.firstReady - 2) + ' 格才开始算第 0 层。两层的读取都在计算之前。';
     } else {
-      note = (layerwise ? '第 0 层写池与第 1 层计算重叠 ' + plan.hidden + ' 格。' : '整块在两层算完后交给发送线程。') +
-        (plan.earlyTail ? '末层在边界 5 提交，' + (field('speed') === 'slow' ? '排队到 7 才能写。' : '写入与末层剩余计算重叠 1 格。') : '') +
-        '池中对象在边界 ' + plan.published + ' 可读。';
+      note = (layerwise ? '向池中写入第 0 层 KV 与计算第 1 层重叠 ' + plan.hidden + ' 格。' : '整块在两层算完后交给发送线程。') +
+        (plan.earlyTail ? '末层在时刻 5 提交，' + (field('speed') === 'slow' ? '排队到 7 才能写。' : '写入与末层剩余计算重叠 1 格。') : '') +
+        '池中对象在时刻 ' + plan.published + ' 可读。';
     }
-    conclusion.textContent = note + d + ' 在边界 ' + plan.received + ' 收齐两页。';
+    conclusion.textContent = note + d + ' 在时刻 ' + plan.received + ' 收齐两页。';
     return { plan, names, snapshot: window.PoolTimeline.at, showStatus, finish };
     function showStatus(status, state) {
       status.replaceChildren(
@@ -40,7 +40,7 @@
     }
     function finish(readout) {
       readout.textContent = plan.warm ? '前缀读回与 PD 交接都已完成。' : '本轮交接和前缀发布都已完成，之后到达的 R2 可以查询这份副本。';
-      if (plan.layerwise && plan.warm) readout.append(element('code', '本轮读保护的收尾路径 · ' + plan.api.close));
+      if (plan.layerwise && plan.warm) readout.append(element('code', '本轮读取后解除保护 · ' + plan.api.close));
     }
   }
 
@@ -55,23 +55,23 @@
     }
     root.querySelector('[data-plan-label]').textContent =
       '每个分片 · P 写 ' + plan.saved + ' B，D 读 ' + plan.fetched + ' B，' +
-      plan.description + '。重算末位置之前，还需补 ' + plan.missing + ' 个位置。';
+      plan.description + '。重算最后一个输入位置之前，还需补 ' + plan.missing + ' 个位置。';
     root.querySelector('[data-pool-conclusion]').textContent =
-      'P 在边界 ' + plan.published + ' 完成发布。' + (plan.missing
+      'P 在时刻 ' + plan.published + ' 完成发布。' + (plan.missing
         ? 'A 在 ' + plan.readyA + ' 收齐，B 在 ' + plan.readyB + ' 收齐。'
-        : 'D 处理交接信息即可，两片都不用读池，接收轨道留空。') +
+        : 'D 处理交接信息即可，两片都不用从池读取，接收轨道留空。') +
       '本次请求从 ' + plan.readyB + ' 开始重算位置 ' + (plan.tokens - 1) + '。';
     return { plan, names, snapshot: window.PoolTimeline.handoffAt, showStatus, finish };
     function showStatus(status, state) {
       status.replaceChildren(
-        element('span', state.published ? 'P 已发布齐' : 'P 还未发布齐'),
+        element('span', state.published ? 'P 已全部发布' : 'P 尚未全部发布'),
         element('span', 'D 就绪 ' + state.ranks + ' / 2'),
         element('span', 'D 从池合计已收 ' + state.received + ' B')
       );
     }
     function finish(readout) {
       readout.textContent = plan.missing
-        ? '两片已补齐本次所需的历史，末位置已重算。读取完成不会触发尾对象删除。'
+        ? '两片已补齐本次所需的历史，最后一个输入位置已重算。读取完成不会删除尾块。'
         : '本地 128 个位置已足够。D 没有发起 GET，已经用原输入重算位置 128。';
     }
   }
@@ -88,7 +88,7 @@
         if (event.end === event.start + 1 && event.label.length > 1) bar.classList.add('pc-tight');
         bar.dataset.start = event.start;
         bar.dataset.end = event.end;
-        bar.setAttribute('aria-label', name + '，' + event.label + '，从第 ' + event.start + ' 到第 ' + event.end + ' 格边界');
+        bar.setAttribute('aria-label', name + '，' + event.label + '，从时刻 ' + event.start + ' 到时刻 ' + event.end + '');
         track.append(bar);
       }
       chart.append(element('div', name, 'pc-label'), track);
@@ -100,7 +100,7 @@
       label.style.left = (100 * tick / end) + '%';
       axis.append(label);
     }
-    chart.append(element('div', '边界', 'pc-label'), axis);
+    chart.append(element('div', '时刻', 'pc-label'), axis);
   }
 
   function mount(root, scenario) {
@@ -121,7 +121,7 @@
         bar.classList.toggle('pc-future', tick < Number(bar.dataset.start));
         bar.classList.toggle('pc-active', Number(bar.dataset.start) <= tick && tick < Number(bar.dataset.end));
       }
-      root.querySelector('[data-time-position]').textContent = '边界 ' + tick + ' / ' + plan.end;
+      root.querySelector('[data-time-position]').textContent = '时刻 ' + tick + ' / ' + plan.end;
       showStatus(status, state);
       readout.replaceChildren();
       for (const event of state.active) {

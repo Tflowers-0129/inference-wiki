@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="348" height="663" viewBox="0 0 386 735" role="img" aria-labelledby="title desc">
-<title id="title">谁替 P 读取旧前缀？</title><desc id="desc">PE 读路中，存储先把旧前缀送到 P，再由 P 交给 D。DE 读路中，存储先把旧前缀送到 D，D 将它逐层回送 P，P 只须把新增位置发还 D。两种路径下 D 都在完整历史就位后生成。</desc>
+<title id="title">谁替 P 读取旧前缀？</title><desc id="desc">在 PE 路径中，存储先把旧前缀送到 P，再由 P 交给 D。在 DE 路径中，存储先把旧前缀送到 D，D 将它逐层回送 P，P 只须把新增位置发还 D。两种路径下 D 都在完整历史就位后生成。</desc>
 <defs><marker id="tip" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#285c78"/></marker></defs>
 <rect width="386" height="735" rx="12" fill="#f5f9fb"/><g font-family="system-ui,PingFang SC,Microsoft YaHei,sans-serif" fill="#18354c">
 <text x="18" y="31" font-size="21" font-weight="700" text-anchor="start">谁替 P 读旧前缀？</text>
 <text x="18" y="57" font-size="15" font-weight="500" text-anchor="start">DualPath 论文图 4 的两种选路。</text>
 <text x="18" y="80" font-size="14" font-weight="500" text-anchor="start">同一例子，旧 128 个位置，新增 1 个位置。</text>
 <rect x="9" y="96" width="368" height="282" rx="7" fill="#fff" stroke="#bad0d9"/>
-<text x="20" y="124" font-size="17" font-weight="680" text-anchor="start">PE 读路 · P 机从存储取</text>
+<text x="20" y="124" font-size="17" font-weight="680" text-anchor="start">PE 路径 · P 机从存储取回前缀</text>
 <rect x="20" y="137" width="56" height="25" rx="7" fill="#f8edd8" stroke="#bad0d9"/>
 <text x="48" y="155" font-size="14" font-weight="650" text-anchor="middle">存储</text>
 <path d="M48 165 V347" stroke="#a8bbc5" stroke-dasharray="3 4"/>
@@ -25,7 +25,7 @@
 <rect x="300" y="308" width="76" height="26" rx="7" fill="#edf4f7" stroke="#bad0d9"/>
 <text x="338" y="326" font-size="13" font-weight="540" text-anchor="middle">装入 D 卡</text>
 <rect x="9" y="392" width="368" height="282" rx="7" fill="#fff" stroke="#bad0d9"/>
-<text x="20" y="420" font-size="17" font-weight="680" text-anchor="start">DE 读路 · D 机从存储取</text>
+<text x="20" y="420" font-size="17" font-weight="680" text-anchor="start">DE 路径 · D 机从存储取回前缀</text>
 <rect x="20" y="433" width="56" height="25" rx="7" fill="#f8edd8" stroke="#bad0d9"/>
 <text x="48" y="451" font-size="14" font-weight="650" text-anchor="middle">存储</text>
 <path d="M48 461 V643" stroke="#a8bbc5" stroke-dasharray="3 4"/>

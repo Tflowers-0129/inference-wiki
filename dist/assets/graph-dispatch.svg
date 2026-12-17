@@ -21,7 +21,7 @@
 
   <rect x="32" y="104" width="1056" height="76" rx="12" fill="#edf2f8"/>
   <text x="50" y="134" font-size="17" font-weight="650" class="ink">显式图配置 · 教学示例</text>
-  <text x="410" y="134" class="body muted">ms = 200 · mbt = 8192 · 普通单 token Decode</text>
+  <text x="410" y="134" class="body muted">每轮上限 200 条序列、8192 个 Token · 每条 Decode 算 1 个 Token</text>
   <text x="50" y="162" class="body muted">FULL_AND_PIECEWISE · 上限设为 400 · 包含 200 / 336 档位 · 后端兼容</text>
 
   <rect x="32" y="208" width="250" height="108" rx="13" fill="#e8f0fd" stroke="#a9c5ef"/>

@@ -42,7 +42,7 @@
   function rankCard(rank, idx) {
     const writes = rank.write >= 0;
     const item = element('div', 'cs-rank' + (writes ? ' cs-current' : ''));
-    item.append(element('strong', '', 'rank ' + idx + (writes ? ' · 写槽 ' + rank.write : ' · −1，跳过写入')));
+    item.append(element('strong', '', 'rank ' + idx + (writes ? ' · 写入 slot ' + rank.write : ' · −1，跳过写入')));
     for (const page of blocks) {
       const row = element('div', 'cs-page');
       row.append(element('span', '', '页 ' + page));
@@ -51,7 +51,7 @@
         const pos = rank.slots[slot];
         const style = slot === rank.write ? ' cs-written' : pos === undefined ? '' : ' cs-filled';
         const cell = element('div', 'cs-slot' + style);
-        cell.append(element('span', '', '槽 ' + slot), element('span', '', pos === undefined ? '—' : '位 ' + pos));
+        cell.append(element('span', '', 'slot ' + slot), element('span', '', pos === undefined ? '—' : '位置 ' + pos));
         row.append(cell);
       }
       item.append(row);
@@ -67,7 +67,7 @@
     root.querySelector('[data-readout]').textContent =
       '位置 ' + step + ' 在虚拟块 ' + c.block + ' 的偏移 ' + c.u +
       '。每 ' + interleave + ' 个位置换卡，轮到 rank ' + c.owner +
-      '。查块表取页 ' + c.page + '，写到 ' + c.page + ' × 4 + ' + c.offset + ' = ' + c.slot + '。';
+      '。查块表得到页号 ' + c.page + '，所以 slot = ' + c.page + ' × 4 + ' + c.offset + ' = ' + c.slot + '。';
     root.querySelector('[data-cs-value]').textContent =
       '全局均值 (' + ranks[0].sum + ' + ' + ranks[1].sum + ') ÷ (' +
       ranks[0].length + ' + ' + ranks[1].length + ') ' + (Number.isInteger(output) ? '= ' : '≈ ') +

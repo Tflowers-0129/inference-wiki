@@ -34,7 +34,7 @@
   <path d="M636 470V248" class="control"/>
   <text x="60" y="316" class="label orange">① D 发起 READ</text>
   <text x="60" y="349">P HBM → D Host，复制 KV 内容</text>
-  <text x="60" y="386" class="small blue">首跳完成通知 P；源页按完成计数释放</text>
+  <text x="60" y="386" class="small blue">第一跳完成后通知 P，按完成计数释放源页</text>
 
   <path d="M140 582V714" class="payload"/>
   <text x="178" y="625" class="label orange">② 同机 H2D，载入 D 的目标页</text>

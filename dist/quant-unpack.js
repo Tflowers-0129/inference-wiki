@@ -67,16 +67,16 @@
     const j = Number(select.value), k = selected;
     const {group, zeroIndex, zeroWord, code, zero, scale, value} = unpack(j, k);
     for (const {label, buttons, word} of fields) {
-      label.textContent = '权重字 [' + j + ',' + word + '] · 输入特征 k';
+      label.textContent = '权重编码 [' + j + ',' + word + '] · 输入特征 k';
       for (const button of buttons) {
         const index = Number(button.dataset.k);
         const digit = unpack(j, index).code;
         setCell(button, digit, index);
-        button.setAttribute('aria-label', '输入特征 ' + index + '，码 ' + hex(digit));
+        button.setAttribute('aria-label', '输入特征 ' + index + '，权重编码 ' + hex(digit));
         button.setAttribute('aria-pressed', String(index === k));
       }
     }
-    get('zero-label').textContent = '零点字 [' + zeroIndex + ',' + group + '] · 输出通道 j';
+    get('zero-label').textContent = '零点编码 [' + zeroIndex + ',' + group + '] · 输出通道 j';
     const zeroRow = get('zero');
     zeroRow.replaceChildren();
     for (let index = 8 * zeroIndex + 7; index >= 8 * zeroIndex; index--) {
@@ -86,7 +86,7 @@
       zeroRow.append(cell);
     }
     get('target').textContent = '输出 ' + j + ' · 输入 ' + k + ' · 第 ' + group + ' 组';
-    get('shifts').textContent = '权重右移 ' + (4 * (k % 8)) + ' 位，零点右移 ' + (4 * (j % 8)) +
+    get('shifts').textContent = '存权重的整数右移 ' + (4 * (k % 8)) + ' 位，存零点的整数右移 ' + (4 * (j % 8)) +
       ' 位，各取最低四位。尺度读 [' + j + ',' + group + ']。';
     get('result').textContent = '还原权重　(' + code + ' − ' + zero + ') × ' + scale + ' = ' + value;
   }

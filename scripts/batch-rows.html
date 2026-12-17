@@ -1,13 +1,13 @@
 <section class="lesson-steps" id="batch-rows" aria-labelledby="batch-rows-title">
-  <h3 id="batch-rows-title">交换 A、B 的顺序，写槽跟着换吗？</h3>
-  <p>同一轮输入，共 2050 行。两条 Decode 等宽。交换它们的批内顺序，或只改变 C 的输入总长度。改变条件时保留当前步骤。</p>
+  <h3 id="batch-rows-title">交换 A、B 的顺序，KV 写入位置也会变吗？</h3>
+  <p>本轮共 2050 行，A 和 B 各占一行，C 占 2048 行。先看每条请求在状态数组里的下标，再到第 3 步比较它们的 KV 写入位置（slot）。切换选项时保留当前步骤。</p>
   <div data-step-controls hidden>
     <div class="row-choices">
       <label>本轮顺序<select name="order"><option>ABC</option><option>BAC</option></select></label>
-      <label>C 的输入总长度<select name="length"><option value="8192">8192，尚余一块</option><option value="6144">6144，本轮读完</option></select></label>
+      <label>C 的输入总长度<select name="length"><option value="8192">8192，还剩 2048 个 Token</option><option value="6144">6144，本轮读完</option></select></label>
     </div>
     <p class="row-summary" data-order></p>
-    <div class="row-cards" data-batch></div>
+    <table class="batch-fields" data-batch aria-label="三条请求的状态、KV 写入位置与采样结果"></table>
     <p class="row-summary" data-arrays></p>
     <div class="lesson-controls" role="group" aria-label="逐步查看请求与行号">
       <button type="button" data-step-prev>上一步</button><button type="button" data-step-play>播放</button><button type="button" data-step-next>下一步</button><output data-row-step></output>
@@ -15,5 +15,5 @@
     <p data-readout role="status" aria-atomic="true"></p>
     <p data-function></p>
   </div>
-  <noscript><p>C 的最后一行总是 2049。若输入长 8192，本轮 C 不输出。改为 6144 时 C 新增一个输出。A 无论排在哪一行，位置 4127 都写槽 10399。</p></noscript>
+  <noscript><p>C 的最后一行总是 2049。若输入长 8192，本轮 C 不输出。改为 6144 时 C 新增一个输出。A 无论排在哪一行，位置 4127 的 KV 都写到 slot 10399。</p></noscript>
 </section>

@@ -13,7 +13,7 @@
 <text x="768.0" y="132" font-size="21" fill="#172b4d" font-weight="700" text-anchor="middle">GMM2</text>
 <text x="768.0" y="163" font-size="18" fill="#475569" font-weight="400" text-anchor="middle">第二段矩阵计算</text>
 <text x="976.0" y="132" font-size="21" fill="#172b4d" font-weight="700" text-anchor="middle">combine</text>
-<text x="976.0" y="163" font-size="18" fill="#475569" font-weight="400" text-anchor="middle">结果返回原行</text>
+<text x="976.0" y="163" font-size="18" fill="#475569" font-weight="400" text-anchor="middle">结果按输入行返回</text>
 <rect x="32" y="202" width="1056" height="208" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.6"/>
 <text x="52" y="238" font-size="23" fill="#172b4d" font-weight="700">① 分开列出计算步骤：用于识别依赖，不代表默认 Kernel 数</text>
 <rect x="56" y="280" width="176" height="82" rx="6" fill="#f5f3ff" stroke="#6d28d9" stroke-width="1.6"/>

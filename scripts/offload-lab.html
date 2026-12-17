@@ -9,7 +9,7 @@
   <p id="offloadSetup"></p>
   <div class="offload-stages" role="group" aria-label="选择映射阶段"><button data-offload-phase="0" aria-pressed="true">1　选择历史位置</button><button data-offload-phase="1" aria-pressed="false">2　检查哪些已在设备</button><button data-offload-phase="2" aria-pressed="false">3　搬回后读取</button></div>
   <div class="offload-counts" id="offloadCounts"></div>
-  <div class="offload-table-wrap"><table class="offload-table"><thead><tr><th>请求内位置</th><th>取数来源</th><th>Host 源行</th><th>设备读取行</th></tr></thead><tbody id="offloadRows"></tbody></table></div>
+  <div class="offload-table-wrap"><table class="offload-table"><thead><tr><th>请求内位置</th><th>取数来源</th><th>Host 源行号</th><th>设备行号</th></tr></thead><tbody id="offloadRows"></tbody></table></div>
   <p class="offload-explanation" id="offloadExplanation" aria-live="polite"></p>
   <p class="offload-disclaimer">两个算例分别选 4 行和 8 行，每页均为 4 行。初版按单卡、单层、一行 query 统计从 Host 取回的主 KV，BF16 每行 (512 + 64) × 2 = 1152 B，不含搬运清单。验证场景只看稳定前缀检查，省略候选生成、接受判断、异步 DMA 和耗时。</p>
 </section>

@@ -8,7 +8,7 @@
   </style>
   <rect width="350" height="360" fill="#f7fafc" rx="9"/>
   <text x="15" y="28" class="head">停止串跨了两轮，何时能发字？</text>
-  <text x="15" y="52" class="aside">运行中保留末尾 2 字符，结束后解除保留。</text>
+  <text x="15" y="52" class="aside">先暂存末尾两个字符，结束时再处理。</text>
   <path d="M30 85 V298" stroke="#7996a8" stroke-width="2"/>
   <g>
     <rect x="15" y="72" width="32" height="27" rx="6" fill="#dcebf9"/><text x="31" y="91" text-anchor="middle" class="num">1</text>
