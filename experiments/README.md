@@ -8,6 +8,8 @@
 
 2026-11-16 的并行协议实验在服务器 CPU 上核对 DP 协调与 SP 通信。2026-11-18 在 A5 上另采了 HCCL 图探针、SP 两路径与 MC2 eager/replay 对照，结果保留设备既有告警和各自的验证范围。[并行协议实验](parallel-graph/README.md) · [SP 与图回放对照](profiling-ab/README.md)
 
+2026-12-19 的 [A5 双卡服务与单卡投影](a5-prefix-projection/README.md)补了本地前缀、W8A8 投影、停止串和客户端排队的对照。按章节找证据，可以从[十七章实机审视](#仍需独立验证的项目)进入。
+
 公开目录提供脚本、数值结果和选定的设备事件。
 
 | 实验 | 实际执行内容 | 已确认的范围 |
@@ -44,6 +46,8 @@ GPU 上 DBO 的[服务对照方法与流式客户端](dbo-service/README.md)给�
 涉及 EP、TP/CP、PD、负载均衡或通信重叠时，默认同时检查相关 rank；单 rank 只适合解释已限定的本地行为。按“前后配置 → rank → 实际轨道”组织图，每个 rank 保留同一轮相关的计算、通信、拷贝及 `EVENT RECORD/WAIT`。若问题在 CPU 提交、metadata 回读或 tiling 计划生成，还要采集 Host 线程和 Host↔Device 关联。大规模实验先汇总所有参与 rank，再展示有代表性的 rank 和可能决定完成时间的 rank，说明选择依据，不能只挑最快的一张卡。
 
 先用 job、迭代、层、输入和 microbatch 标记配对，再用 communicator、collective 序号、dtype/count 核对通信。flow ID 通常只用于本文件的 Host→Device 关联，不能自动当成跨 rank 消息编号。**同轮配对不等于时钟对齐**：只有获得时钟转换与误差证据，才共用时间原点、画跨 rank 依赖并讨论谁先到。否则用相同时间比例、各 rank 独立起点的分面图，只比较本地任务组成和区间；图上写明这一限制。
+
+在 MindStudio Insight 中，把同一次运行的各个 `*_ascend_pt` 放在同一目录导入。展开 `Ascend Hardware`，右键目标流，点 `Pin Same-named Lane`。本次先固定两卡的 `Stream 61`，再固定 `Stream 27`，查完整行名末尾的 rank。对照另一组时重新检查算子和流号。一个编号在不同作业里可能承担不同工作。[原生截图与配对方法](a5-prefix-projection/README.md#insight)
 
 保留真实轨道身份。`Group … Communication` 是通信聚合轨道，不给它编造 stream 编号；MC2 若在同一物理 stream 记录通信和计算，就在该流内用颜色区分；融合算子内部未导出时，不补画想象的内部通信流。短任务可以另画明确标注比例的局部放大图，不能把条宽强行放大却保留原刻度。原生截图用于追溯，事件数据生成的 SVG 用于同尺度阅读，两者分别标明。
 
@@ -106,23 +110,33 @@ PD 分离实验的[环境与本地文件身份](pd-disaggregation/results/enviro
 
 ## 仍需独立验证的项目
 
-| 章节 | 尚未覆盖的实操 | 必需条件 |
-| --- | --- | --- |
-| 调度与执行 | 将短输出的相邻输出序号与 Scheduler 轮号、P/D 组成、Worker 完成和客户端接收关联；图模式与捕获形状 | 完整模型、匹配后端与携带请求／轮次标识的服务记录 |
-| 一次前向 | V2 slot_mapping；FA3 的 Host 精确长度等待、设备计划生成与写回、回放中的首个消费者 | 对应 Runner／块表 ABI、逐元素地址检查，以及同条件 Trace |
-| 模型的一层 | 各检查点的单行运行时后端和 KV／递归状态；同层 A、FFN 和 EP 的工作量 | 对应权重、合法的 TP/EP 拓扑和实际层号、后端与路由记录 |
-| 投机解码 | 完整 Draft→Target→提交回退→下一轮；单行 MTP MLA/FIA 在 Host 长度为 12 或 13 时是否读取第 13 个位置的 KV | 模型与 proposer 配对，匹配 FIA/CANN；同页、同掩码改变第 13 个位置的 KV 值并读取算子原始输出 |
-| 负载均衡 | 实际 DPLB 选择回放、EPLB 整数副本映射及同容量关键路径 | 固定入口和遥测；多卡同权重、路由与布局对照 |
-| EP 通信 | 完整选择函数、AllGather/AllToAll 容量边界、graph 与服务级指标 | 支持的模型／量化／拓扑和同条件负载 |
-| 上下文并行 | SP 层间布局与去 padding、预训练长上下文精度、PCP+DCP 叠加、MLA/SFA 与投机侧流、graph 和服务吞吐 | 对应权重、合法拓扑、Attention 后端与同条件负载 |
-| PD 分离 | 多主机网络、同配置 pull/push 对比、取消／失败注入、并发块覆盖复用与稳态服务指标 | 匹配缓存布局与 transport、完整生命周期取证、受控多实例负载 |
-| KV 布局 | 多 KV heads 的 TP 切分与复制、DCP 所有权、实际 view/stride 与页尾地址 | 同一模型改变 TP/DCP；抓取实际缓存 shape、stride 与地址，核对逻辑字节和分配容量 |
-| 稀疏 KV | LI+Manage、Copy+SFA 阈值和 HiSparse 页生命周期 | 对应编译产物、合法 backing、Core/Ascend ABI 配对 |
-| KV 池化 | 同一 R2 命中从本机与跨机 Store 段 GET 后的关键路径 | 同路由、同预热、同 P→D；核对对象唯一来源和跨机时钟 |
-| 量化推理 | 静态 W8A8 的 `o_proj` 在 1/32 行的实际访存、量化与 GEMM 耗时 | 同权重、同 TP 与实际量化调用，保留 shape 和设备计数 |
-| 微批次流水 | 单轮四行拆两批后，按微批配对各 rank 的 Dispatch、专家计算、Combine 和回放 | 允许 DBO 的上游 GPU Runner、DeepEP 后端、固定路由和图配置 |
+### 十七章实机审视 · 2026-12-19
 
-正文明确声明的教学时长、四十 token 路由、缩比缓存和捕获档位不属于设备复现目标。实测采用目标实现合法参数；上述表格不会因为播放器运行正确就改为通过。
+这次先问两个问题。一段时间写成 30 ms，读者能看出它是给定的算例、作者报告，还是自己跑出来的吗？图里两条轨道有重叠，能找到同一轮的输出和关闭 profiler 的计时吗？下表按章列出可复查的位置、手里已有的记录、还差哪一次对照。章名指向[审视时的版本](https://github.com/Tflowers-0129/inference-wiki/tree/33036dc557ea78b0005fece97f1dee0438a972b8/content)，避免后续增补正文时行号错位。
+
+[这轮的 A5 记录](a5-prefix-projection/README.md)包括本地前缀、单层静态量化、停止串和客户端并发。前缀和并发实验都跑了 Qwen3-8B 服务。一次服务采样可以同时回答几章里的局部问题，不能据此把几章的所有特性都标成测过。
+
+| 章与核对位置 | 现有证据能回答什么 | 再做哪次对照，才能回答剩下的问题 |
+| --- | --- | --- |
+| [1 · 调度与执行](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/LLM推理调度与执行.md?plain=1#L189) | 客户端限制为 1、2、3 条时，三条各输出 5 个 ID 的请求，在双卡采样中分别经历 15、12、7 次前向。| 解释 64 与 1024 输出的 TPOT 差异，还要按请求号、输出序号对齐 Scheduler 轮次、P/D 行数、Worker 完成和客户端接收。若有抢占，补释放、重算与重新准入。 |
+| [2 · 一次前向](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/从一轮调度到一次前向.md?plain=1#L354) | 两卡上都有准备位置、收集块表、算 slot、注意力、采样和状态更新。旧 padded 辅助函数的结果只覆盖旧路径。 | 固定 V2 块表和有效长度，逐行校验页号、页内偏移与写入地址。FA3 另比 Host 取长与设备生成计划，追写回、回放首个消费者和同步时长。 |
+| [3 · 模型的一层](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/模型层中的Attention与MoE.md?plain=1#L318) | 双卡 GQA 能从 QKV 的宽度一直追到 SwiGLU 和 down。单行也有两次层内归约。 | 逐检查点记下实际后端、层号、KV 或递归状态。单改历史长度测 Attention，固定同层激活和路由另测专家分布，分别关联下一层开始时间。 |
+| [4 · KV 布局](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/KV缓存布局与递归状态.md?plain=1#L715) | 本地命中两页，首轮 Q 从 257 行变成 1 行。能核对块数和算子输入形状。 | 固定模型改变 TP 或 DCP，记录头切分与复制、页尾、真实 view、stride 和分配量。递归层还要对齐共同检查点。形状不能给出实际读了哪些地址。 |
+| [5 · 投机与流式指标](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/投机解码与流式指标.md?plain=1#L383) | 旧 HTTP 代理记录和新服务的空文本事件可区分 ID 与文字。新服务没有开启投机。 | 在同一模型对照普通和投机，配对 Draft、Target、接受、回退、有效 KV 与下一轮输入。单行 MTP 的 12/13 边界另固定页和掩码，只改第 13 个位置的值，读取原始 Attention 输出。 |
+| [6 · 图与异步](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/图模式与异步执行.md?plain=1#L404) | [SP 与 MC2](profiling-ab/README.md)有双卡计时和回放记录，保留 UB 告警及 flow 缺口。本轮服务为 eager。 | 固定真实行、padding 与档位，记录 capture、稳态 replay、忙闲 DP 和整组回退。用 Host 提交、事件等待和整轮时长核对收益。 |
+| [7 · 负载均衡](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/负载均衡与专家并行.md?plain=1#L355) | 放置和评分算例能复算，任务守恒不能给出最慢 rank 的耗时。 | DPLB 回放同一到达序列并保存选择瞬间的遥测、在途估计和实际去向。EPLB 固定权重容量和路由，核对每个逻辑任务落到哪份副本、搬运和切表何时结束，再测各 rank 完成时间。 |
+| [8 · EP 与融合](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/EP通信与通算融合.md?plain=1#L459) | 旧 EP2 的 MC2 与 MegaMoE 有相同路由和输出校验。新 TP 归约无法解释 EP。 | 用相同有效行和路由跨过可选阈值，保留选择分支、AllGather 或 AllToAll 的 split、Dispatch、GEMM、Combine 与关键同步。另做同条件图模式与服务对照。 |
+| [9 · 上下文并行](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/上下文并行与Attention归并.md?plain=1#L430) | [CP 记录](context-parallel/README.md)能核对 PCP 布局、DCP 归并和各 rank 的设备任务，保留 logprob 差异。 | 控制上下文和精度，核对 SP 层间去填充、PCP+DCP 叠加下的 KV 所有权和归并误差。MLA、SFA 与投机侧流逐一验证，另测图回放与长序列吞吐。 |
+| [10 · PD 交接](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/PD分离系统与KV生命周期.md?plain=1#L335) | [拉取与推送](pd-disaggregation/README.md)的 KV 头和 DCP 不同，只能分别解释 READ、WRITE、就绪和释放调用。 | 固定头数、DCP、传输实现及输入，先比相同拓扑的 pull/push。再单改同域或跨域放置，记录双端时钟、字节、首用和真实覆写，另测取消及失败恢复。 |
+| [11 · 稀疏卸载](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/稀疏KV卸载与HiSparse.md?plain=1#L216) | Copy+SFA 的两档时延来自 PR 作者。初版 CPU LRU、A3 overlap、A5 算子和 HiSparse 各有自己的实现。 | 匹配 ABI 与 backing，固定索引分布，分开首填和稳态 union。按页配对 LI、Manage、拷贝、SFA、unpin 与真实复用，验证跨层预取是否赶在消费之前。 |
+| [12 · KV 池化](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/KV池化与跨机PD.md?plain=1#L974) | 这轮命中的是引擎本地前缀，没有外部 Store。 | R1 先 PUT，R2 固定到 P1，只切换存储段所在主机。查对象唯一来源、GET 完成、P1 首用和 P→D 的字节与 TTFT，把 R1 写入单列。 |
+| [13 · 量化投影](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/量化推理与算子执行.md?plain=1#L112) | 同一层实际权重本地量化后，1/32 行均有两条输入路径的计时、矩阵乘形状和带宽字段。 | 复用真实量化检查点，计入上游产出 INT8、实际权重格式与归约。以浮点模型对照固定前缀、质量、显存和服务时延。带宽字段不能直接充当 HBM 字节计数。 |
+| [14 · 微批次与 DBO](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/微批次流水与DBO.md?plain=1#L133) | [DBO 回放客户端](dbo-service/README.md)能检查事件计数。A5 的通信轨道不能验证上游 GPU Runner。 | 在支持 DBO 的 GPU、DeepEP 和图配置上固定路由，将整批与两个微批按批号和各 rank 配对。检查 Dispatch、专家计算、Combine、双批就绪、整轮及 ITL。 |
+| [15 · TP 与 PP](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/张量并行与流水线并行.md?plain=1#L36) | TP2、PP1 首层两次归约可与两个 rank 的实际计算和同步配对。 | 固定总卡数和输入，在同一模型上比较 TP4 与 TP2×PP2。记录末层 down、两项中间张量、跨段收发、重组、末段采样和回传，核对两段空闲及首字时间。 |
+| [16 · 服务容量](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/显存预算与服务容量.md?plain=1#L132) | 三档客户端并发的 108 条计时请求能逐条检查排队与达标数。三条一组的短测缺少持续到达压力。 | 同一到达分布分档加压，记录实际发出、成功、失败、抢占和积压。按到达窗口跟到排空，再算达标率、达标吞吐与稳定容量。 |
+| [17 · 流式文本](https://github.com/Tflowers-0129/inference-wiki/blob/33036dc557ea78b0005fece97f1dee0438a972b8/content/从logits到流式文本.md?plain=1#L181) | 真实 completions 服务里，同样 4 个 ID 可以分 4 次发文字，也能最后一次才发。 | 如要把时间分到采样器、解码器、服务写出及代理，须关联内部输出序号与收发时刻。另测真实命中停止串、跨 token 拼接和 EOS，不能用这组未命中数据代替。 |
+
+教学用的时间格、40 个 token 的 80 次路由、缩比页池和捕获档位仍按原来的前提复算。实机对照采用后端支持的参数。跨机实验还需两侧有可用设备，先核对放置、通信路径和时钟。SSH 连通只验证了管理连接。
 
 ## 源码归属
 

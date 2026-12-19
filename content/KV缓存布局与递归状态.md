@@ -126,7 +126,7 @@ A 先填满页 7、2，采样出 `a8`。B 到达时，拿到页 7 的引用，�
 
 <!-- /DETAILS -->
 
-> 下文沿 ModelRunnerV2 追到实现。上游入口为 `vllm/v1/worker/gpu/model_runner.py`，Ascend 入口为 `worker/v2/model_runner.py`。`attention_v1.py`、`mla_v1.py`、`sfa_v1.py` 是这条路径会调用的后端文件名。请求 A 继续沿单卡、每页 4 个位置、无投机的教学算例走。模型形状按各自来源核对。A5 数据沿用原实验记录的配置，本章没有据此新增 V2 实测结论。
+> 下文沿 ModelRunnerV2 追到实现。上游入口为 `vllm/v1/worker/gpu/model_runner.py`，Ascend 入口为 `worker/v2/model_runner.py`。`attention_v1.py`、`mla_v1.py`、`sfa_v1.py` 是这条路径会调用的后端文件名。请求 A 继续沿单卡、每页 4 个位置、无投机的教学算例走。模型形状按各自来源核对。引用的历史 A5 数据沿用原实验配置。下文另用一次双卡 V2 服务实测核对本地前缀命中。
 
 
 ## 启动时怎样建立页池并选择 Attention 后端？
@@ -725,6 +725,17 @@ def describe_cache(layer_name, cache):
 再假设 K、V 的所有元素都从 2 B 降为 1 B，页数不变。仅数据部分的容量就从 216 MiB 变成 108 MiB，逻辑读量从 288 MiB 变成 144 MiB。这个例子里可以用 `288×(384÷512)×(1÷2)` 算占用，因为前一个比例改变的是页数，后一个改变的是每页字节。拿这个式子算读量，就把两个查询都要用的前缀少算了一次。
 
 如果只量化部分内容，连每页减半也不成立。前面 DeepSeek-V3.2 的一种缓存格式把 512 维 latent 从 1024 B 减到 512 B，64 维 RoPE Key 仍占 128 B，再加 16 B 尺度，得 `512+128+16=656 B`。原先的 1152 B 减半只有 576 B，少算了 80 B。部署时先核对 `--kv-cache-dtype`、尺度来源、写入和读取算子，再检查输出质量。不同后端可以在不同阶段做量化或还原。[量化策略和尺度](https://docs.vllm.ai/en/latest/features/quantization/quantized_kvcache/) · [稀疏 MLA 的记录格式](../dist/kv-cache-layouts.html#kv-cache-layouts-9)
+
+<a id="a5-prefix"></a>
+### 257 个输入命中 256 个，第一轮还要算什么？
+
+换到实机，Qwen3-8B 用 A5 双卡、TP2、BF16、eager，每页 128 个位置。R1 和 R2 的前 256 个 Token 一样，第 257 个不同。每次先清缓存，让 R1 跑完。一组再清一次缓存才发 R2，另一组保留前两页，直接发 R2。两边的 R2 完全相同，前缀缓存开关也一直打开。
+
+第一种情况下，R2 回报 `cached_tokens=0`，首层注意力的 Q 为 `[257,16,128]`。第二种回报 256，正好是两张完整页。R2 还得处理自己的最后一行，Q 变成 `[1,16,128]`。两边都能找到写新 KV 的 `ScatterPaKvCache` 和随后的注意力。
+
+这时 K、V 各自的输入形状却成了 `[56,128,512]`。56 是这份视图能容纳的块数，`56×128=7168`，对得上服务启动时给出的每卡 KV 容量。512 对得上本卡 `4×128` 个头内元素。R2 这一行仍要看包括自己在内的 257 个位置。不能把整个池子的大小当成本次读取量。
+
+关掉 profiler，两种做法各测 24 次，交替先后顺序。R2 每次都返回相同的 4 个 ID。客户端从发出请求到读到首段文字，中位数从 38.546 ms 变为 34.977 ms。逐对相减，24 对中有 23 对命中时更早看到首字。后面 3 个输出间隔按请求取平均再取中位数，分别为 31.360 和 31.324 ms。这里差别主要出现在首字。换成长请求或并发请求，还得重新测。[请求、预热和逐次结果](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/a5-prefix-projection/README.md#prefix) · [首层双卡原图](../dist/tp-pp.html#a5-tp)
 
 ### 都想少读历史，滑窗、稀疏和卸载能省同一份空间吗？
 

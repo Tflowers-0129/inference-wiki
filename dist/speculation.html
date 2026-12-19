@@ -346,6 +346,7 @@ request=R  output=3  recv_ms=220  delta_tokens=3  total=7</code></pre>
 <p>有了这些记录，就可以沿同一轮逐段排查。若目标验证区间本身增长，先对齐 query、padding、上下文及执行路径，检查设备端是否已经出现同样的延迟。即使接受的候选数 a 较大，提议或验证耗时增加也可能抵消收益。若验证已经结束、设备随后出现空档，则把下一次提交时间与 CPU 的计数等待、Metadata 准备、采样依赖对齐，检查下一次提交是否在等待设备到主机的复制完成。只看到 CPU 忙，不能证明它在关键路径上。</p>
 <p>若服务端已经按小间隔连续输出，而代理出口或客户端成组到达，可以根据代理收发时间和客户端到达时间，继续检查缓冲和传输。反过来，服务端从一开始就只在每次验证结束后交付一组，客户端的大间隔可能只是批次交付的直接表现。请求号和输出序号把这些证据连起来，才能避免把代理等待归咎于 Attention。</p>
 <p>比较普通与投机时固定模型、输入、输出约束、采样策略和负载。每轮的提议、验证及状态维护成本要按实际提交量摊销；不同阶段的重叠和请求排队也会影响端到端时延。接受率只是其中一个指标，仍要结合耗时和客户端接收结果判断。</p>
+<p>另一次实测把代理也拿掉了。在一台双卡服务上，即使没有投机，每个事件都只带 1 个新 ID，客户端也可能在第 4 个事件才看到第一段文字。8 次复测里，首个 ID 的到达时间中位数为 34.969 ms，第一段非空文本为 129.814 ms。只看屏幕刷新，很容易把前 3 条已经到达的消息漏掉。<a class="inline-source" href="sampling-output.html#a5-stop">逐条看这四条 SSE 消息</a> · <a class="inline-source" href="https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/a5-prefix-projection/buffer.jsonl" target="_blank" rel="noopener">原始字段</a></p>
 </section>
 <section class="lesson observed" id="speculation-9" data-title="怎样核对设备进度与客户端接收？"><h2>怎样核对设备进度与客户端接收？</h2>
 <p>回到 R：本轮四行 query，确认三个新输出，有效目标 KV 从 8 到 11，下一轮仍要输入 x@11。如果日志把进度写成 12、把 x 标成已有 KV，或者下一轮的 <code>idx_mapping</code> 指向了另一条请求的状态数组位置，就要先查明请求状态或位置计算出错的原因，再比较性能。</p>

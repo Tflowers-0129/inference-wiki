@@ -1,0 +1,487 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1342" viewBox="0 0 1080 1342" role="img" aria-labelledby="title desc">
+<title id="title">前缀命中后，第一层的两次 AllReduce 还在吗？</title><desc id="desc">Qwen3-8B  ·  A5 双卡 TP2  ·  同一条 257 token 请求的首轮  ·  每行按实测起止时间绘制</desc>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}</style>
+<defs><marker id="arrow" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8"><path d="M0 0L8 4L0 8Z" fill="#526d98"/></marker></defs>
+<rect x="0.00000" y="0" width="1080.000000" height="1342" rx="0" fill="#f4f8fd"></rect>
+<text x="28.000" y="40" fill="#192f4d" xml:space="preserve" font-size="27" font-weight="700" text-anchor="start">前缀命中后，第一层的两次 AllReduce 还在吗？</text>
+<text x="28.000" y="73" fill="#465d79" xml:space="preserve" font-size="18" font-weight="400" text-anchor="start">Qwen3-8B  ·  A5 双卡 TP2  ·  同一条 257 token 请求的首轮  ·  每行按实测起止时间绘制</text>
+<rect x="28.00000" y="95" width="16.000000" height="14" rx="3" fill="#dce7fb"></rect>
+<text x="51.000" y="108" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">Host 调用</text>
+<rect x="184.00000" y="95" width="16.000000" height="14" rx="3" fill="#275ec8"></rect>
+<text x="207.000" y="108" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">计算与写 KV</text>
+<rect x="358.00000" y="95" width="16.000000" height="14" rx="3" fill="#7242bb"></rect>
+<text x="381.000" y="108" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">注意力 FIA</text>
+<rect x="518.00000" y="95" width="16.000000" height="14" rx="3" fill="#008369"></rect>
+<text x="541.000" y="108" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">通信</text>
+<rect x="633.00000" y="95" width="16.000000" height="14" rx="3" fill="#0d889c"></rect>
+<text x="656.000" y="108" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">拷贝 / DMA</text>
+<rect x="800.00000" y="95" width="16.000000" height="14" rx="3" fill="#cf5c16"></rect>
+<text x="823.000" y="108" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">WAIT</text>
+<rect x="922.00000" y="95" width="16.000000" height="14" rx="3" fill="#768da8"></rect>
+<text x="945.000" y="108" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">RECORD</text>
+<rect x="18.00000" y="129" width="1044.000000" height="268" rx="12" fill="white"></rect>
+<rect x="18.00000" y="142" width="5.000000" height="25" rx="2" fill="#275ec8"></rect>
+<text x="35.000" y="160" fill="#275ec8" xml:space="preserve" font-size="20" font-weight="650" text-anchor="start">未命中  ·  257 行     rank 0</text>
+<text x="1035.000" y="159" fill="#465d79" xml:space="preserve" font-size="17" font-weight="550" text-anchor="end">FIA  22.317 μs       输出归约  126.364 μs       down 归约  100.022 μs</text>
+<text x="35.000" y="215" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">Host 选段</text>
+<rect x="147.00000" y="200" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="241" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 61</text>
+<rect x="147.00000" y="226" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="267" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 27</text>
+<rect x="147.00000" y="252" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="293" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 55</text>
+<rect x="147.00000" y="278" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="319" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 39</text>
+<rect x="147.00000" y="304" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="345" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 40</text>
+<rect x="147.00000" y="330" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="371" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">TP 汇总</text>
+<rect x="147.00000" y="356" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="start">本地 μs</text>
+<line x1="147.000" y1="194" x2="147.000" y2="377" stroke="#d9e4f0"/>
+<text x="147.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">0</text>
+<line x1="283.000" y1="194" x2="283.000" y2="377" stroke="#d9e4f0"/>
+<text x="283.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">200</text>
+<line x1="419.000" y1="194" x2="419.000" y2="377" stroke="#d9e4f0"/>
+<text x="419.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">400</text>
+<line x1="555.000" y1="194" x2="555.000" y2="377" stroke="#d9e4f0"/>
+<text x="555.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">600</text>
+<line x1="691.000" y1="194" x2="691.000" y2="377" stroke="#d9e4f0"/>
+<text x="691.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">800</text>
+<line x1="827.000" y1="194" x2="827.000" y2="377" stroke="#d9e4f0"/>
+<text x="827.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1000</text>
+<line x1="963.000" y1="194" x2="963.000" y2="377" stroke="#d9e4f0"/>
+<text x="963.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1200</text>
+<line x1="1031.000" y1="194" x2="1031.000" y2="377" stroke="#d9e4f0"/>
+<text x="1031.000" y="187" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1300</text>
+<rect x="147.00000" y="226" width="4.989840" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +0.0 μs  ·  7.338 μs</title></rect>
+<rect x="152.00480" y="226" width="18.246865" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +7.36 μs  ·  26.833625 μs</title></rect>
+<rect x="170.26688" y="226" width="2.269160" height="17" rx="0" fill="#275ec8"><title>aclnnContiguous_SliceAiCore_Slice  +34.216 μs  ·  3.337 μs</title></rect>
+<rect x="172.55100" y="226" width="2.945080" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +37.575 μs  ·  4.331 μs</title></rect>
+<rect x="175.51104" y="226" width="2.658035" height="17" rx="0" fill="#275ec8"><title>aclnnContiguous_SliceAiCore_Slice  +41.928 μs  ·  3.908875 μs</title></rect>
+<rect x="178.18412" y="226" width="3.523760" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +45.859 μs  ·  5.182 μs</title></rect>
+<rect x="183.74244" y="200" width="123.875600" height="17" rx="0" fill="#dce7fb"><title>vllm::npu_rotary_embedding  +54.033 μs  ·  182.17 μs</title></rect>
+<text x="245.680" y="214" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">RoPE</text>
+<rect x="207.33164" y="226" width="2.875720" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +88.723 μs  ·  4.229 μs</title></rect>
+<rect x="238.94892" y="226" width="0.467840" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +135.219 μs  ·  0.688 μs</title></rect>
+<rect x="297.26504" y="226" width="7.062395" height="17" rx="0" fill="#275ec8"><title>_triton_rope  +220.978 μs  ·  10.385875 μs</title></rect>
+<rect x="343.93684" y="200" width="208.080000" height="17" rx="0" fill="#dce7fb"><title>vllm::unified_attention_with_output  +289.613 μs  ·  306.0 μs</title></rect>
+<text x="447.977" y="214" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">Attention</text>
+<rect x="390.61476" y="226" width="1.865920" height="17" rx="0" fill="#275ec8"><title>aclnnInplaceCopy_SliceAiCore_Slice  +358.257 μs  ·  2.744 μs</title></rect>
+<rect x="413.87348" y="226" width="4.240395" height="17" rx="0" fill="#275ec8"><title>aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache  +392.461 μs  ·  6.235875 μs</title></rect>
+<rect x="440.39008" y="226" width="1.874760" height="17" rx="0" fill="#275ec8"><title>aclnnInplaceCopy_SliceAiCore_Slice  +431.456 μs  ·  2.757 μs</title></rect>
+<rect x="527.90744" y="226" width="15.175390" height="17" rx="0" fill="#7242bb"><title>FusedInferAttentionScore  +560.158 μs  ·  22.31675 μs</title></rect>
+<rect x="543.09796" y="226" width="3.125960" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +582.497 μs  ·  4.597 μs</title></rect>
+<rect x="551.06076" y="226" width="2.240600" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +594.207 μs  ·  3.295 μs</title></rect>
+<rect x="594.55832" y="226" width="14.337035" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +658.174 μs  ·  21.083875 μs</title></rect>
+<rect x="598.94364" y="200" width="79.315200" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +664.623 μs  ·  116.64 μs</title></rect>
+<text x="638.601" y="214" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="617.02620" y="226" width="2.775080" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +691.215 μs  ·  4.081 μs</title></rect>
+<rect x="640.42704" y="226" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +725.628 μs  ·  0.028 μs</title></rect>
+<rect x="644.07728" y="278" width="0.018360" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +730.996 μs  ·  0.027 μs</title></rect>
+<rect x="706.33264" y="356" width="85.927520" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_1_1  +822.548 μs  ·  126.364 μs</title></rect>
+<rect x="706.33264" y="278" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +822.548 μs  ·  0.028 μs</title></rect>
+<rect x="715.59560" y="252" width="21.402065" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +836.17 μs  ·  31.473625 μs</title></rect>
+<rect x="718.86572" y="278" width="73.394355" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +840.979 μs  ·  107.932875 μs</title></rect>
+<rect x="732.26580" y="304" width="0.325720" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +860.685 μs  ·  0.479 μs</title></rect>
+<rect x="732.60580" y="304" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +861.185 μs  ·  0.028 μs</title></rect>
+<rect x="732.63912" y="304" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +861.234 μs  ·  0.028 μs</title></rect>
+<rect x="732.67312" y="304" width="1.125315" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +861.284 μs  ·  1.654875 μs</title></rect>
+<rect x="733.38440" y="330" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +862.33 μs  ·  0.028 μs</title></rect>
+<rect x="733.41840" y="330" width="1.474240" height="17" rx="0" fill="#0d889c"><title>UBDMA  +862.38 μs  ·  2.168 μs</title></rect>
+<rect x="733.81280" y="304" width="54.070285" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +862.96 μs  ·  79.515125 μs</title></rect>
+<rect x="734.77840" y="226" width="57.958525" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +864.38 μs  ·  85.233125 μs</title></rect>
+<rect x="734.90692" y="330" width="20.676590" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +864.569 μs  ·  30.40675 μs</title></rect>
+<rect x="755.71424" y="330" width="30.163185" height="17" rx="0" fill="#0d889c"><title>UBDMA  +895.168 μs  ·  44.357625 μs</title></rect>
+<rect x="785.89196" y="330" width="1.511555" height="17" rx="0" fill="#0d889c"><title>UBDMA  +939.547 μs  ·  2.222875 μs</title></rect>
+<rect x="787.41788" y="330" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +941.791 μs  ·  0.028 μs</title></rect>
+<rect x="787.45120" y="330" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +941.84 μs  ·  0.028 μs</title></rect>
+<rect x="788.01084" y="304" width="1.880200" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +942.663 μs  ·  2.765 μs</title></rect>
+<rect x="789.90600" y="304" width="1.550400" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +945.45 μs  ·  2.28 μs</title></rect>
+<rect x="791.47136" y="304" width="0.327760" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +947.752 μs  ·  0.482 μs</title></rect>
+<rect x="791.81340" y="304" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +948.255 μs  ·  0.028 μs</title></rect>
+<rect x="792.35876" y="278" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +949.057 μs  ·  0.028 μs</title></rect>
+<rect x="792.39208" y="278" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +949.106 μs  ·  0.028 μs</title></rect>
+<rect x="792.83340" y="226" width="5.740475" height="17" rx="0" fill="#275ec8"><title>AddRmsNormBias  +949.755 μs  ·  8.441875 μs</title></rect>
+<rect x="798.58892" y="226" width="63.012880" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +958.219 μs  ·  92.666 μs</title></rect>
+<rect x="845.53204" y="200" width="67.809600" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +1027.253 μs  ·  99.72 μs</title></rect>
+<text x="879.437" y="214" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="861.61676" y="226" width="5.879195" height="17" rx="0" fill="#275ec8"><title>SwiGlu  +1050.907 μs  ·  8.645875 μs</title></rect>
+<rect x="867.51100" y="226" width="37.808255" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +1059.575 μs  ·  55.600375 μs</title></rect>
+<rect x="887.28948" y="278" width="21.162705" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1088.661 μs  ·  31.121625 μs</title></rect>
+<rect x="905.33396" y="226" width="2.647240" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +1115.197 μs  ·  3.893 μs</title></rect>
+<rect x="907.99548" y="226" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1119.111 μs  ·  0.028 μs</title></rect>
+<rect x="941.22708" y="356" width="68.014960" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_2_1  +1167.981 μs  ·  100.022 μs</title></rect>
+<rect x="941.22708" y="278" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +1167.981 μs  ·  0.028 μs</title></rect>
+<rect x="949.11100" y="252" width="18.562385" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +1179.575 μs  ·  27.297625 μs</title></rect>
+<rect x="952.30292" y="278" width="56.938525" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +1184.269 μs  ·  83.733125 μs</title></rect>
+<rect x="963.39508" y="304" width="0.330480" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1200.581 μs  ·  0.486 μs</title></rect>
+<rect x="963.73984" y="304" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1201.088 μs  ·  0.028 μs</title></rect>
+<rect x="963.77316" y="304" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1201.137 μs  ·  0.028 μs</title></rect>
+<rect x="963.80716" y="304" width="1.037680" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1201.187 μs  ·  1.526 μs</title></rect>
+<rect x="964.56400" y="330" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1202.3 μs  ·  0.028 μs</title></rect>
+<rect x="964.59800" y="330" width="1.506795" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1202.35 μs  ·  2.215875 μs</title></rect>
+<rect x="964.85912" y="304" width="40.150090" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1202.734 μs  ·  59.04425 μs</title></rect>
+<rect x="966.00560" y="226" width="43.741935" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1204.42 μs  ·  64.326375 μs</title></rect>
+<rect x="966.11916" y="330" width="6.754355" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1204.587 μs  ·  9.932875 μs</title></rect>
+<rect x="972.94228" y="330" width="30.097905" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1214.621 μs  ·  44.261625 μs</title></rect>
+<rect x="1003.05540" y="330" width="1.512915" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1258.905 μs  ·  2.224875 μs</title></rect>
+<rect x="1004.58268" y="330" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1261.151 μs  ·  0.028 μs</title></rect>
+<rect x="1004.61600" y="330" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1261.2 μs  ·  0.028 μs</title></rect>
+<rect x="1005.08180" y="304" width="1.825800" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1261.885 μs  ·  2.685 μs</title></rect>
+<rect x="1006.92256" y="304" width="1.513000" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1264.592 μs  ·  2.225 μs</title></rect>
+<rect x="1008.45052" y="304" width="0.328440" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1266.839 μs  ·  0.483 μs</title></rect>
+<rect x="1008.79324" y="304" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1267.343 μs  ·  0.028 μs</title></rect>
+<rect x="1009.32636" y="278" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1268.127 μs  ·  0.028 μs</title></rect>
+<rect x="1009.35968" y="278" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1268.176 μs  ·  0.028 μs</title></rect>
+<line x1="514.032" y1="217" x2="527.907" y2="225" stroke="#526d98" marker-end="url(#arrow)" stroke-width="1.6"/>
+<text x="560.907" y="240" fill="#7242bb" xml:space="preserve" font-size="15" font-weight="650" text-anchor="start">FIA</text>
+<line x1="1009.831" y1="225" x2="1009.831" y2="245" stroke="#192f4d"/>
+<rect x="18.00000" y="409" width="1044.000000" height="268" rx="12" fill="white"></rect>
+<rect x="18.00000" y="422" width="5.000000" height="25" rx="2" fill="#275ec8"></rect>
+<text x="35.000" y="440" fill="#275ec8" xml:space="preserve" font-size="20" font-weight="650" text-anchor="start">未命中  ·  257 行     rank 1</text>
+<text x="1035.000" y="439" fill="#465d79" xml:space="preserve" font-size="17" font-weight="550" text-anchor="end">FIA  21.680 μs       输出归约  100.103 μs       down 归约  91.173 μs</text>
+<text x="35.000" y="495" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">Host 选段</text>
+<rect x="147.00000" y="480" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="521" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 61</text>
+<rect x="147.00000" y="506" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="547" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 27</text>
+<rect x="147.00000" y="532" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="573" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 55</text>
+<rect x="147.00000" y="558" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="599" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 39</text>
+<rect x="147.00000" y="584" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="625" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 40</text>
+<rect x="147.00000" y="610" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="651" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">TP 汇总</text>
+<rect x="147.00000" y="636" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="start">本地 μs</text>
+<line x1="147.000" y1="474" x2="147.000" y2="657" stroke="#d9e4f0"/>
+<text x="147.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">0</text>
+<line x1="283.000" y1="474" x2="283.000" y2="657" stroke="#d9e4f0"/>
+<text x="283.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">200</text>
+<line x1="419.000" y1="474" x2="419.000" y2="657" stroke="#d9e4f0"/>
+<text x="419.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">400</text>
+<line x1="555.000" y1="474" x2="555.000" y2="657" stroke="#d9e4f0"/>
+<text x="555.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">600</text>
+<line x1="691.000" y1="474" x2="691.000" y2="657" stroke="#d9e4f0"/>
+<text x="691.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">800</text>
+<line x1="827.000" y1="474" x2="827.000" y2="657" stroke="#d9e4f0"/>
+<text x="827.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1000</text>
+<line x1="963.000" y1="474" x2="963.000" y2="657" stroke="#d9e4f0"/>
+<text x="963.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1200</text>
+<line x1="1031.000" y1="474" x2="1031.000" y2="657" stroke="#d9e4f0"/>
+<text x="1031.000" y="467" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1300</text>
+<rect x="147.00000" y="506" width="4.948360" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +0.0 μs  ·  7.277 μs</title></rect>
+<rect x="151.96332" y="506" width="18.105680" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +7.299 μs  ·  26.626 μs</title></rect>
+<rect x="170.08396" y="506" width="2.078080" height="17" rx="0" fill="#275ec8"><title>aclnnContiguous_SliceAiCore_Slice  +33.947 μs  ·  3.056 μs</title></rect>
+<rect x="172.17700" y="506" width="2.930120" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +37.025 μs  ·  4.309 μs</title></rect>
+<rect x="175.12208" y="506" width="2.899520" height="17" rx="0" fill="#275ec8"><title>aclnnContiguous_SliceAiCore_Slice  +41.356 μs  ·  4.264 μs</title></rect>
+<rect x="177.96448" y="480" width="126.350800" height="17" rx="0" fill="#dce7fb"><title>vllm::npu_rotary_embedding  +45.536 μs  ·  185.81 μs</title></rect>
+<text x="241.140" y="494" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">RoPE</text>
+<rect x="178.03656" y="506" width="3.310240" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +45.642 μs  ·  4.868 μs</title></rect>
+<rect x="208.65900" y="506" width="3.125960" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +90.675 μs  ·  4.597 μs</title></rect>
+<rect x="240.28648" y="506" width="0.471240" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +137.186 μs  ·  0.693 μs</title></rect>
+<rect x="297.48264" y="506" width="7.232480" height="17" rx="0" fill="#275ec8"><title>_triton_rope  +221.298 μs  ·  10.636 μs</title></rect>
+<rect x="339.89288" y="480" width="207.624400" height="17" rx="0" fill="#dce7fb"><title>vllm::unified_attention_with_output  +283.666 μs  ·  305.33 μs</title></rect>
+<text x="443.705" y="494" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">Attention</text>
+<rect x="391.97544" y="506" width="1.830560" height="17" rx="0" fill="#275ec8"><title>aclnnInplaceCopy_SliceAiCore_Slice  +360.258 μs  ·  2.692 μs</title></rect>
+<rect x="415.41096" y="506" width="4.693360" height="17" rx="0" fill="#275ec8"><title>aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache  +394.722 μs  ·  6.902 μs</title></rect>
+<rect x="441.52364" y="506" width="1.785000" height="17" rx="0" fill="#275ec8"><title>aclnnInplaceCopy_SliceAiCore_Slice  +433.123 μs  ·  2.625 μs</title></rect>
+<rect x="532.00104" y="506" width="14.742400" height="17" rx="0" fill="#7242bb"><title>FusedInferAttentionScore  +566.178 μs  ·  21.68 μs</title></rect>
+<rect x="547.73964" y="506" width="3.108280" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +589.323 μs  ·  4.571 μs</title></rect>
+<rect x="552.73356" y="506" width="2.231760" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +596.667 μs  ·  3.282 μs</title></rect>
+<rect x="590.28044" y="506" width="14.513240" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +651.883 μs  ·  21.343 μs</title></rect>
+<rect x="591.70368" y="480" width="87.033200" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +653.976 μs  ·  127.99 μs</title></rect>
+<text x="635.220" y="494" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="611.69296" y="506" width="2.656760" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +683.372 μs  ·  3.907 μs</title></rect>
+<rect x="638.42376" y="506" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +722.682 μs  ·  0.028 μs</title></rect>
+<rect x="643.09808" y="558" width="0.018360" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +729.556 μs  ·  0.027 μs</title></rect>
+<rect x="724.17584" y="636" width="68.070040" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_1_1  +848.788 μs  ·  100.103 μs</title></rect>
+<rect x="724.17584" y="558" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +848.788 μs  ·  0.028 μs</title></rect>
+<rect x="735.90176" y="532" width="22.091160" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +866.032 μs  ·  32.487 μs</title></rect>
+<rect x="740.53868" y="558" width="51.707200" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +872.851 μs  ·  76.04 μs</title></rect>
+<rect x="753.24040" y="584" width="0.280160" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +891.53 μs  ·  0.412 μs</title></rect>
+<rect x="753.53484" y="584" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +891.963 μs  ·  0.028 μs</title></rect>
+<rect x="753.56816" y="584" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +892.012 μs  ·  0.028 μs</title></rect>
+<rect x="753.60216" y="584" width="1.079840" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +892.062 μs  ·  1.588 μs</title></rect>
+<rect x="754.37736" y="610" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +893.202 μs  ·  0.028 μs</title></rect>
+<rect x="754.41136" y="610" width="1.453840" height="17" rx="0" fill="#0d889c"><title>UBDMA  +893.252 μs  ·  2.138 μs</title></rect>
+<rect x="754.69628" y="584" width="33.290080" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +893.671 μs  ·  48.956 μs</title></rect>
+<rect x="755.87948" y="610" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +895.411 μs  ·  0.028 μs</title></rect>
+<rect x="755.91348" y="610" width="30.102920" height="17" rx="0" fill="#0d889c"><title>UBDMA  +895.461 μs  ·  44.269 μs</title></rect>
+<rect x="762.35852" y="506" width="30.373560" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +904.939 μs  ·  44.667 μs</title></rect>
+<rect x="786.03136" y="610" width="1.501440" height="17" rx="0" fill="#0d889c"><title>UBDMA  +939.752 μs  ·  2.208 μs</title></rect>
+<rect x="787.54708" y="610" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +941.981 μs  ·  0.028 μs</title></rect>
+<rect x="787.58040" y="610" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +942.03 μs  ·  0.028 μs</title></rect>
+<rect x="788.09380" y="584" width="1.880880" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +942.785 μs  ·  2.766 μs</title></rect>
+<rect x="789.98964" y="584" width="1.528640" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +945.573 μs  ·  2.248 μs</title></rect>
+<rect x="791.53324" y="584" width="0.295800" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +947.843 μs  ·  0.435 μs</title></rect>
+<rect x="791.84332" y="584" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +948.299 μs  ·  0.028 μs</title></rect>
+<rect x="792.33904" y="558" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +949.028 μs  ·  0.028 μs</title></rect>
+<rect x="792.37236" y="558" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +949.077 μs  ·  0.028 μs</title></rect>
+<rect x="792.82252" y="506" width="5.672560" height="17" rx="0" fill="#275ec8"><title>AddRmsNormBias  +949.739 μs  ·  8.342 μs</title></rect>
+<rect x="798.51004" y="506" width="63.114880" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +958.103 μs  ·  92.816 μs</title></rect>
+<rect x="848.53968" y="480" width="75.289600" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +1031.676 μs  ·  110.72 μs</title></rect>
+<text x="886.184" y="494" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="861.63988" y="506" width="5.835760" height="17" rx="0" fill="#275ec8"><title>SwiGlu  +1050.941 μs  ·  8.582 μs</title></rect>
+<rect x="867.49060" y="506" width="37.778080" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +1059.545 μs  ·  55.556 μs</title></rect>
+<rect x="893.00488" y="558" width="15.296600" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1097.066 μs  ·  22.495 μs</title></rect>
+<rect x="905.28364" y="506" width="2.585360" height="17" rx="0" fill="#0d889c"><title>aclnnInplaceCopy_TensorMoveAiCore_TensorMove  +1115.123 μs  ·  3.802 μs</title></rect>
+<rect x="907.88328" y="506" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1118.946 μs  ·  0.028 μs</title></rect>
+<rect x="947.72720" y="636" width="61.997640" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_2_1  +1177.54 μs  ·  91.173 μs</title></rect>
+<rect x="947.72720" y="558" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +1177.54 μs  ·  0.028 μs</title></rect>
+<rect x="956.45024" y="532" width="18.425280" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +1190.368 μs  ·  27.096 μs</title></rect>
+<rect x="960.74988" y="558" width="48.974960" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +1196.691 μs  ·  72.022 μs</title></rect>
+<rect x="970.61804" y="584" width="0.274040" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1211.203 μs  ·  0.403 μs</title></rect>
+<rect x="970.90636" y="584" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1211.627 μs  ·  0.028 μs</title></rect>
+<rect x="970.93968" y="584" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1211.676 μs  ·  0.028 μs</title></rect>
+<rect x="970.97368" y="584" width="1.110440" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1211.726 μs  ·  1.633 μs</title></rect>
+<rect x="971.66524" y="610" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1212.743 μs  ·  0.028 μs</title></rect>
+<rect x="971.69924" y="610" width="1.506200" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1212.793 μs  ·  2.215 μs</title></rect>
+<rect x="972.09840" y="584" width="33.249280" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1213.38 μs  ·  48.896 μs</title></rect>
+<rect x="973.21972" y="610" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1215.029 μs  ·  0.028 μs</title></rect>
+<rect x="973.25372" y="610" width="30.127400" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1215.079 μs  ·  44.305 μs</title></rect>
+<rect x="978.93240" y="506" width="31.292920" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1223.43 μs  ·  46.019 μs</title></rect>
+<rect x="1003.39608" y="610" width="1.505520" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1259.406 μs  ·  2.214 μs</title></rect>
+<rect x="1004.91588" y="610" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1261.641 μs  ·  0.028 μs</title></rect>
+<rect x="1004.94920" y="610" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1261.69 μs  ·  0.028 μs</title></rect>
+<rect x="1005.42520" y="584" width="1.891080" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1262.39 μs  ·  2.781 μs</title></rect>
+<rect x="1007.33124" y="584" width="1.525240" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1265.193 μs  ·  2.243 μs</title></rect>
+<rect x="1008.87144" y="584" width="0.427040" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1267.458 μs  ·  0.628 μs</title></rect>
+<rect x="1009.31276" y="584" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1268.107 μs  ·  0.028 μs</title></rect>
+<rect x="1009.81868" y="558" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1268.851 μs  ·  0.028 μs</title></rect>
+<rect x="1009.85200" y="558" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1268.9 μs  ·  0.028 μs</title></rect>
+<line x1="512.545" y1="497" x2="532.001" y2="505" stroke="#526d98" marker-end="url(#arrow)" stroke-width="1.6"/>
+<text x="565.001" y="520" fill="#7242bb" xml:space="preserve" font-size="15" font-weight="650" text-anchor="start">FIA</text>
+<line x1="1010.311" y1="505" x2="1010.311" y2="525" stroke="#192f4d"/>
+<rect x="18.00000" y="689" width="1044.000000" height="268" rx="12" fill="white"></rect>
+<rect x="18.00000" y="702" width="5.000000" height="25" rx="2" fill="#008369"></rect>
+<text x="35.000" y="720" fill="#008369" xml:space="preserve" font-size="20" font-weight="650" text-anchor="start">命中 256  ·  1 行     rank 0</text>
+<text x="1035.000" y="719" fill="#465d79" xml:space="preserve" font-size="17" font-weight="550" text-anchor="end">FIA  16.489 μs       输出归约  61.107 μs       down 归约  50.918 μs</text>
+<text x="35.000" y="775" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">Host 选段</text>
+<rect x="147.00000" y="760" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="801" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 61</text>
+<rect x="147.00000" y="786" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="827" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 27</text>
+<rect x="147.00000" y="812" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="853" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 55</text>
+<rect x="147.00000" y="838" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="879" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 39</text>
+<rect x="147.00000" y="864" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="905" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 40</text>
+<rect x="147.00000" y="890" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="931" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">TP 汇总</text>
+<rect x="147.00000" y="916" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="start">本地 μs</text>
+<line x1="147.000" y1="754" x2="147.000" y2="937" stroke="#d9e4f0"/>
+<text x="147.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">0</text>
+<line x1="283.000" y1="754" x2="283.000" y2="937" stroke="#d9e4f0"/>
+<text x="283.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">200</text>
+<line x1="419.000" y1="754" x2="419.000" y2="937" stroke="#d9e4f0"/>
+<text x="419.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">400</text>
+<line x1="555.000" y1="754" x2="555.000" y2="937" stroke="#d9e4f0"/>
+<text x="555.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">600</text>
+<line x1="691.000" y1="754" x2="691.000" y2="937" stroke="#d9e4f0"/>
+<text x="691.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">800</text>
+<line x1="827.000" y1="754" x2="827.000" y2="937" stroke="#d9e4f0"/>
+<text x="827.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1000</text>
+<line x1="963.000" y1="754" x2="963.000" y2="937" stroke="#d9e4f0"/>
+<text x="963.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1200</text>
+<line x1="1031.000" y1="754" x2="1031.000" y2="937" stroke="#d9e4f0"/>
+<text x="1031.000" y="747" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1300</text>
+<rect x="147.00000" y="786" width="2.643075" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +0.0 μs  ·  3.886875 μs</title></rect>
+<rect x="149.65812" y="786" width="8.900435" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +3.909 μs  ·  13.088875 μs</title></rect>
+<rect x="158.57360" y="786" width="3.089240" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +17.02 μs  ·  4.543 μs</title></rect>
+<rect x="161.67780" y="786" width="2.000475" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +21.585 μs  ·  2.941875 μs</title></rect>
+<rect x="165.59052" y="760" width="132.878800" height="17" rx="0" fill="#dce7fb"><title>vllm::npu_rotary_embedding  +27.339 μs  ·  195.41 μs</title></rect>
+<text x="232.030" y="774" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">RoPE</text>
+<rect x="205.58948" y="786" width="0.361760" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +86.161 μs  ·  0.532 μs</title></rect>
+<rect x="217.42692" y="786" width="0.328440" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +103.569 μs  ·  0.483 μs</title></rect>
+<rect x="286.59652" y="786" width="2.898755" height="17" rx="0" fill="#275ec8"><title>_triton_rope  +205.289 μs  ·  4.262875 μs</title></rect>
+<rect x="332.21092" y="760" width="203.605600" height="17" rx="0" fill="#dce7fb"><title>vllm::unified_attention_with_output  +272.369 μs  ·  299.42 μs</title></rect>
+<text x="434.014" y="774" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">Attention</text>
+<rect x="384.28668" y="786" width="1.989680" height="17" rx="0" fill="#275ec8"><title>aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache  +348.951 μs  ·  2.926 μs</title></rect>
+<rect x="490.21300" y="786" width="11.212435" height="17" rx="0" fill="#7242bb"><title>FusedInferAttentionScore  +504.725 μs  ·  16.488875 μs</title></rect>
+<rect x="518.47924" y="786" width="0.435795" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +546.293 μs  ·  0.640875 μs</title></rect>
+<rect x="578.43824" y="786" width="6.888995" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +634.468 μs  ·  10.130875 μs</title></rect>
+<rect x="583.34172" y="760" width="95.098000" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +641.679 μs  ·  139.85 μs</title></rect>
+<text x="630.891" y="774" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="612.67556" y="786" width="0.370600" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +684.817 μs  ·  0.545 μs</title></rect>
+<rect x="636.88424" y="786" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +720.418 μs  ·  0.028 μs</title></rect>
+<rect x="640.87720" y="838" width="0.018360" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +726.29 μs  ·  0.027 μs</title></rect>
+<rect x="707.22276" y="916" width="41.552760" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_1_1  +823.857 μs  ·  61.107 μs</title></rect>
+<rect x="707.22276" y="838" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +823.857 μs  ·  0.028 μs</title></rect>
+<rect x="715.79008" y="812" width="34.737460" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +836.456 μs  ·  51.0845 μs</title></rect>
+<rect x="719.10372" y="838" width="29.672140" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +841.329 μs  ·  43.6355 μs</title></rect>
+<rect x="734.61792" y="786" width="14.659270" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +864.144 μs  ·  21.55775 μs</title></rect>
+<rect x="737.74864" y="864" width="0.333880" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +868.748 μs  ·  0.491 μs</title></rect>
+<rect x="738.09680" y="864" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +869.26 μs  ·  0.028 μs</title></rect>
+<rect x="738.13012" y="864" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +869.309 μs  ·  0.028 μs</title></rect>
+<rect x="738.16412" y="864" width="0.398480" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +869.359 μs  ·  0.586 μs</title></rect>
+<rect x="738.57688" y="864" width="5.669075" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +869.966 μs  ·  8.336875 μs</title></rect>
+<rect x="738.83052" y="890" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +870.339 μs  ·  0.028 μs</title></rect>
+<rect x="738.98488" y="890" width="1.470160" height="17" rx="0" fill="#0d889c"><title>UBDMA  +870.566 μs  ·  2.162 μs</title></rect>
+<rect x="740.46932" y="890" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +872.749 μs  ·  0.028 μs</title></rect>
+<rect x="740.50332" y="890" width="1.821040" height="17" rx="0" fill="#0d889c"><title>UBDMA  +872.799 μs  ·  2.678 μs</title></rect>
+<rect x="742.33932" y="890" width="1.462595" height="17" rx="0" fill="#0d889c"><title>UBDMA  +875.499 μs  ·  2.150875 μs</title></rect>
+<rect x="743.81628" y="890" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +877.671 μs  ·  0.028 μs</title></rect>
+<rect x="743.84960" y="890" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +877.72 μs  ·  0.028 μs</title></rect>
+<rect x="744.31132" y="864" width="0.350200" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +878.399 μs  ·  0.515 μs</title></rect>
+<rect x="744.67648" y="864" width="0.421600" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +878.936 μs  ·  0.62 μs</title></rect>
+<rect x="745.11304" y="864" width="0.334560" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +879.578 μs  ·  0.492 μs</title></rect>
+<rect x="748.38112" y="864" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +884.384 μs  ·  0.028 μs</title></rect>
+<rect x="748.85984" y="838" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +885.088 μs  ·  0.028 μs</title></rect>
+<rect x="748.89316" y="838" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +885.137 μs  ·  0.028 μs</title></rect>
+<rect x="749.29164" y="786" width="3.269355" height="17" rx="0" fill="#275ec8"><title>AddRmsNormBias  +885.723 μs  ·  4.807875 μs</title></rect>
+<rect x="775.41656" y="786" width="28.782105" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +924.142 μs  ·  42.326625 μs</title></rect>
+<rect x="804.21320" y="786" width="2.025635" height="17" rx="0" fill="#275ec8"><title>SwiGlu  +966.49 μs  ·  2.978875 μs</title></rect>
+<rect x="825.91948" y="786" width="17.674390" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +998.411 μs  ·  25.99175 μs</title></rect>
+<rect x="829.11412" y="760" width="77.819200" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +1003.109 μs  ·  114.44 μs</title></rect>
+<text x="868.024" y="774" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="861.47600" y="786" width="0.332520" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +1050.7 μs  ·  0.489 μs</title></rect>
+<rect x="877.38256" y="786" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1074.092 μs  ·  0.028 μs</title></rect>
+<rect x="880.87708" y="838" width="0.018360" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1079.231 μs  ·  0.027 μs</title></rect>
+<rect x="933.05620" y="916" width="34.624240" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_2_1  +1155.965 μs  ·  50.918 μs</title></rect>
+<rect x="933.05620" y="838" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +1155.965 μs  ·  0.028 μs</title></rect>
+<rect x="940.50152" y="812" width="29.026820" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +1166.914 μs  ·  42.6865 μs</title></rect>
+<rect x="943.40308" y="838" width="24.277020" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +1171.181 μs  ·  35.7015 μs</title></rect>
+<rect x="957.69192" y="864" width="0.328440" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1192.194 μs  ·  0.483 μs</title></rect>
+<rect x="957.88232" y="786" width="10.207310" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1192.474 μs  ·  15.01075 μs</title></rect>
+<rect x="958.03464" y="864" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1192.698 μs  ·  0.028 μs</title></rect>
+<rect x="958.06796" y="864" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1192.747 μs  ·  0.028 μs</title></rect>
+<rect x="958.10196" y="864" width="0.346120" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1192.797 μs  ·  0.509 μs</title></rect>
+<rect x="958.46236" y="864" width="5.657515" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1193.327 μs  ·  8.319875 μs</title></rect>
+<rect x="958.62420" y="890" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1193.565 μs  ·  0.028 μs</title></rect>
+<rect x="958.71124" y="890" width="1.492515" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1193.693 μs  ·  2.194875 μs</title></rect>
+<rect x="960.21812" y="890" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1195.909 μs  ·  0.028 μs</title></rect>
+<rect x="960.25212" y="890" width="1.883600" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1195.959 μs  ·  2.77 μs</title></rect>
+<rect x="962.15068" y="890" width="1.510280" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1198.751 μs  ·  2.221 μs</title></rect>
+<rect x="963.67524" y="890" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1200.993 μs  ·  0.028 μs</title></rect>
+<rect x="963.70856" y="890" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1201.042 μs  ·  0.028 μs</title></rect>
+<rect x="964.24032" y="864" width="0.399840" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1201.824 μs  ·  0.588 μs</title></rect>
+<rect x="964.65512" y="864" width="0.347480" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1202.434 μs  ·  0.511 μs</title></rect>
+<rect x="965.01756" y="864" width="0.335920" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1202.967 μs  ·  0.494 μs</title></rect>
+<rect x="967.27924" y="864" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1206.293 μs  ·  0.028 μs</title></rect>
+<rect x="967.69472" y="838" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1206.904 μs  ·  0.028 μs</title></rect>
+<rect x="967.91708" y="838" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1207.231 μs  ·  0.028 μs</title></rect>
+<line x1="477.840" y1="777" x2="490.213" y2="785" stroke="#526d98" marker-end="url(#arrow)" stroke-width="1.6"/>
+<text x="523.213" y="800" fill="#7242bb" xml:space="preserve" font-size="15" font-weight="650" text-anchor="start">FIA</text>
+<line x1="968.175" y1="785" x2="968.175" y2="805" stroke="#192f4d"/>
+<rect x="18.00000" y="969" width="1044.000000" height="268" rx="12" fill="white"></rect>
+<rect x="18.00000" y="982" width="5.000000" height="25" rx="2" fill="#008369"></rect>
+<text x="35.000" y="1000" fill="#008369" xml:space="preserve" font-size="20" font-weight="650" text-anchor="start">命中 256  ·  1 行     rank 1</text>
+<text x="1035.000" y="999" fill="#465d79" xml:space="preserve" font-size="17" font-weight="550" text-anchor="end">FIA  16.478 μs       输出归约  63.722 μs       down 归约  52.886 μs</text>
+<text x="35.000" y="1055" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">Host 选段</text>
+<rect x="147.00000" y="1040" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="1081" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 61</text>
+<rect x="147.00000" y="1066" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="1107" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 27</text>
+<rect x="147.00000" y="1092" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="1133" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 55</text>
+<rect x="147.00000" y="1118" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="1159" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 39</text>
+<rect x="147.00000" y="1144" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="1185" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">流 40</text>
+<rect x="147.00000" y="1170" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="1211" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">TP 汇总</text>
+<rect x="147.00000" y="1196" width="884.000000" height="17" rx="0" fill="#f1f5fa"></rect>
+<text x="35.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="start">本地 μs</text>
+<line x1="147.000" y1="1034" x2="147.000" y2="1217" stroke="#d9e4f0"/>
+<text x="147.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">0</text>
+<line x1="283.000" y1="1034" x2="283.000" y2="1217" stroke="#d9e4f0"/>
+<text x="283.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">200</text>
+<line x1="419.000" y1="1034" x2="419.000" y2="1217" stroke="#d9e4f0"/>
+<text x="419.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">400</text>
+<line x1="555.000" y1="1034" x2="555.000" y2="1217" stroke="#d9e4f0"/>
+<text x="555.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">600</text>
+<line x1="691.000" y1="1034" x2="691.000" y2="1217" stroke="#d9e4f0"/>
+<text x="691.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">800</text>
+<line x1="827.000" y1="1034" x2="827.000" y2="1217" stroke="#d9e4f0"/>
+<text x="827.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1000</text>
+<line x1="963.000" y1="1034" x2="963.000" y2="1217" stroke="#d9e4f0"/>
+<text x="963.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1200</text>
+<line x1="1031.000" y1="1034" x2="1031.000" y2="1217" stroke="#d9e4f0"/>
+<text x="1031.000" y="1027" fill="#465d79" xml:space="preserve" font-size="16" font-weight="400" text-anchor="middle">1300</text>
+<rect x="147.00000" y="1066" width="2.681920" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +0.0 μs  ·  3.944 μs</title></rect>
+<rect x="149.69688" y="1066" width="8.885560" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +3.966 μs  ·  13.067 μs</title></rect>
+<rect x="157.50532" y="1040" width="135.462800" height="17" rx="0" fill="#dce7fb"><title>vllm::npu_rotary_embedding  +15.449 μs  ·  199.21 μs</title></rect>
+<text x="225.237" y="1054" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">RoPE</text>
+<rect x="158.59740" y="1066" width="2.853960" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +17.055 μs  ·  4.197 μs</title></rect>
+<rect x="161.46632" y="1066" width="2.014840" height="17" rx="0" fill="#275ec8"><title>RmsNorm  +21.274 μs  ·  2.963 μs</title></rect>
+<rect x="200.95392" y="1066" width="0.361080" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +79.344 μs  ·  0.531 μs</title></rect>
+<rect x="213.33604" y="1066" width="0.328440" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +97.553 μs  ·  0.483 μs</title></rect>
+<rect x="282.68312" y="1066" width="2.945760" height="17" rx="0" fill="#275ec8"><title>_triton_rope  +199.534 μs  ·  4.332 μs</title></rect>
+<rect x="323.33692" y="1040" width="205.217200" height="17" rx="0" fill="#dce7fb"><title>vllm::unified_attention_with_output  +259.319 μs  ·  301.79 μs</title></rect>
+<text x="425.946" y="1054" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">Attention</text>
+<rect x="379.18736" y="1066" width="2.154240" height="17" rx="0" fill="#275ec8"><title>aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache  +341.452 μs  ·  3.168 μs</title></rect>
+<rect x="485.87664" y="1066" width="11.205040" height="17" rx="0" fill="#7242bb"><title>FusedInferAttentionScore  +498.348 μs  ·  16.478 μs</title></rect>
+<rect x="514.50192" y="1066" width="0.437240" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +540.444 μs  ·  0.643 μs</title></rect>
+<rect x="575.47412" y="1066" width="6.806120" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +630.109 μs  ·  10.009 μs</title></rect>
+<rect x="576.73892" y="1040" width="94.309200" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +631.969 μs  ·  138.69 μs</title></rect>
+<text x="623.894" y="1054" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="612.24920" y="1066" width="0.371280" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +684.19 μs  ·  0.546 μs</title></rect>
+<rect x="633.69300" y="1066" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +715.725 μs  ·  0.028 μs</title></rect>
+<rect x="637.37996" y="1118" width="0.018360" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +721.147 μs  ·  0.027 μs</title></rect>
+<rect x="700.99600" y="1196" width="43.330960" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_1_1  +814.7 μs  ·  63.722 μs</title></rect>
+<rect x="700.99600" y="1118" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +814.7 μs  ·  0.028 μs</title></rect>
+<rect x="710.90156" y="1092" width="35.182520" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +829.267 μs  ·  51.739 μs</title></rect>
+<rect x="714.28048" y="1118" width="30.046480" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +834.236 μs  ·  44.186 μs</title></rect>
+<rect x="731.16760" y="1066" width="13.699280" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +859.07 μs  ·  20.146 μs</title></rect>
+<rect x="732.25016" y="1144" width="0.278120" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +860.662 μs  ·  0.409 μs</title></rect>
+<rect x="732.54256" y="1144" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +861.092 μs  ·  0.028 μs</title></rect>
+<rect x="732.57588" y="1144" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +861.141 μs  ·  0.028 μs</title></rect>
+<rect x="732.60988" y="1144" width="0.493680" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +861.191 μs  ·  0.726 μs</title></rect>
+<rect x="733.11784" y="1144" width="7.803680" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +861.938 μs  ·  11.476 μs</title></rect>
+<rect x="733.25180" y="1170" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +862.135 μs  ·  0.028 μs</title></rect>
+<rect x="733.32592" y="1170" width="1.465400" height="17" rx="0" fill="#0d889c"><title>UBDMA  +862.244 μs  ·  2.155 μs</title></rect>
+<rect x="734.80560" y="1170" width="2.017560" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +864.42 μs  ·  2.967 μs</title></rect>
+<rect x="736.90612" y="1170" width="1.968600" height="17" rx="0" fill="#0d889c"><title>UBDMA  +867.509 μs  ·  2.895 μs</title></rect>
+<rect x="738.88968" y="1170" width="1.464040" height="17" rx="0" fill="#0d889c"><title>UBDMA  +870.426 μs  ·  2.153 μs</title></rect>
+<rect x="740.36800" y="1170" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +872.6 μs  ·  0.028 μs</title></rect>
+<rect x="740.40132" y="1170" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +872.649 μs  ·  0.028 μs</title></rect>
+<rect x="740.99156" y="1144" width="0.349520" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +873.517 μs  ·  0.514 μs</title></rect>
+<rect x="741.35604" y="1144" width="0.429080" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +874.053 μs  ·  0.631 μs</title></rect>
+<rect x="741.80008" y="1144" width="0.280160" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +874.706 μs  ·  0.412 μs</title></rect>
+<rect x="743.90060" y="1144" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +877.795 μs  ·  0.028 μs</title></rect>
+<rect x="744.40720" y="1118" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +878.54 μs  ·  0.028 μs</title></rect>
+<rect x="744.44052" y="1118" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +878.589 μs  ·  0.028 μs</title></rect>
+<rect x="744.88184" y="1066" width="3.289840" height="17" rx="0" fill="#275ec8"><title>AddRmsNormBias  +879.238 μs  ·  4.838 μs</title></rect>
+<rect x="772.45652" y="1066" width="28.443720" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +919.789 μs  ·  41.829 μs</title></rect>
+<rect x="800.91520" y="1066" width="2.089640" height="17" rx="0" fill="#275ec8"><title>SwiGlu  +961.64 μs  ·  3.073 μs</title></rect>
+<rect x="820.92692" y="1040" width="78.716800" height="17" rx="0" fill="#dce7fb"><title>vllm::all_reduce  +991.069 μs  ·  115.76 μs</title></rect>
+<text x="860.285" y="1054" fill="#192f4d" xml:space="preserve" font-size="15" font-weight="500" text-anchor="middle">归约</text>
+<rect x="821.12276" y="1066" width="17.828240" height="17" rx="0" fill="#275ec8"><title>aclnnMatmul_MatMulV3Common_MatMulV3  +991.357 μs  ·  26.218 μs</title></rect>
+<rect x="855.53620" y="1066" width="0.329800" height="17" rx="0" fill="#0d889c"><title>MEMCPY_ASYNC  +1041.965 μs  ·  0.485 μs</title></rect>
+<rect x="874.12944" y="1066" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1069.308 μs  ·  0.028 μs</title></rect>
+<rect x="877.28464" y="1118" width="0.018360" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1073.948 μs  ·  0.027 μs</title></rect>
+<rect x="926.66896" y="1196" width="35.962480" height="17" rx="0" fill="#008369"><title>hcom_allReduce_AicpuKernel_503_2_1  +1146.572 μs  ·  52.886 μs</title></rect>
+<rect x="926.66896" y="1118" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY RECORD  +1146.572 μs  ·  0.028 μs</title></rect>
+<rect x="934.68072" y="1092" width="29.656160" height="17" rx="0" fill="#008369"><title>HcclLaunchAicpuKernel  +1158.354 μs  ·  43.612 μs</title></rect>
+<rect x="937.81008" y="1118" width="24.821360" height="17" rx="0" fill="#cf5c16"><title>NOTIFY WAIT  +1162.956 μs  ·  36.502 μs</title></rect>
+<rect x="951.48624" y="1066" width="11.568840" height="17" rx="0" fill="#cf5c16"><title>EVENT WAIT  +1183.068 μs  ·  17.013 μs</title></rect>
+<rect x="952.64700" y="1144" width="0.277440" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1184.775 μs  ·  0.408 μs</title></rect>
+<rect x="952.93872" y="1144" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1185.204 μs  ·  0.028 μs</title></rect>
+<rect x="952.97204" y="1144" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1185.253 μs  ·  0.028 μs</title></rect>
+<rect x="953.00604" y="1144" width="0.384200" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1185.303 μs  ·  0.565 μs</title></rect>
+<rect x="953.40452" y="1144" width="7.142720" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1185.889 μs  ·  10.504 μs</title></rect>
+<rect x="953.68740" y="1170" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1186.305 μs  ·  0.028 μs</title></rect>
+<rect x="953.81184" y="1170" width="1.531360" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1186.488 μs  ·  2.252 μs</title></rect>
+<rect x="955.35748" y="1170" width="1.243720" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1188.761 μs  ·  1.829 μs</title></rect>
+<rect x="956.71136" y="1170" width="1.868640" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1190.752 μs  ·  2.748 μs</title></rect>
+<rect x="958.59496" y="1170" width="1.497360" height="17" rx="0" fill="#0d889c"><title>UBDMA  +1193.522 μs  ·  2.202 μs</title></rect>
+<rect x="960.10660" y="1170" width="0.019040" height="17" rx="0" fill="#cf5c16"><title>NOTIFY_WAIT_SQE  +1195.745 μs  ·  0.028 μs</title></rect>
+<rect x="960.13992" y="1170" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1195.794 μs  ·  0.028 μs</title></rect>
+<rect x="960.67168" y="1144" width="0.348840" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1196.576 μs  ·  0.513 μs</title></rect>
+<rect x="961.03548" y="1144" width="0.346120" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1197.111 μs  ·  0.509 μs</title></rect>
+<rect x="961.39656" y="1144" width="0.274720" height="17" rx="0" fill="#0d889c"><title>SDMA_SQE  +1197.642 μs  ·  0.404 μs</title></rect>
+<rect x="962.20032" y="1144" width="0.019040" height="17" rx="0" fill="#768da8"><title>NOTIFY_RECORD_SQE  +1198.824 μs  ·  0.028 μs</title></rect>
+<rect x="962.64572" y="1118" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1199.479 μs  ·  0.028 μs</title></rect>
+<rect x="962.68720" y="1118" width="0.019040" height="17" rx="0" fill="#768da8"><title>EVENT RECORD  +1199.54 μs  ·  0.028 μs</title></rect>
+<line x1="470.469" y1="1057" x2="485.877" y2="1065" stroke="#526d98" marker-end="url(#arrow)" stroke-width="1.6"/>
+<text x="518.877" y="1080" fill="#7242bb" xml:space="preserve" font-size="15" font-weight="650" text-anchor="start">FIA</text>
+<line x1="963.139" y1="1065" x2="963.139" y2="1085" stroke="#192f4d"/>
+<text x="28.000" y="1271" fill="#192f4d" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">各面板从本 rank 的首个 RmsNorm 起算，流 61 的黑线标出下一次层首归一化。跨卡时钟未校准。</text>
+<text x="28.000" y="1299" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">箭头来自本地 torch_to_npu。TP 汇总与设备任务可能重叠，不能相加。短事件按比例保留，放大可查看。</text>
+<text x="28.000" y="1326" fill="#465d79" xml:space="preserve" font-size="17" font-weight="400" text-anchor="start">空白没有归因。WAIT 只表示记录到的同步任务。数据来自独立采样，各条件各一条请求。</text>
+</svg>

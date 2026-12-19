@@ -220,6 +220,18 @@ flash_attn_with_kvcache(query, K_cache, V_cache,
 <tr><td>设备一直在忙，上下文越长耗时越大</td><td>有效长度、KV 读取范围和实际 Attention 后端</td><td>先对齐工作量和执行模式，再判断主要受计算还是访存限制</td></tr>
 <tr><td>Worker 持续运行，客户端收到内容的间隔仍很大</td><td>输出回收、发送批次、PD 交接和服务排队</td><td>分开记录设备完成、结果取回和客户端收到内容的时间</td></tr>
 </tbody></table></div>
+<a id="a5-inputs"></a>
+<h3>从块表一路跟到采样，时间该从哪里算？</h3>
+<p>看一次 Qwen3-8B 在 A5 双卡上的真实前向。TP2、eager，一条请求有 257 个输入，复用前 256 个，只剩一行要处理。把 rank 0 的 Stream 61 上 <code>_prepare_pos_seq_lens_kernel</code> 开始的时刻记作 0。下表只挑几个容易认出的任务，行与行之间还穿插着其他工作。</p>
+<div class="comparison-table"><table><thead><tr><th>同一条流上的设备任务</th><th>相对开始 / μs</th><th>持续 / μs</th></tr></thead><tbody>
+<tr><td><code>_prepare_pos_seq_lens_kernel</code></td><td>0</td><td>2.838</td></tr>
+<tr><td><code>_gather_block_tables_kernel</code></td><td>470.068</td><td>3.173</td></tr>
+<tr><td><code>_compute_slot_mappings_kernel</code></td><td>532.834</td><td>4.336</td></tr>
+<tr><td><code>_categorical_sample_kernel</code></td><td>41196.211</td><td>8.898</td></tr>
+<tr><td><code>_post_update_kernel</code></td><td>41484.929</td><td>3.722</td></tr>
+</tbody></table></div>
+<p>所以这个设备窗口到 <code>41484.929 + 3.722 = 41488.651 μs</code> 结束。中间有 36 次 <code>FusedInferAttentionScore</code>，还包括投影、通信和其他工作。4.336 μs 是计算写入位置的 kernel 时长。若从上一行的开始一直量到它结束，块表收集和中间的间隔也算进来了。哪一个 slot 写到了哪一页，仍需要实际表项和地址校验。</p>
+<p>rank 1 独立量得同一范围为 41.778 ms。这里开着 profiler，窗口止于设备状态更新。客户端另外关掉 profiler 测首字，两者起止和采样条件都不同。<a class="inline-source" href="https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/a5-prefix-projection/events.json" target="_blank" rel="noopener">两卡四轮的原始计时字段</a> · <a class="inline-source" href="kv-cache-layouts.html#a5-prefix">同一请求的前缀与首字</a></p>
 <h3>设备连续忙时，再算线性层与 KV 的工作量</h3>
 <p>如果设备没有明显等待，接着要看它实际处理了多少数据。线性层的一个特点是，多行输入可以共用同一份权重。批内行数增大，会增加计算量，也会让更多行分摊权重读取；实际效果还受切块、量化、片上容量和工作区影响。</p>
 <p>Attention 的工作量则与历史长度有关。同样是 200 条 Decode 请求，2K 和 32K 上下文要读取的 KV 规模不同。并行切分、缓存和片上复用还会改变实际访存，不能直接把逻辑 KV 大小当成实测 HBM 流量。</p>

@@ -74,6 +74,8 @@
 
 ## 实操验证
 
+[十七章实机审视](experiments/README.md#仍需独立验证的项目)逐章标出能从设备和客户端记录核对的结论，以及还缺哪组对照。[A5 双卡和单卡实验](experiments/a5-prefix-projection/README.md)从一条命中 256 个 token 的请求追到首层两次归约，附 MindStudio Insight 同名流置顶原图。另有静态 W8A8 投影、停止串缓冲和三档客户端并发的计时样本。
+
 [实验脚本、结果与待验证清单](experiments/README.md) 保留历史 padded 输入与跨轮进度辅助函数微实验（不作为 V2 主线的执行证据），并覆盖真实 SSE 缓冲、A5 双卡 MC2／CANN MegaMoE，以及上下文并行、[PD 分离系统](experiments/pd-disaggregation/README.md)。上下文并行实验验证 PCP 布局、生产 DCP 归并与三种双卡 ModelRunnerV2 拓扑。PD 分离实验用实际 HTTP 服务、官方 proxy 和 Mooncake 完成两条交接路径。两组实验均保留原生设备截图与 Host／Device 观察边界。[DP 协调与 SP 实验](experiments/parallel-graph/README.md)保留服务器 CPU/Gloo 的数值检查，另以 A5 HCCL/NPUGraph 验证受控档位、空 rank 和回退；标量专家 payload 与完整模型的边界分别说明。教学模拟继续保留原有标识，预训练完整模型、调度、负载均衡和稀疏 KV 的未测项目逐项列出。
 
 机器实操按[特性前后对照的固定流程](experiments/README.md#特性前后对照的固定流程)交付配置、正确性、无 profiler 的重复性能测量、前后 Trace、timeline 与指标核对。涉及多 rank 时同时展示相关计算、通信、拷贝与同步轨道；未校准时钟的数据只能使用标明独立起点的分面图，不能从截图拼接推断跨 rank 等待。

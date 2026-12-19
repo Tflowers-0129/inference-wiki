@@ -104,6 +104,24 @@ for rows in ([a], [a, b]):
 <details class="execution-source-details"><summary>沿输入维切开点积</summary>
 <p>每个 rank 拿 K 的一半，本地乘法形状为 <code>[M,2048] × [2048,2048]</code>。每份 INT8 权重占 <code>2048×2048×1 B = 4 MiB</code>。每个输出通道只累加到自己的 2048 项，所以两卡都有 N=2048 个部分和。两份对应位置相加才得到完整投影。若按 BF16 返回局部结果，M=1 时每卡有 4 KiB，M=32 时每卡有 128 KiB。这里数张量里的数值；通信算法实际产生的链路流量还取决于归约实现。<a class="inline-source" href="https://github.com/vllm-project/vllm/blob/c410543d9/vllm/model_executor/layers/linear.py#L1859-L1884" target="_blank" rel="noopener">行并行层权重切分与输出归约</a></p>
 </details>
+<a id="a5-projection"></a>
+<h3>如果上游已经交来 INT8，Trace 里会少掉什么？</h3>
+<p>把上面的投影单独拿到 A5 上跑。取 Qwen3-30B-A3B 第 0 层真实的 BF16 <code>o_proj</code> 权重，按输出通道做静态量化，转成 <code>[4096,2048]</code> 的 INT8 矩阵。这里用的是自己量化的一层，没有加载指南中的整份 W8A8 检查点。</p>
+<p>让同一行激活走两条路。先生成范围为 −63 到 63 的整数 q，一条路把 <code>q/64</code> 作为 BF16 输入交给 <code>apply</code>，由它按固定尺度 1/64 量化。另一条路直接交 q。前一条路产生的整数和 q 逐个相等。1 行的 2048 个输出和 32 行的 65536 个输出，两条路都与 CPU 上整数点积再乘回尺度、转成 BF16 的结果一致。</p>
+<div class="comparison-table"><table><thead><tr><th>交给投影的输入</th><th>关闭 profiler，每次调用 / μs</th><th>采样中的 AscendQuantV2 / μs</th><th>采样中的 QuantBatchMatmulV3 / μs</th></tr></thead><tbody>
+<tr><td>1 行 BF16</td><td>35.309</td><td>4.273</td><td>9.539</td></tr>
+<tr><td>1 行 INT8</td><td>18.445</td><td>未单独执行</td><td>9.608</td></tr>
+<tr><td>32 行 BF16</td><td>35.480</td><td>4.865</td><td>10.636</td></tr>
+<tr><td>32 行 INT8</td><td>18.362</td><td>未单独执行</td><td>10.252</td></tr>
+</tbody></table></div>
+<p>第二列把 20 次调用放在两个 NPU Event 之间，除以 20，取 40 组的中位数。后两列来自另一次采样，各取 5 步的中位数。32 行的 BF16 入口平均摊到一行约 <code>35.480÷32=1.109 μs</code>。这是把一次调用分摊给 32 行，不能拿它当单独送来一行的等待时间。</p>
+<figure class="diagram-figure technical-figure"><a class="diagram-expand" href="assets/a5-projection-w8a8.svg?rev=7b43fe07" target="_blank" rel="noopener" title="打开完整矢量图源（SVG）"><img width="1080" height="776" src="assets/a5-projection-w8a8.svg?rev=7b43fe07" alt="相同量化权重，四种输入各取采样第 3 步。青色的量化任务只出现在 BF16 入口，蓝色的整数矩阵乘四组都有。" loading="lazy"></a><figcaption>相同量化权重，四种输入各取采样第 3 步。青色的量化任务只出现在 BF16 入口，蓝色的整数矩阵乘四组都有。<em>矢量图源（SVG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure>
+<p>再看图中第 3 排。Stream 61 的量化任务从 48.334 μs 开始，持续 4.461 μs。矩阵乘到 87.595 μs 才开始。两者之间还有 <code>87.595−48.334−4.461=34.800 μs</code>。只把两块颜色的宽度相加，会漏掉这段间隔。采样会影响提交节奏，现有记录也不能把间隔全归给某一次 Host 调用。上游提前准备 q 的成本没计入 INT8 入口，整条模型路径能省多少，还得把它算进去。<a class="inline-source" href="https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/a5-prefix-projection/README.md#projection" target="_blank" rel="noopener">构造、分布和带宽字段</a></p>
+<details class="execution-source-details"><summary>展开 MindStudio Insight 的两张 32 行原图</summary>
+<p>两张图都选第 3 个矩阵乘，查看下方 <code>Slice Detail</code>。搜索会把没匹配的任务显示成灰色。第一张的矩阵乘左边有灰色短条，导出的任务号 5342 对应 <code>AscendQuantV2</code>。第二张的输入已经量化。两个窗口由软件分别缩放，按上面的同尺度图比较位置。</p>
+<figure class="diagram-figure technical-figure raster-figure"><a class="diagram-expand" href="assets/insight-bf16.png?rev=fb1da96d" target="_blank" rel="noopener" title="打开完整原图（PNG）"><img width="2940" height="1730" src="assets/insight-bf16.png?rev=fb1da96d" alt="原图（PNG）：32 行 BF16 入口，选中 Stream 61 的矩阵乘 5343，时长 10.287 μs。" loading="lazy"></a><figcaption>原图（PNG）：32 行 BF16 入口，选中 Stream 61 的矩阵乘 5343，时长 10.287 μs。<em>原图（PNG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure>
+<figure class="diagram-figure technical-figure raster-figure"><a class="diagram-expand" href="assets/insight-int8.png?rev=115938bf" target="_blank" rel="noopener" title="打开完整原图（PNG）"><img width="2940" height="1730" src="assets/insight-int8.png?rev=115938bf" alt="原图（PNG）：32 行 INT8 入口，选中 Stream 61 的矩阵乘 5353，时长 10.252 μs。" loading="lazy"></a><figcaption>原图（PNG）：32 行 INT8 入口，选中 Stream 61 的矩阵乘 5353，时长 10.252 μs。<em>原图（PNG）；点击查看完整图源；窄屏可横向滚动 ↗</em></figcaption></figure>
+</details>
 <h3>打开一个 W4A16 检查点，怎样还原跨过分组边界的两个权重？</h3>
 <p>仍看 <code>o_proj</code>，这次换成 RedHatAI 公开的 <strong>Qwen3-0.6B W4A16</strong>。这个检查点的 <code>config.json</code> 指定 <code>pack-quantized</code>、4 位整数权重、非对称量化、每组 64 个，输入激活没有配置量化。打开第 0 层的 <code>model.layers.0.self_attn.o_proj</code>，文件里的 <code>weight_shape</code> 是 [1024,2048]。也就是 1024 个输出通道，每个通道沿 2048 个输入特征做一次点积。下面的张量形状和数值来自这份 safetensors 权重文件，行列都从 0 开始。文件把 8 个 4 位编码打包成一个 32 位整数（INT32）。想找一个权重，先找它在哪个整数里，再读出它占的 4 位。<a class="inline-source" href="https://huggingface.co/RedHatAI/Qwen3-0.6B-quantized.w4a16/blob/c4f20ac9/config.json" target="_blank" rel="noopener">检查点量化配置</a> · <a class="inline-source" href="https://huggingface.co/RedHatAI/Qwen3-0.6B-quantized.w4a16/blob/c4f20ac9/model.safetensors" target="_blank" rel="noopener">这份权重文件</a></p>
 <div class="comparison-table"><table><thead><tr><th>文件字段</th><th>类型及实际形状</th><th>找输出通道 j、输入特征 k 要读哪里</th></tr></thead><tbody>

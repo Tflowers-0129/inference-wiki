@@ -1,0 +1,4192 @@
+{
+  "service": {
+    "hit_rank0": {
+      "rank": 0,
+      "sha256": {
+        "kernel_details.csv": "6efb3cc7e2928d47e435611f8513dba65d84cec5152eaa8d66bfd1b13d2dec28",
+        "trace_view.json": "682ac6d201df9a2bd47da7d1696b566eef6a873caf7218ca11cead12d40cc6fc"
+      },
+      "rounds": [
+        {
+          "round": 1,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_0_1",
+          "last": "hcom_allGather_AicpuKernel_503_73_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "379887",
+              "start": 0.0,
+              "us": 2.838,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "379896",
+              "start": 470.068,
+              "us": 3.173,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "379897",
+              "start": 532.834,
+              "us": 4.336,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "381120",
+              "start": 41189.948,
+              "us": 6.241,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "381121",
+              "start": 41196.211,
+              "us": 8.898,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "381129",
+              "start": 41484.929,
+              "us": 3.722,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_74_1",
+          "last": "hcom_allGather_AicpuKernel_503_147_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "381136",
+              "start": 0.0,
+              "us": 2.926,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "381145",
+              "start": 409.178,
+              "us": 3.046,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "381146",
+              "start": 468.537,
+              "us": 4.397,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "382371",
+              "start": 39813.35,
+              "us": 5.978,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "382372",
+              "start": 39875.924,
+              "us": 8.783,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "382380",
+              "start": 40169.073,
+              "us": 3.91,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_148_1",
+          "last": "hcom_allGather_AicpuKernel_503_221_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "382387",
+              "start": 0.0,
+              "us": 2.636,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "382396",
+              "start": 393.527,
+              "us": 3.249,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "382397",
+              "start": 449.96,
+              "us": 4.405,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "383622",
+              "start": 39784.651,
+              "us": 6.169,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "383623",
+              "start": 39859.85,
+              "us": 9.51,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "383631",
+              "start": 40156.599,
+              "us": 3.62,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_222_1",
+          "last": "hcom_allGather_AicpuKernel_503_295_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "383638",
+              "start": 0.0,
+              "us": 2.918,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "383647",
+              "start": 385.022,
+              "us": 3.081,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "383648",
+              "start": 442.636,
+              "us": 4.302,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "384873",
+              "start": 39604.21,
+              "us": 5.954,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "384874",
+              "start": 39663.09,
+              "us": 8.961,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "384882",
+              "start": 39953.246,
+              "us": 4.016,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        }
+      ],
+      "layer0": {
+        "origin": "RmsNorm",
+        "next_norm_us": 1207.611,
+        "events": [
+          {
+            "start": 0.0,
+            "us": 3.886875,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "379919",
+            "op": "RmsNorm",
+            "inputs": "1,4096;4096",
+            "csv_us": 3.887
+          },
+          {
+            "start": 3.909,
+            "us": 13.088875,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379920",
+            "op": "MatMulV3",
+            "inputs": "1,4096;3072,4096",
+            "csv_us": 13.089,
+            "flow_start": -149.601
+          },
+          {
+            "start": 17.02,
+            "us": 4.543,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "379921",
+            "op": "RmsNorm",
+            "inputs": "1,16,128;128",
+            "csv_us": 4.543
+          },
+          {
+            "start": 21.585,
+            "us": 2.941875,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "379922",
+            "op": "RmsNorm",
+            "inputs": "1,4,128;128",
+            "csv_us": 2.942
+          },
+          {
+            "start": 27.339,
+            "us": 195.41,
+            "name": "vllm::npu_rotary_embedding",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 86.161,
+            "us": 0.532,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379923"
+          },
+          {
+            "start": 103.569,
+            "us": 0.483,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379924"
+          },
+          {
+            "start": 205.289,
+            "us": 4.262875,
+            "name": "_triton_rope",
+            "lane": "61",
+            "task": "379925",
+            "op": "_triton_rope",
+            "inputs": "1,16,128;1,4,128;40960,128",
+            "csv_us": 4.263
+          },
+          {
+            "start": 272.369,
+            "us": 299.42,
+            "name": "vllm::unified_attention_with_output",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 348.951,
+            "us": 2.926,
+            "name": "aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache",
+            "lane": "61",
+            "task": "379926",
+            "op": "ScatterPaKvCache",
+            "inputs": "512;7340032;1;512;7274496",
+            "csv_us": 2.926,
+            "flow_start": 337.129
+          },
+          {
+            "start": 504.725,
+            "us": 16.488875,
+            "name": "FusedInferAttentionScore",
+            "lane": "61",
+            "task": "379927",
+            "op": "FusedInferAttentionScore",
+            "inputs": "1,16,128;56,128,512;56,128,512;;;1;1;;;;;;;;1,8;;;;;;;;;;;;;;;;",
+            "csv_us": 16.489,
+            "flow_start": 486.529
+          },
+          {
+            "start": 546.293,
+            "us": 0.640875,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379928"
+          },
+          {
+            "start": 634.468,
+            "us": 10.130875,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379929",
+            "op": "MatMulV3",
+            "inputs": "1,2048;4096,2048",
+            "csv_us": 10.131,
+            "flow_start": 625.029
+          },
+          {
+            "start": 641.679,
+            "us": 139.85,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 684.817,
+            "us": 0.545,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379930"
+          },
+          {
+            "start": 720.418,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "379931"
+          },
+          {
+            "start": 726.29,
+            "us": 0.027,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "379932"
+          },
+          {
+            "start": 823.857,
+            "us": 61.107,
+            "name": "hcom_allReduce_AicpuKernel_503_1_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 4096,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 823.857,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "379933"
+          },
+          {
+            "start": 836.456,
+            "us": 51.0845,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "379934",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 51.084
+          },
+          {
+            "start": 841.329,
+            "us": 43.6355,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "379935"
+          },
+          {
+            "start": 864.144,
+            "us": 21.55775,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "379938"
+          },
+          {
+            "start": 868.748,
+            "us": 0.491,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823853"
+          },
+          {
+            "start": 869.26,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823854"
+          },
+          {
+            "start": 869.309,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823855"
+          },
+          {
+            "start": 869.359,
+            "us": 0.586,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823856"
+          },
+          {
+            "start": 869.966,
+            "us": 8.336875,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823857"
+          },
+          {
+            "start": 870.339,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822824"
+          },
+          {
+            "start": 870.566,
+            "us": 2.162,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822825"
+          },
+          {
+            "start": 872.749,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822826"
+          },
+          {
+            "start": 872.799,
+            "us": 2.678,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822827"
+          },
+          {
+            "start": 875.499,
+            "us": 2.150875,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822828"
+          },
+          {
+            "start": 877.671,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822829"
+          },
+          {
+            "start": 877.72,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147822830"
+          },
+          {
+            "start": 878.399,
+            "us": 0.515,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823858"
+          },
+          {
+            "start": 878.936,
+            "us": 0.62,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823859"
+          },
+          {
+            "start": 879.578,
+            "us": 0.492,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823860"
+          },
+          {
+            "start": 884.384,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823861"
+          },
+          {
+            "start": 885.088,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379936"
+          },
+          {
+            "start": 885.137,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379937"
+          },
+          {
+            "start": 885.723,
+            "us": 4.807875,
+            "name": "AddRmsNormBias",
+            "lane": "61",
+            "task": "379939",
+            "op": "AddRmsNormBias",
+            "inputs": "1,4096;1,4096;4096;",
+            "csv_us": 4.808
+          },
+          {
+            "start": 924.142,
+            "us": 42.326625,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379940",
+            "op": "MatMulV3",
+            "inputs": "1,4096;12288,4096",
+            "csv_us": 42.326,
+            "flow_start": 914.159
+          },
+          {
+            "start": 966.49,
+            "us": 2.978875,
+            "name": "SwiGlu",
+            "lane": "61",
+            "task": "379941",
+            "op": "SwiGlu",
+            "inputs": "1,12288",
+            "csv_us": 2.979
+          },
+          {
+            "start": 998.411,
+            "us": 25.99175,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379942",
+            "op": "MatMulV3",
+            "inputs": "1,6144;4096,6144",
+            "csv_us": 25.992,
+            "flow_start": 991.349
+          },
+          {
+            "start": 1003.109,
+            "us": 114.44,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 1050.7,
+            "us": 0.489,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379943"
+          },
+          {
+            "start": 1074.092,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "379944"
+          },
+          {
+            "start": 1079.231,
+            "us": 0.027,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "379945"
+          },
+          {
+            "start": 1155.965,
+            "us": 50.918,
+            "name": "hcom_allReduce_AicpuKernel_503_2_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 4096,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 1155.965,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "379946"
+          },
+          {
+            "start": 1166.914,
+            "us": 42.6865,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "379947",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 42.687
+          },
+          {
+            "start": 1171.181,
+            "us": 35.7015,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "379948"
+          },
+          {
+            "start": 1192.194,
+            "us": 0.483,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823862"
+          },
+          {
+            "start": 1192.474,
+            "us": 15.01075,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "379951"
+          },
+          {
+            "start": 1192.698,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823863"
+          },
+          {
+            "start": 1192.747,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823864"
+          },
+          {
+            "start": 1192.797,
+            "us": 0.509,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823865"
+          },
+          {
+            "start": 1193.327,
+            "us": 8.319875,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823866"
+          },
+          {
+            "start": 1193.565,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822831"
+          },
+          {
+            "start": 1193.693,
+            "us": 2.194875,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822832"
+          },
+          {
+            "start": 1195.909,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822833"
+          },
+          {
+            "start": 1195.959,
+            "us": 2.77,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822834"
+          },
+          {
+            "start": 1198.751,
+            "us": 2.221,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822835"
+          },
+          {
+            "start": 1200.993,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822836"
+          },
+          {
+            "start": 1201.042,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147822837"
+          },
+          {
+            "start": 1201.824,
+            "us": 0.588,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823867"
+          },
+          {
+            "start": 1202.434,
+            "us": 0.511,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823868"
+          },
+          {
+            "start": 1202.967,
+            "us": 0.494,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823869"
+          },
+          {
+            "start": 1206.293,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823870"
+          },
+          {
+            "start": 1206.904,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379949"
+          },
+          {
+            "start": 1207.231,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379950"
+          }
+        ]
+      }
+    },
+    "hit_rank1": {
+      "rank": 1,
+      "sha256": {
+        "kernel_details.csv": "6d9dcbb44627d2d67bd3600dd092f31a019540228f46b2a72af88aa3fc0e19dd",
+        "trace_view.json": "e04d47311eff9e96d28f1c88d3c0d7c0c11c13b8feab5d5d7650481d70605846"
+      },
+      "rounds": [
+        {
+          "round": 1,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_0_1",
+          "last": "hcom_allGather_AicpuKernel_503_73_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "379887",
+              "start": 0.0,
+              "us": 2.831,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "379896",
+              "start": 445.578,
+              "us": 3.159,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "379897",
+              "start": 510.876,
+              "us": 4.984,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "381120",
+              "start": 41382.325,
+              "us": 6.218,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "381121",
+              "start": 41442.693,
+              "us": 8.559,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "381129",
+              "start": 41774.602,
+              "us": 3.601,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_74_1",
+          "last": "hcom_allGather_AicpuKernel_503_147_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "381138",
+              "start": 0.0,
+              "us": 2.812,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "381147",
+              "start": 377.282,
+              "us": 3.014,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "381148",
+              "start": 438.463,
+              "us": 4.326,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "382371",
+              "start": 39409.581,
+              "us": 6.045,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "382372",
+              "start": 39415.648,
+              "us": 9.218,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "382380",
+              "start": 39429.71,
+              "us": 4.016,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 75,
+          "first": "hcom_allReduce_AicpuKernel_503_148_1",
+          "last": "hcom_allGather_AicpuKernel_503_221_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "382389",
+              "start": 0.0,
+              "us": 2.636,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "382398",
+              "start": 388.477,
+              "us": 3.131,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "382399",
+              "start": 445.485,
+              "us": 4.333,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "383622",
+              "start": 40464.931,
+              "us": 6.118,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "383623",
+              "start": 40471.071,
+              "us": 8.816,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "383631",
+              "start": 40484.443,
+              "us": 4.006,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 73,
+          "first": "hcom_allReduce_AicpuKernel_503_222_1",
+          "last": "hcom_allGather_AicpuKernel_503_295_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "383640",
+              "start": 0.0,
+              "us": 2.651,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "383649",
+              "start": 17.522,
+              "us": 3.07,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "383650",
+              "start": 20.614,
+              "us": 4.383,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "384873",
+              "start": 40641.689,
+              "us": 6.31,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "384874",
+              "start": 40648.021,
+              "us": 8.897,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "384882",
+              "start": 40661.845,
+              "us": 3.955,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        }
+      ],
+      "layer0": {
+        "origin": "RmsNorm",
+        "next_norm_us": 1200.205,
+        "events": [
+          {
+            "start": 0.0,
+            "us": 3.944,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "379919",
+            "op": "RmsNorm",
+            "inputs": "1,4096;4096",
+            "csv_us": 3.944
+          },
+          {
+            "start": 3.966,
+            "us": 13.067,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379920",
+            "op": "MatMulV3",
+            "inputs": "1,4096;3072,4096",
+            "csv_us": 13.067,
+            "flow_start": -157.901
+          },
+          {
+            "start": 15.449,
+            "us": 199.21,
+            "name": "vllm::npu_rotary_embedding",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 17.055,
+            "us": 4.197,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "379921",
+            "op": "RmsNorm",
+            "inputs": "1,16,128;128",
+            "csv_us": 4.197
+          },
+          {
+            "start": 21.274,
+            "us": 2.963,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "379922",
+            "op": "RmsNorm",
+            "inputs": "1,4,128;128",
+            "csv_us": 2.963
+          },
+          {
+            "start": 79.344,
+            "us": 0.531,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379923"
+          },
+          {
+            "start": 97.553,
+            "us": 0.483,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379924"
+          },
+          {
+            "start": 199.534,
+            "us": 4.332,
+            "name": "_triton_rope",
+            "lane": "61",
+            "task": "379925",
+            "op": "_triton_rope",
+            "inputs": "1,16,128;1,4,128;40960,128",
+            "csv_us": 4.332
+          },
+          {
+            "start": 259.319,
+            "us": 301.79,
+            "name": "vllm::unified_attention_with_output",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 341.452,
+            "us": 3.168,
+            "name": "aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache",
+            "lane": "61",
+            "task": "379926",
+            "op": "ScatterPaKvCache",
+            "inputs": "512;7340032;1;512;7274496",
+            "csv_us": 3.168,
+            "flow_start": 324.279
+          },
+          {
+            "start": 498.348,
+            "us": 16.478,
+            "name": "FusedInferAttentionScore",
+            "lane": "61",
+            "task": "379927",
+            "op": "FusedInferAttentionScore",
+            "inputs": "1,16,128;56,128,512;56,128,512;;;1;1;;;;;;;;1,8;;;;;;;;;;;;;;;;",
+            "csv_us": 16.478,
+            "flow_start": 475.689
+          },
+          {
+            "start": 540.444,
+            "us": 0.643,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379928"
+          },
+          {
+            "start": 630.109,
+            "us": 10.009,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379929",
+            "op": "MatMulV3",
+            "inputs": "1,2048;4096,2048",
+            "csv_us": 10.009,
+            "flow_start": 615.749
+          },
+          {
+            "start": 631.969,
+            "us": 138.69,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 684.19,
+            "us": 0.546,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379930"
+          },
+          {
+            "start": 715.725,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "379931"
+          },
+          {
+            "start": 721.147,
+            "us": 0.027,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "379932"
+          },
+          {
+            "start": 814.7,
+            "us": 63.722,
+            "name": "hcom_allReduce_AicpuKernel_503_1_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 4096,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 814.7,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "379933"
+          },
+          {
+            "start": 829.267,
+            "us": 51.739,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "379934",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 51.739
+          },
+          {
+            "start": 834.236,
+            "us": 44.186,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "379935"
+          },
+          {
+            "start": 859.07,
+            "us": 20.146,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "379938"
+          },
+          {
+            "start": 860.662,
+            "us": 0.409,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823853"
+          },
+          {
+            "start": 861.092,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823854"
+          },
+          {
+            "start": 861.141,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823855"
+          },
+          {
+            "start": 861.191,
+            "us": 0.726,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823856"
+          },
+          {
+            "start": 861.938,
+            "us": 11.476,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823857"
+          },
+          {
+            "start": 862.135,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822824"
+          },
+          {
+            "start": 862.244,
+            "us": 2.155,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822825"
+          },
+          {
+            "start": 864.42,
+            "us": 2.967,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822826"
+          },
+          {
+            "start": 867.509,
+            "us": 2.895,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822827"
+          },
+          {
+            "start": 870.426,
+            "us": 2.153,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822828"
+          },
+          {
+            "start": 872.6,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822829"
+          },
+          {
+            "start": 872.649,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147822830"
+          },
+          {
+            "start": 873.517,
+            "us": 0.514,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823858"
+          },
+          {
+            "start": 874.053,
+            "us": 0.631,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823859"
+          },
+          {
+            "start": 874.706,
+            "us": 0.412,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823860"
+          },
+          {
+            "start": 877.795,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823861"
+          },
+          {
+            "start": 878.54,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379936"
+          },
+          {
+            "start": 878.589,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379937"
+          },
+          {
+            "start": 879.238,
+            "us": 4.838,
+            "name": "AddRmsNormBias",
+            "lane": "61",
+            "task": "379939",
+            "op": "AddRmsNormBias",
+            "inputs": "1,4096;1,4096;4096;",
+            "csv_us": 4.838
+          },
+          {
+            "start": 919.789,
+            "us": 41.829,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379940",
+            "op": "MatMulV3",
+            "inputs": "1,4096;12288,4096",
+            "csv_us": 41.829,
+            "flow_start": 903.829
+          },
+          {
+            "start": 961.64,
+            "us": 3.073,
+            "name": "SwiGlu",
+            "lane": "61",
+            "task": "379941",
+            "op": "SwiGlu",
+            "inputs": "1,12288",
+            "csv_us": 3.073
+          },
+          {
+            "start": 991.069,
+            "us": 115.76,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 991.357,
+            "us": 26.218,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "379942",
+            "op": "MatMulV3",
+            "inputs": "1,6144;4096,6144",
+            "csv_us": 26.218,
+            "flow_start": 979.289
+          },
+          {
+            "start": 1041.965,
+            "us": 0.485,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "379943"
+          },
+          {
+            "start": 1069.308,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "379944"
+          },
+          {
+            "start": 1073.948,
+            "us": 0.027,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "379945"
+          },
+          {
+            "start": 1146.572,
+            "us": 52.886,
+            "name": "hcom_allReduce_AicpuKernel_503_2_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 4096,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 1146.572,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "379946"
+          },
+          {
+            "start": 1158.354,
+            "us": 43.612,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "379947",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 43.612
+          },
+          {
+            "start": 1162.956,
+            "us": 36.502,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "379948"
+          },
+          {
+            "start": 1183.068,
+            "us": 17.013,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "379951"
+          },
+          {
+            "start": 1184.775,
+            "us": 0.408,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823862"
+          },
+          {
+            "start": 1185.204,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823863"
+          },
+          {
+            "start": 1185.253,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823864"
+          },
+          {
+            "start": 1185.303,
+            "us": 0.565,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823865"
+          },
+          {
+            "start": 1185.889,
+            "us": 10.504,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147823866"
+          },
+          {
+            "start": 1186.305,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822831"
+          },
+          {
+            "start": 1186.488,
+            "us": 2.252,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822832"
+          },
+          {
+            "start": 1188.761,
+            "us": 1.829,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822833"
+          },
+          {
+            "start": 1190.752,
+            "us": 2.748,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822834"
+          },
+          {
+            "start": 1193.522,
+            "us": 2.202,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147822835"
+          },
+          {
+            "start": 1195.745,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147822836"
+          },
+          {
+            "start": 1195.794,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147822837"
+          },
+          {
+            "start": 1196.576,
+            "us": 0.513,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823867"
+          },
+          {
+            "start": 1197.111,
+            "us": 0.509,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823868"
+          },
+          {
+            "start": 1197.642,
+            "us": 0.404,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147823869"
+          },
+          {
+            "start": 1198.824,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147823870"
+          },
+          {
+            "start": 1199.479,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379949"
+          },
+          {
+            "start": 1199.54,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "379950"
+          }
+        ]
+      }
+    },
+    "miss_rank0": {
+      "rank": 0,
+      "sha256": {
+        "kernel_details.csv": "a0b5aac88c04de323c2cfcec1984585919af3e410759ccb60e378a608d44dcfa",
+        "trace_view.json": "9d2729f17753678442d78c4b817d9774067dd0f5e94e6b1203d2dff26dc9b66e"
+      },
+      "rounds": [
+        {
+          "round": 1,
+          "q_rows": 257,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_0_1",
+          "last": "hcom_allGather_AicpuKernel_503_73_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "373192",
+              "start": 0.0,
+              "us": 2.97,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "373201",
+              "start": 428.612,
+              "us": 3.155,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "373202",
+              "start": 514.579,
+              "us": 4.37,
+              "inputs": "1;2;257;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "374605",
+              "start": 46996.443,
+              "us": 7.401,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "374606",
+              "start": 47061.899,
+              "us": 9.192,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "374614",
+              "start": 47413.751,
+              "us": 3.729,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_74_1",
+          "last": "hcom_allGather_AicpuKernel_503_147_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "374621",
+              "start": 0.0,
+              "us": 2.796,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "374630",
+              "start": 452.358,
+              "us": 3.156,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "374631",
+              "start": 517.124,
+              "us": 4.56,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "375856",
+              "start": 44382.627,
+              "us": 6.075,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "375857",
+              "start": 44447.924,
+              "us": 9.365,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "375865",
+              "start": 44781.033,
+              "us": 4.297,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_148_1",
+          "last": "hcom_allGather_AicpuKernel_503_221_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "375872",
+              "start": 0.0,
+              "us": 2.769,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "375881",
+              "start": 432.718,
+              "us": 3.092,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "375882",
+              "start": 496.336,
+              "us": 4.41,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "377107",
+              "start": 43442.567,
+              "us": 6.169,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "377108",
+              "start": 43509.066,
+              "us": 9.063,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "377116",
+              "start": 43836.327,
+              "us": 3.695,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 74,
+          "first": "hcom_allReduce_AicpuKernel_503_222_1",
+          "last": "hcom_allGather_AicpuKernel_503_295_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "377123",
+              "start": 0.0,
+              "us": 2.644,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "377132",
+              "start": 465.296,
+              "us": 3.149,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "377133",
+              "start": 530.926,
+              "us": 4.242,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "378358",
+              "start": 44068.154,
+              "us": 6.011,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "378359",
+              "start": 44132.345,
+              "us": 8.679,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "378367",
+              "start": 44470.549,
+              "us": 3.908,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        }
+      ],
+      "layer0": {
+        "origin": "RmsNorm",
+        "next_norm_us": 1268.869,
+        "events": [
+          {
+            "start": 0.0,
+            "us": 7.338,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "373224",
+            "op": "RmsNorm",
+            "inputs": "257,4096;4096",
+            "csv_us": 7.338
+          },
+          {
+            "start": 7.36,
+            "us": 26.833625,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373225",
+            "op": "MatMulV3",
+            "inputs": "257,4096;3072,4096",
+            "csv_us": 26.834,
+            "flow_start": -269.477
+          },
+          {
+            "start": 34.216,
+            "us": 3.337,
+            "name": "aclnnContiguous_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373226",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 3.337
+          },
+          {
+            "start": 37.575,
+            "us": 4.331,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "373227",
+            "op": "RmsNorm",
+            "inputs": "257,16,128;128",
+            "csv_us": 4.331
+          },
+          {
+            "start": 41.928,
+            "us": 3.908875,
+            "name": "aclnnContiguous_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373228",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 3.909
+          },
+          {
+            "start": 45.859,
+            "us": 5.182,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "373229",
+            "op": "RmsNorm",
+            "inputs": "257,4,128;128",
+            "csv_us": 5.182
+          },
+          {
+            "start": 54.033,
+            "us": 182.17,
+            "name": "vllm::npu_rotary_embedding",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 88.723,
+            "us": 4.229,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373230",
+            "op": "TensorMove",
+            "inputs": "257,2048",
+            "csv_us": 4.229
+          },
+          {
+            "start": 135.219,
+            "us": 0.688,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "373231"
+          },
+          {
+            "start": 220.978,
+            "us": 10.385875,
+            "name": "_triton_rope",
+            "lane": "61",
+            "task": "373232",
+            "op": "_triton_rope",
+            "inputs": "257,16,128;257,4,128;40960,128",
+            "csv_us": 10.386
+          },
+          {
+            "start": 289.613,
+            "us": 306.0,
+            "name": "vllm::unified_attention_with_output",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 358.257,
+            "us": 2.744,
+            "name": "aclnnInplaceCopy_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373233",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 2.744
+          },
+          {
+            "start": 392.461,
+            "us": 6.235875,
+            "name": "aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache",
+            "lane": "61",
+            "task": "373234",
+            "op": "ScatterPaKvCache",
+            "inputs": "131584;7340032;257;131584;7274496",
+            "csv_us": 6.236,
+            "flow_start": 377.273
+          },
+          {
+            "start": 431.456,
+            "us": 2.757,
+            "name": "aclnnInplaceCopy_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373235",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 2.757
+          },
+          {
+            "start": 560.158,
+            "us": 22.31675,
+            "name": "FusedInferAttentionScore",
+            "lane": "61",
+            "task": "373236",
+            "op": "FusedInferAttentionScore",
+            "inputs": "257,16,128;257,4,128;257,4,128;;2048,2048;1;1;;;;;;;;;;;;;;;;;;;;;;;;",
+            "csv_us": 22.317,
+            "flow_start": 539.753
+          },
+          {
+            "start": 582.497,
+            "us": 4.597,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373237",
+            "op": "TensorMove",
+            "inputs": "257,16,128",
+            "csv_us": 4.597
+          },
+          {
+            "start": 594.207,
+            "us": 3.295,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373238",
+            "op": "TensorMove",
+            "inputs": "257,16,128",
+            "csv_us": 3.295
+          },
+          {
+            "start": 658.174,
+            "us": 21.083875,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373239",
+            "op": "MatMulV3",
+            "inputs": "257,2048;4096,2048",
+            "csv_us": 21.084,
+            "flow_start": 648.733
+          },
+          {
+            "start": 664.623,
+            "us": 116.64,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 691.215,
+            "us": 4.081,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373240",
+            "op": "TensorMove",
+            "inputs": "257,4096",
+            "csv_us": 4.081
+          },
+          {
+            "start": 725.628,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "373241"
+          },
+          {
+            "start": 730.996,
+            "us": 0.027,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "373242"
+          },
+          {
+            "start": 822.548,
+            "us": 126.364,
+            "name": "hcom_allReduce_AicpuKernel_503_1_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 1052672,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 822.548,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "373243"
+          },
+          {
+            "start": 836.17,
+            "us": 31.473625,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "373244",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 31.474
+          },
+          {
+            "start": 840.979,
+            "us": 107.932875,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "373245"
+          },
+          {
+            "start": 860.685,
+            "us": 0.479,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816417"
+          },
+          {
+            "start": 861.185,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816418"
+          },
+          {
+            "start": 861.234,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816419"
+          },
+          {
+            "start": 861.284,
+            "us": 1.654875,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816420"
+          },
+          {
+            "start": 862.33,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817197"
+          },
+          {
+            "start": 862.38,
+            "us": 2.168,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817198"
+          },
+          {
+            "start": 862.96,
+            "us": 79.515125,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816421"
+          },
+          {
+            "start": 864.38,
+            "us": 85.233125,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "373248"
+          },
+          {
+            "start": 864.569,
+            "us": 30.40675,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817199"
+          },
+          {
+            "start": 895.168,
+            "us": 44.357625,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817200"
+          },
+          {
+            "start": 939.547,
+            "us": 2.222875,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817201"
+          },
+          {
+            "start": 941.791,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817202"
+          },
+          {
+            "start": 941.84,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147817203"
+          },
+          {
+            "start": 942.663,
+            "us": 2.765,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816422"
+          },
+          {
+            "start": 945.45,
+            "us": 2.28,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816423"
+          },
+          {
+            "start": 947.752,
+            "us": 0.482,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816424"
+          },
+          {
+            "start": 948.255,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816425"
+          },
+          {
+            "start": 949.057,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373246"
+          },
+          {
+            "start": 949.106,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373247"
+          },
+          {
+            "start": 949.755,
+            "us": 8.441875,
+            "name": "AddRmsNormBias",
+            "lane": "61",
+            "task": "373249",
+            "op": "AddRmsNormBias",
+            "inputs": "257,4096;257,4096;4096;",
+            "csv_us": 8.442
+          },
+          {
+            "start": 958.219,
+            "us": 92.666,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373250",
+            "op": "MatMulV3",
+            "inputs": "257,4096;12288,4096",
+            "csv_us": 92.666,
+            "flow_start": 918.843
+          },
+          {
+            "start": 1027.253,
+            "us": 99.72,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 267
+          },
+          {
+            "start": 1050.907,
+            "us": 8.645875,
+            "name": "SwiGlu",
+            "lane": "61",
+            "task": "373251",
+            "op": "SwiGlu",
+            "inputs": "257,12288",
+            "csv_us": 8.646
+          },
+          {
+            "start": 1059.575,
+            "us": 55.600375,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373252",
+            "op": "MatMulV3",
+            "inputs": "257,6144;4096,6144",
+            "csv_us": 55.6,
+            "flow_start": 1013.813
+          },
+          {
+            "start": 1088.661,
+            "us": 31.121625,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "373255"
+          },
+          {
+            "start": 1115.197,
+            "us": 3.893,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373253",
+            "op": "TensorMove",
+            "inputs": "257,4096",
+            "csv_us": 3.893
+          },
+          {
+            "start": 1119.111,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "373254"
+          },
+          {
+            "start": 1167.981,
+            "us": 100.022,
+            "name": "hcom_allReduce_AicpuKernel_503_2_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 1052672,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 1167.981,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "373256"
+          },
+          {
+            "start": 1179.575,
+            "us": 27.297625,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "373257",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 27.297
+          },
+          {
+            "start": 1184.269,
+            "us": 83.733125,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "373258"
+          },
+          {
+            "start": 1200.581,
+            "us": 0.486,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816426"
+          },
+          {
+            "start": 1201.088,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816427"
+          },
+          {
+            "start": 1201.137,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816428"
+          },
+          {
+            "start": 1201.187,
+            "us": 1.526,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816429"
+          },
+          {
+            "start": 1202.3,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817204"
+          },
+          {
+            "start": 1202.35,
+            "us": 2.215875,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817205"
+          },
+          {
+            "start": 1202.734,
+            "us": 59.04425,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816430"
+          },
+          {
+            "start": 1204.42,
+            "us": 64.326375,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "373261"
+          },
+          {
+            "start": 1204.587,
+            "us": 9.932875,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817206"
+          },
+          {
+            "start": 1214.621,
+            "us": 44.261625,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817207"
+          },
+          {
+            "start": 1258.905,
+            "us": 2.224875,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817208"
+          },
+          {
+            "start": 1261.151,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817209"
+          },
+          {
+            "start": 1261.2,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147817210"
+          },
+          {
+            "start": 1261.885,
+            "us": 2.685,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816431"
+          },
+          {
+            "start": 1264.592,
+            "us": 2.225,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816432"
+          },
+          {
+            "start": 1266.839,
+            "us": 0.483,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816433"
+          },
+          {
+            "start": 1267.343,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816434"
+          },
+          {
+            "start": 1268.127,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373259"
+          },
+          {
+            "start": 1268.176,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373260"
+          }
+        ]
+      }
+    },
+    "miss_rank1": {
+      "rank": 1,
+      "sha256": {
+        "kernel_details.csv": "8fa97825d5cd5baf67bf6f7b5ed04c747d48d348ed24afa16b0ac33332c78743",
+        "trace_view.json": "7c73ebd2ce97a32447252b7febb6370245af1c8611b70047d65d5c942163d670"
+      },
+      "rounds": [
+        {
+          "round": 1,
+          "q_rows": 257,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 79,
+          "first": "hcom_allReduce_AicpuKernel_503_0_1",
+          "last": "hcom_allGather_AicpuKernel_503_73_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "373192",
+              "start": 0.0,
+              "us": 2.774,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "373201",
+              "start": 394.725,
+              "us": 3.111,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "373202",
+              "start": 457.797,
+              "us": 4.492,
+              "inputs": "1;2;257;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "374605",
+              "start": 46805.485,
+              "us": 7.141,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "374606",
+              "start": 46812.648,
+              "us": 8.746,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "374614",
+              "start": 46826.203,
+              "us": 3.999,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 90,
+          "first": "hcom_allReduce_AicpuKernel_503_74_1",
+          "last": "hcom_allGather_AicpuKernel_503_147_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "374623",
+              "start": 0.0,
+              "us": 2.829,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "374632",
+              "start": 17.291,
+              "us": 3.143,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "374633",
+              "start": 20.456,
+              "us": 4.389,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "375856",
+              "start": 45488.703,
+              "us": 6.223,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "375857",
+              "start": 45494.948,
+              "us": 8.86,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "375865",
+              "start": 45508.611,
+              "us": 3.951,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 88,
+          "first": "hcom_allReduce_AicpuKernel_503_148_1",
+          "last": "hcom_allGather_AicpuKernel_503_221_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "375874",
+              "start": 0.0,
+              "us": 2.672,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "375883",
+              "start": 17.575,
+              "us": 3.017,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "375884",
+              "start": 20.614,
+              "us": 4.41,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "377107",
+              "start": 44679.275,
+              "us": 6.123,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "377108",
+              "start": 44685.42,
+              "us": 8.581,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "377116",
+              "start": 44698.607,
+              "us": 3.614,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "q_rows": 1,
+          "fia_count": 36,
+          "reduce": 73,
+          "gather": 1,
+          "launches_by_time_window": 39,
+          "first": "hcom_allReduce_AicpuKernel_503_222_1",
+          "last": "hcom_allGather_AicpuKernel_503_295_1",
+          "markers": [
+            {
+              "op": "_prepare_pos_seq_lens_kernel",
+              "stream": "61",
+              "task": "377125",
+              "start": 0.0,
+              "us": 2.561,
+              "inputs": "1;2;4",
+              "outputs": "1024;4"
+            },
+            {
+              "op": "_gather_block_tables_kernel",
+              "stream": "61",
+              "task": "377134",
+              "start": 16.959,
+              "us": 3.08,
+              "inputs": "1;1;1;1",
+              "outputs": "1"
+            },
+            {
+              "op": "_compute_slot_mappings_kernel",
+              "stream": "61",
+              "task": "377135",
+              "start": 20.061,
+              "us": 4.257,
+              "inputs": "1;2;1;1;1",
+              "outputs": "N/A"
+            },
+            {
+              "op": "_categorical_prepare_mass_kernel",
+              "stream": "61",
+              "task": "378358",
+              "start": 45110.827,
+              "us": 6.038,
+              "inputs": "1,151936",
+              "outputs": "1,19;1,19;1,19;1,19,8"
+            },
+            {
+              "op": "_categorical_sample_kernel",
+              "stream": "61",
+              "task": "378359",
+              "start": 45116.887,
+              "us": 8.658,
+              "inputs": "1,19;1,19;1,19;1,19,8",
+              "outputs": "1"
+            },
+            {
+              "op": "_post_update_kernel",
+              "stream": "61",
+              "task": "378367",
+              "start": 45129.995,
+              "us": 3.809,
+              "inputs": "1;4;4,151936",
+              "outputs": "4;4,1"
+            }
+          ]
+        }
+      ],
+      "layer0": {
+        "origin": "RmsNorm",
+        "next_norm_us": 1269.575,
+        "events": [
+          {
+            "start": 0.0,
+            "us": 7.277,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "373224",
+            "op": "RmsNorm",
+            "inputs": "257,4096;4096",
+            "csv_us": 7.277
+          },
+          {
+            "start": 7.299,
+            "us": 26.626,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373225",
+            "op": "MatMulV3",
+            "inputs": "257,4096;3072,4096",
+            "csv_us": 26.626,
+            "flow_start": -299.144
+          },
+          {
+            "start": 33.947,
+            "us": 3.056,
+            "name": "aclnnContiguous_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373226",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 3.056
+          },
+          {
+            "start": 37.025,
+            "us": 4.309,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "373227",
+            "op": "RmsNorm",
+            "inputs": "257,16,128;128",
+            "csv_us": 4.309
+          },
+          {
+            "start": 41.356,
+            "us": 4.264,
+            "name": "aclnnContiguous_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373228",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 4.264
+          },
+          {
+            "start": 45.536,
+            "us": 185.81,
+            "name": "vllm::npu_rotary_embedding",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 45.642,
+            "us": 4.868,
+            "name": "RmsNorm",
+            "lane": "61",
+            "task": "373229",
+            "op": "RmsNorm",
+            "inputs": "257,4,128;128",
+            "csv_us": 4.868
+          },
+          {
+            "start": 90.675,
+            "us": 4.597,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373230",
+            "op": "TensorMove",
+            "inputs": "257,2048",
+            "csv_us": 4.597
+          },
+          {
+            "start": 137.186,
+            "us": 0.693,
+            "name": "MEMCPY_ASYNC",
+            "lane": "61",
+            "task": "373231"
+          },
+          {
+            "start": 221.298,
+            "us": 10.636,
+            "name": "_triton_rope",
+            "lane": "61",
+            "task": "373232",
+            "op": "_triton_rope",
+            "inputs": "257,16,128;257,4,128;40960,128",
+            "csv_us": 10.636
+          },
+          {
+            "start": 283.666,
+            "us": 305.33,
+            "name": "vllm::unified_attention_with_output",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 360.258,
+            "us": 2.692,
+            "name": "aclnnInplaceCopy_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373233",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 2.692
+          },
+          {
+            "start": 394.722,
+            "us": 6.902,
+            "name": "aclnnScatterPaKvCache_ScatterPaKvCache_ScatterPaKvCache",
+            "lane": "61",
+            "task": "373234",
+            "op": "ScatterPaKvCache",
+            "inputs": "131584;7340032;257;131584;7274496",
+            "csv_us": 6.902,
+            "flow_start": 374.696
+          },
+          {
+            "start": 433.123,
+            "us": 2.625,
+            "name": "aclnnInplaceCopy_SliceAiCore_Slice",
+            "lane": "61",
+            "task": "373235",
+            "op": "Slice",
+            "inputs": "257,24,128;3;3",
+            "csv_us": 2.625
+          },
+          {
+            "start": 566.178,
+            "us": 21.68,
+            "name": "FusedInferAttentionScore",
+            "lane": "61",
+            "task": "373236",
+            "op": "FusedInferAttentionScore",
+            "inputs": "257,16,128;257,4,128;257,4,128;;2048,2048;1;1;;;;;;;;;;;;;;;;;;;;;;;;",
+            "csv_us": 21.68,
+            "flow_start": 537.566
+          },
+          {
+            "start": 589.323,
+            "us": 4.571,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373237",
+            "op": "TensorMove",
+            "inputs": "257,16,128",
+            "csv_us": 4.571
+          },
+          {
+            "start": 596.667,
+            "us": 3.282,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373238",
+            "op": "TensorMove",
+            "inputs": "257,16,128",
+            "csv_us": 3.282
+          },
+          {
+            "start": 651.883,
+            "us": 21.343,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373239",
+            "op": "MatMulV3",
+            "inputs": "257,2048;4096,2048",
+            "csv_us": 21.343,
+            "flow_start": 638.856
+          },
+          {
+            "start": 653.976,
+            "us": 127.99,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 683.372,
+            "us": 3.907,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373240",
+            "op": "TensorMove",
+            "inputs": "257,4096",
+            "csv_us": 3.907
+          },
+          {
+            "start": 722.682,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "373241"
+          },
+          {
+            "start": 729.556,
+            "us": 0.027,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "373242"
+          },
+          {
+            "start": 848.788,
+            "us": 100.103,
+            "name": "hcom_allReduce_AicpuKernel_503_1_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 1052672,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 848.788,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "373243"
+          },
+          {
+            "start": 866.032,
+            "us": 32.487,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "373244",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 32.487
+          },
+          {
+            "start": 872.851,
+            "us": 76.04,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "373245"
+          },
+          {
+            "start": 891.53,
+            "us": 0.412,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816417"
+          },
+          {
+            "start": 891.963,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816418"
+          },
+          {
+            "start": 892.012,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816419"
+          },
+          {
+            "start": 892.062,
+            "us": 1.588,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816420"
+          },
+          {
+            "start": 893.202,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817197"
+          },
+          {
+            "start": 893.252,
+            "us": 2.138,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817198"
+          },
+          {
+            "start": 893.671,
+            "us": 48.956,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816421"
+          },
+          {
+            "start": 895.411,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817199"
+          },
+          {
+            "start": 895.461,
+            "us": 44.269,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817200"
+          },
+          {
+            "start": 904.939,
+            "us": 44.667,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "373248"
+          },
+          {
+            "start": 939.752,
+            "us": 2.208,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817201"
+          },
+          {
+            "start": 941.981,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817202"
+          },
+          {
+            "start": 942.03,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147817203"
+          },
+          {
+            "start": 942.785,
+            "us": 2.766,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816422"
+          },
+          {
+            "start": 945.573,
+            "us": 2.248,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816423"
+          },
+          {
+            "start": 947.843,
+            "us": 0.435,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816424"
+          },
+          {
+            "start": 948.299,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816425"
+          },
+          {
+            "start": 949.028,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373246"
+          },
+          {
+            "start": 949.077,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373247"
+          },
+          {
+            "start": 949.739,
+            "us": 8.342,
+            "name": "AddRmsNormBias",
+            "lane": "61",
+            "task": "373249",
+            "op": "AddRmsNormBias",
+            "inputs": "257,4096;257,4096;4096;",
+            "csv_us": 8.342
+          },
+          {
+            "start": 958.103,
+            "us": 92.816,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373250",
+            "op": "MatMulV3",
+            "inputs": "257,4096;12288,4096",
+            "csv_us": 92.816,
+            "flow_start": 917.566
+          },
+          {
+            "start": 1031.676,
+            "us": 110.72,
+            "name": "vllm::all_reduce",
+            "lane": "Host",
+            "thread": 268
+          },
+          {
+            "start": 1050.941,
+            "us": 8.582,
+            "name": "SwiGlu",
+            "lane": "61",
+            "task": "373251",
+            "op": "SwiGlu",
+            "inputs": "257,12288",
+            "csv_us": 8.582
+          },
+          {
+            "start": 1059.545,
+            "us": 55.556,
+            "name": "aclnnMatmul_MatMulV3Common_MatMulV3",
+            "lane": "61",
+            "task": "373252",
+            "op": "MatMulV3",
+            "inputs": "257,6144;4096,6144",
+            "csv_us": 55.556,
+            "flow_start": 1015.336
+          },
+          {
+            "start": 1097.066,
+            "us": 22.495,
+            "name": "EVENT WAIT",
+            "lane": "55",
+            "task": "373255"
+          },
+          {
+            "start": 1115.123,
+            "us": 3.802,
+            "name": "aclnnInplaceCopy_TensorMoveAiCore_TensorMove",
+            "lane": "61",
+            "task": "373253",
+            "op": "TensorMove",
+            "inputs": "257,4096",
+            "csv_us": 3.802
+          },
+          {
+            "start": 1118.946,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "61",
+            "task": "373254"
+          },
+          {
+            "start": 1177.54,
+            "us": 91.173,
+            "name": "hcom_allReduce_AicpuKernel_503_2_1",
+            "lane": "Group group_name_3 Communication",
+            "count": 1052672,
+            "dtype": "BFP16",
+            "rank_size": 2
+          },
+          {
+            "start": 1177.54,
+            "us": 0.028,
+            "name": "NOTIFY RECORD",
+            "lane": "55",
+            "task": "373256"
+          },
+          {
+            "start": 1190.368,
+            "us": 27.096,
+            "name": "HcclLaunchAicpuKernel",
+            "lane": "27",
+            "task": "373257",
+            "op": "HcclLaunchAicpuKernel",
+            "inputs": "N/A",
+            "csv_us": 27.096
+          },
+          {
+            "start": 1196.691,
+            "us": 72.022,
+            "name": "NOTIFY WAIT",
+            "lane": "55",
+            "task": "373258"
+          },
+          {
+            "start": 1211.203,
+            "us": 0.403,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816426"
+          },
+          {
+            "start": 1211.627,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816427"
+          },
+          {
+            "start": 1211.676,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816428"
+          },
+          {
+            "start": 1211.726,
+            "us": 1.633,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816429"
+          },
+          {
+            "start": 1212.743,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817204"
+          },
+          {
+            "start": 1212.793,
+            "us": 2.215,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817205"
+          },
+          {
+            "start": 1213.38,
+            "us": 48.896,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "39",
+            "task": "2147816430"
+          },
+          {
+            "start": 1215.029,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817206"
+          },
+          {
+            "start": 1215.079,
+            "us": 44.305,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817207"
+          },
+          {
+            "start": 1223.43,
+            "us": 46.019,
+            "name": "EVENT WAIT",
+            "lane": "61",
+            "task": "373261"
+          },
+          {
+            "start": 1259.406,
+            "us": 2.214,
+            "name": "UBDMA",
+            "lane": "40",
+            "task": "2147817208"
+          },
+          {
+            "start": 1261.641,
+            "us": 0.028,
+            "name": "NOTIFY_WAIT_SQE",
+            "lane": "40",
+            "task": "2147817209"
+          },
+          {
+            "start": 1261.69,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "40",
+            "task": "2147817210"
+          },
+          {
+            "start": 1262.39,
+            "us": 2.781,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816431"
+          },
+          {
+            "start": 1265.193,
+            "us": 2.243,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816432"
+          },
+          {
+            "start": 1267.458,
+            "us": 0.628,
+            "name": "SDMA_SQE",
+            "lane": "39",
+            "task": "2147816433"
+          },
+          {
+            "start": 1268.107,
+            "us": 0.028,
+            "name": "NOTIFY_RECORD_SQE",
+            "lane": "39",
+            "task": "2147816434"
+          },
+          {
+            "start": 1268.851,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373259"
+          },
+          {
+            "start": 1268.9,
+            "us": 0.028,
+            "name": "EVENT RECORD",
+            "lane": "55",
+            "task": "373260"
+          }
+        ]
+      }
+    }
+  },
+  "projection": {
+    "proj_1_bf16": {
+      "m": 1,
+      "dtype": "bf16",
+      "sha256": {
+        "kernel_details.csv": "2e08cdaa7eb2c8870c4907ddfb5e5dc0774fdd5926e475e2977779a49fa0e649",
+        "trace_view.json": "c9685d413b7015436ef26b5c08c1ea1a8bf1bc666f2e9b9716c07e7e2ee27179"
+      },
+      "steps": [
+        {
+          "step": 1,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 10.76,
+              "us": 55.42
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 77.08,
+              "us": 33.77
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5316",
+              "start": 75.059,
+              "us": 4.543,
+              "inputs": "1,4096;4096;4096",
+              "outputs": "1,4096",
+              "flow_start": 53.55,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5317",
+              "start": 119.619,
+              "us": 9.539,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 103.38,
+              "aic_main_mem_read_GBs": 58.252,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 8.52,
+              "us": 35.72
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 52.61,
+              "us": 25.72
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5318",
+              "start": 51.147,
+              "us": 4.148,
+              "inputs": "1,4096;4096;4096",
+              "outputs": "1,4096",
+              "flow_start": 32.57,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5319",
+              "start": 86.794,
+              "us": 9.312,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 71.85,
+              "aic_main_mem_read_GBs": 60.924,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 6.65,
+              "us": 32.48
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 46.49,
+              "us": 23.14
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5320",
+              "start": 46.88,
+              "us": 4.468,
+              "inputs": "1,4096;4096;4096",
+              "outputs": "1,4096",
+              "flow_start": 28.65,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5321",
+              "start": 78.224,
+              "us": 9.776,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 63.68,
+              "aic_main_mem_read_GBs": 58.153,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 6.35,
+              "us": 29.19
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 42.78,
+              "us": 21.94
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5322",
+              "start": 43.079,
+              "us": 4.273,
+              "inputs": "1,4096;4096;4096",
+              "outputs": "1,4096",
+              "flow_start": 26.31,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5323",
+              "start": 73.128,
+              "us": 9.788,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 58.84,
+              "aic_main_mem_read_GBs": 58.898,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 6.78,
+              "us": 28.84
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 41.93,
+              "us": 22.58
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5324",
+              "start": 44.076,
+              "us": 2.964,
+              "inputs": "1,4096;4096;4096",
+              "outputs": "1,4096",
+              "flow_start": 26.39,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5325",
+              "start": 73.563,
+              "us": 9.484,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 58.8,
+              "aic_main_mem_read_GBs": 59.254,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        }
+      ]
+    },
+    "proj_1_int8": {
+      "m": 1,
+      "dtype": "int8",
+      "sha256": {
+        "kernel_details.csv": "825922f33bfba99042a178b8f7adda87051f191ef9593c4d26c74281a82d846e",
+        "trace_view.json": "6629e5c5a99decd7d79a45012867617602d1f2bae4bd668680d65acacff0bfe7"
+      },
+      "steps": [
+        {
+          "step": 1,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 24.48,
+              "us": 57.45
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5329",
+              "start": 94.801,
+              "us": 9.608,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 71.64,
+              "aic_main_mem_read_GBs": 60.612,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 17.07,
+              "us": 37.78
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5330",
+              "start": 63.378,
+              "us": 10.141,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 42.67,
+              "aic_main_mem_read_GBs": 58.218,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 14.03,
+              "us": 37.53
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5331",
+              "start": 60.302,
+              "us": 8.73,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 40.55,
+              "aic_main_mem_read_GBs": 63.698,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 13.74,
+              "us": 28.69
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5332",
+              "start": 51.343,
+              "us": 9.313,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 34.68,
+              "aic_main_mem_read_GBs": 60.072,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 12.82,
+              "us": 24.12
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5333",
+              "start": 46.453,
+              "us": 10.543,
+              "inputs": "1,4096;4096,2048;2048;2048",
+              "outputs": "1,2048",
+              "flow_start": 29.78,
+              "aic_main_mem_read_GBs": 57.066,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        }
+      ]
+    },
+    "proj_32_bf16": {
+      "m": 32,
+      "dtype": "bf16",
+      "sha256": {
+        "kernel_details.csv": "6d1a0dfb26fdc4baf2f3133ea1a893ba601e7056e526d47dc340b7c28dfe9c66",
+        "trace_view.json": "d0d0528ea11dad8f6012b0c8de85017211f1589c891f8ff35805a99b678f0ea3"
+      },
+      "steps": [
+        {
+          "step": 1,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 13.2,
+              "us": 65.77
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 93.43,
+              "us": 42.34
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5338",
+              "start": 80.015,
+              "us": 5.43,
+              "inputs": "32,4096;4096;4096",
+              "outputs": "32,4096",
+              "flow_start": 59.27,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5339",
+              "start": 138.638,
+              "us": 10.445,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 123.65,
+              "aic_main_mem_read_GBs": 63.845,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 11.8,
+              "us": 44.56
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 66.12,
+              "us": 35.5
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5340",
+              "start": 58.775,
+              "us": 5.003,
+              "inputs": "32,4096;4096;4096",
+              "outputs": "32,4096",
+              "flow_start": 46.17,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5341",
+              "start": 104.202,
+              "us": 10.636,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 91.86,
+              "aic_main_mem_read_GBs": 66.802,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 8.31,
+              "us": 38.09
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 54.75,
+              "us": 29.37
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5342",
+              "start": 48.334,
+              "us": 4.461,
+              "inputs": "32,4096;4096;4096",
+              "outputs": "32,4096",
+              "flow_start": 33.89,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5343",
+              "start": 87.595,
+              "us": 10.287,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 73.65,
+              "aic_main_mem_read_GBs": 66.458,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 8.99,
+              "us": 31.01
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 47.24,
+              "us": 30.22
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5344",
+              "start": 44.573,
+              "us": 4.865,
+              "inputs": "32,4096;4096;4096",
+              "outputs": "32,4096",
+              "flow_start": 31.85,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5345",
+              "start": 79.933,
+              "us": 11.491,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 69.65,
+              "aic_main_mem_read_GBs": 62.102,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "host": [
+            {
+              "name": "vllm::quantize",
+              "start": 9.72,
+              "us": 39.44
+            },
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 57.3,
+              "us": 29.66
+            }
+          ],
+          "kernels": [
+            {
+              "op": "AscendQuantV2",
+              "stream": "61",
+              "task": "5346",
+              "start": 50.677,
+              "us": 4.624,
+              "inputs": "32,4096;4096;4096",
+              "outputs": "32,4096",
+              "flow_start": 32.35,
+              "aic_main_mem_read_GBs": 0.0,
+              "formats": "ND;ND;ND",
+              "dtypes": "DT_BF16;DT_BF16;DT_BF16",
+              "out_dtype": "INT8"
+            },
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5347",
+              "start": 90.694,
+              "us": 11.07,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 78.22,
+              "aic_main_mem_read_GBs": 63.362,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        }
+      ]
+    },
+    "proj_32_int8": {
+      "m": 32,
+      "dtype": "int8",
+      "sha256": {
+        "kernel_details.csv": "f0f53f15d8137ee64ec64639fafa96053656f29614a9bd85d54fa73a2d61d124",
+        "trace_view.json": "f56cb6c04b2e28e83b6b6bf3f49436fc2c96d77f9bbd88ac74047c6f2ad0ef5a"
+      },
+      "steps": [
+        {
+          "step": 1,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 24.91,
+              "us": 62.69
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5351",
+              "start": 103.033,
+              "us": 10.19,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 75.22,
+              "aic_main_mem_read_GBs": 66.444,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 16.66,
+              "us": 37.41
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5352",
+              "start": 63.795,
+              "us": 10.041,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 42.09,
+              "aic_main_mem_read_GBs": 67.243,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 20.39,
+              "us": 39.22
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5353",
+              "start": 66.487,
+              "us": 10.252,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 48.23,
+              "aic_main_mem_read_GBs": 66.675,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 12.81,
+              "us": 33.99
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5354",
+              "start": 55.997,
+              "us": 11.141,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 34.21,
+              "aic_main_mem_read_GBs": 64.324,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "host": [
+            {
+              "name": "npu::npu_quant_matmul",
+              "start": 14.84,
+              "us": 28.43
+            }
+          ],
+          "kernels": [
+            {
+              "op": "QuantBatchMatmulV3",
+              "stream": "61",
+              "task": "5355",
+              "start": 55.355,
+              "us": 10.548,
+              "inputs": "32,4096;4096,2048;2048;2048",
+              "outputs": "32,2048",
+              "flow_start": 36.06,
+              "aic_main_mem_read_GBs": 66.603,
+              "formats": "ND;ND;ND;ND",
+              "dtypes": "INT8;INT8;FLOAT;INT32",
+              "out_dtype": "DT_BF16"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

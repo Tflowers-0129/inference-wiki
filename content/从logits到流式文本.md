@@ -193,3 +193,19 @@ OutputProcessor           finish_reason=stop，stop_reason="END"
 为什么第一轮能有空文本事件？这个接口只有在文本和 token ID 列表都为空、且满足其他条件时，才会跳过开头的空消息。第一轮已有 11380，服务可以发出一条消息，其中 `choices[0].text` 是空字符串。它按输出 ID 的个数累计 `completion_tokens`；`ND` 补全了停止串，也占本例中的一个生成位置。最后的 `[DONE]` 是服务端写出的流结束标记，在模型的三个 ID 之外。[流式响应的过滤和计数](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/entrypoints/openai/completion/serving.py#L360-L443) · [附加 usage 和结束标记](https://github.com/vllm-project/vllm/blob/5df63a72/vllm/entrypoints/openai/completion/serving.py#L445-L503)
 
 如果测量对象是用户等待首个可见文本的时间，起点取客户端发送请求，终点取客户端读到第一个非空文本增量。本例终点是收到 `O`。另一个探针可以记录采样器选中 11380 的时刻，还有一个探针可以记录收到第一个完整 SSE 事件的时刻。把这些时刻按同一请求配对，才能分辨等待来自模型执行、停止串缓冲，还是 API 与客户端之间的传输。本例只确定先后；耗时须用实际服务和客户端分别记录。事件还可能在传输中被拆开或合并，计数应以解析完毕的事件和字段为准。[项目中的真实 HTTP/SSE 缓冲实验](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/sse-buffering.py)
+
+<a id="a5-stop"></a>
+### 停止串一次也没匹配，怎么还会晚出字？
+
+换到 Qwen3-8B 的 A5 双卡服务，仍用 `/v1/completions`，不经过代理，不开投机。每次输入 257 个 Token，命中 256 个，固定生成 4 个。先不设停止串，再只加一个不会出现在答案里的 `#never-matches-this-output#`，并要求隐藏停止串。两次返回的 ID 都是 `[362,425,362,425]`。下面是第一对实测，时间从各自发出请求算起。引号里的前导空格也属于文本。
+
+| 第几条带 ID 的消息 | 新 ID | 不设停止串，收到时间与增量 | 隐藏长停止串，收到时间与增量 |
+| --- | ---: | --- | --- |
+| 1 | 362 | 35.948 ms，`" A"` | 35.141 ms，`""` |
+| 2 | 425 | 68.249 ms，`" B"` | 67.066 ms，`""` |
+| 3 | 362 | 100.357 ms，`" A"` | 98.649 ms，`""` |
+| 4 | 425 | 132.513 ms，`" B"` | 130.224 ms，`" A B A B"` |
+
+拿前面的规则来算。停止串长 27 个字符，可能需要保留末尾 26 个。答案总共只有 8 个字符，前三条消息都有新 ID，暂时没有可交付的文字。第 4 条以 `length` 结束，整段文字才放出来。最后一条消息里的新 ID 仍只有 425，`completion_tokens` 一共为 4。
+
+交换顺序测了 8 对，长停止串这一侧每次都出现前三条空文本。首个 ID 的到达时间中位数是 34.969 ms，首个非空文本是 129.814 ms。这里只记录了客户端读到各条消息的时间，没测到服务内部每一步分别用了多久。[8 对原始消息](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/a5-prefix-projection/buffer.jsonl) · [客户端与复算方法](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/a5-prefix-projection/README.md#stop)

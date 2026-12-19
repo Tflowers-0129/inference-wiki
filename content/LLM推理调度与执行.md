@@ -192,6 +192,12 @@ R4 的 `NewRequestData.num_computed_tokens` 为 0，Runner 因此取位置 `[0,4
 
 有请求完成后，客户端若还有数据就补发新请求；新请求经过排队、准入和 Prefill，再进入 D。**空出一个序列名额，只代表具备接入新工作的条件，仍需检查 Token 预算和 KV 空间。**
 
+### 三条请求各生成五个 Token，设备要跑十五轮吗？
+
+换成一组 A5 双卡实测。Qwen3-8B 用 TP2、eager，每条输入 257 个 Token，都命中前 256 个，各生成 5 个。A、B、C 在客户端按 20 ms 的间隔准备好。一次只许发一条时，两张卡都记到 15 次前向，每次只算一行。允许三条同时在途时，这次采样的七轮分别算了 `1、1、3、3、3、2、2` 行。加起来仍是 15 行。前两轮各只有一行，可见客户端给了三个名额，设备也未必立刻接到三行。
+
+这里按每轮首层注意力的 Q 行数计数，两卡算的是同一批，不能再乘二。记录没有给出每行的请求号，也不能用 15÷7 估算加速比。[两卡逐轮记录](https://github.com/Tflowers-0129/inference-wiki/blob/main/experiments/a5-prefix-projection/permits-trace.json) · [关闭 profiler 后，C 等了多久](../dist/serving-capacity.html#a5-permits)
+
 ### D 越来越多，能在中间某一轮改用图吗？
 
 可以，切换点在**某一轮前向开始之前**。Scheduler 给出本轮工作量，Runner 再按当前 batch 选择执行路径；同一个混部实例可以上一轮不用图、下一轮回放图，后续补入新 P 时再重新选择。已经执行到一半的前向，不会因为请求阶段变化而临时把后半接成另一张完整图。[vLLM 图执行设计](https://docs.vllm.ai/en/latest/design/cuda_graphs/)
